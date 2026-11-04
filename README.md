@@ -1,11 +1,14 @@
 # Finanzwächter — Website
 
-Website für **Florian Wächter**, Versicherungsvertretung nach § 34d Abs. 1 GewO.
+Website der Marke **Finanzwächter** (Inhaber Florian Wächter, Marl), gebundener
+Versicherungsvertreter nach § 34d Abs. 7 Satz 1 Nr. 1 GewO für die WWK.
 Claim: *Klartext für Versicherungen, Vorsorge & Vermögen.*
 
 Statisches HTML mit gehärtetem PHP-Kontaktformular. Kein Build-Schritt, keine
 Paketabhängigkeiten, keine externen Ressourcen zur Laufzeit. Die Dateien können
-unverändert auf jeden Webspace mit PHP 8.0 oder neuer geladen werden.
+unverändert auf jeden Webspace mit PHP 8.1 oder neuer geladen werden.
+Gepflegt wird sie über die Verwaltung unter `/verwaltung/` (siehe unten).
+Den Gesamtstand für die Weitergabe fasst `UEBERGABE.md` zusammen.
 
 ## Baukasten
 
@@ -98,10 +101,9 @@ Die Seite übernimmt die Corporate Identity aus dem Markenbild: Tiefschwarz mit
 Gold, das Signet aus Ring, Schild und **W**, die geschwungenen Goldbögen und
 die vier Säulen **Schutz · Vorsorge · Vermögen · Unternehmen**.
 
-Bewusste Entscheidung: **einfarbige Markenwelt, kein heller Modus.** Die Marke
-ist dunkel; ein umschaltbares Erscheinungsbild würde die Wiedererkennung
-brechen. Alle Farben werden explizit gesetzt, damit die Seite unabhängig vom
-Systemdesign des Besuchers gleich aussieht.
+Grundeinstellung ist die **dunkle Markenwelt**. Ein Schalter im Kopfbereich
+wechselt auf Wunsch in eine helle Fassung; die Wahl wird im Browser gemerkt
+(`fw-theme`). Daneben sitzt der Schalter für Animationen (`fw-motion`).
 
 | Rolle | Wert |
 | --- | --- |
