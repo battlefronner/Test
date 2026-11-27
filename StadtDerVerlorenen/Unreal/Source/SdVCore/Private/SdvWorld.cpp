@@ -1,44 +1,26 @@
 #include "Sdv/SdvWorld.h"
 
 #include <cerrno>
+#include <cstdio>
 #include <cstdlib>
 
 namespace sdv
 {
 	namespace
 	{
-		// Platzhalter-Beziehungswerte (nicht Canon, werden spaeter datengetrieben).
+		// --- Platzhalterwerte (KEIN Canon, spaeter datengetrieben) -------------------------
 		constexpr int WorldRelDefeatedByPlayer = -20;
 		constexpr int WorldRelDefeatedPlayer = -5;
 		constexpr int WorldRelSpared = 10;
 		constexpr int WorldControlAfterTakeover = 50;
 		constexpr int WorldHealthAfterDefeat = 20;
+		constexpr int WorldMaxHealth = 100;
+		constexpr int WorldBandageHeal = 40;
 		constexpr int64_t WorldTicksRescued = 6;
 		constexpr int64_t WorldTicksCaptured = 12;
 		constexpr int64_t WorldTicksWounded = 8;
-
-		const char* WorldOrderName(ESquadOrder Order)
-		{
-			switch (Order)
-			{
-			case ESquadOrder::Halten: return "HALTEN";
-			case ESquadOrder::Folgen: return "FOLGEN";
-			case ESquadOrder::Angreifen: return "ANGREIFEN";
-			case ESquadOrder::Rueckzug: return "RUECKZUG";
-			}
-			return "HALTEN";
-		}
-
-		bool WorldParseOrder(const std::string& S, ESquadOrder& Out)
-		{
-			for (const ESquadOrder O : {ESquadOrder::Halten, ESquadOrder::Folgen, ESquadOrder::Angreifen, ESquadOrder::Rueckzug})
-			{
-				if (S == WorldOrderName(O)) { Out = O; return true; }
-			}
-			return false;
-		}
-
-		bool WorldSquadActive(const SquadState& S) { return !S.bWithdrawn && S.Members > 0; }
+		constexpr int64_t WorldTicksToRecover = 30;
+		const char* const WorldBandageId = "item.proto.verband";
 
 		std::string WorldNextId(WorldState& World, const char* Prefix)
 		{
@@ -60,6 +42,28 @@ namespace sdv
 				}
 			}
 			World.Messages = Remaining;
+		}
+
+		bool WorldSquadActive(const SquadState& S) { return !S.bWithdrawn && S.Members > 0; }
+
+		bool WorldParseOrder(const std::string& S, ESquadOrder& Out)
+		{
+			for (const ESquadOrder O : {ESquadOrder::Halten, ESquadOrder::Folgen, ESquadOrder::Angreifen, ESquadOrder::Rueckzug})
+			{
+				if (S == ToString(O)) { Out = O; return true; }
+			}
+			return false;
+		}
+
+		NpcRecord WorldMakeNpc(const char* Id, const char* Entity, const char* Faction, const char* Region, double X, double Y,
+			const char* Squad = "", bool bHostile = false)
+		{
+			NpcRecord N;
+			N.NpcId = Id; N.EntityId = Entity; N.FactionId = Faction; N.RegionId = Region;
+			N.Pos = Vec3{X, Y, 100.0};
+			N.SquadId = Squad;
+			N.bHostileToPlayer = bHostile;
+			return N;
 		}
 
 		// --- Serialisierung: eine Zeile je Datensatz, Felder durch TAB getrennt -------------
@@ -134,12 +138,64 @@ namespace sdv
 			return false;
 		}
 
+		bool WorldToDouble(const std::string& S, double& Out)
+		{
+			if (S.empty()) { return false; }
+			char* End = nullptr;
+			errno = 0;
+			Out = std::strtod(S.c_str(), &End);
+			return errno == 0 && End != nullptr && *End == '\0';
+		}
+
 		std::string WorldB(bool V) { return V ? "1" : "0"; }
+
+		// Verlustfreie Ausgabe (17 signifikante Stellen).
+		std::string WorldD(double V)
+		{
+			char Buffer[64];
+			std::snprintf(Buffer, sizeof(Buffer), "%.17g", V);
+			return Buffer;
+		}
+
+		void WorldPushVec(std::vector<std::string>& F, const Vec3& V)
+		{
+			F.push_back(WorldD(V.X)); F.push_back(WorldD(V.Y)); F.push_back(WorldD(V.Z));
+		}
+
+		bool WorldReadVec(const std::vector<std::string>& F, size_t Index, Vec3& Out)
+		{
+			return Index + 2 < F.size() && WorldToDouble(F[Index], Out.X) && WorldToDouble(F[Index + 1], Out.Y) &&
+				WorldToDouble(F[Index + 2], Out.Z);
+		}
+
+		std::string WorldFactionName(const Registry& Reg, const std::string& Id)
+		{
+			const FactionDef* F = Reg.FindFaction(Id);
+			return F != nullptr ? F->CanonName : Id;
+		}
+	}
+
+	const char* ToString(ESquadOrder Order)
+	{
+		switch (Order)
+		{
+		case ESquadOrder::Halten: return "HALTEN";
+		case ESquadOrder::Folgen: return "FOLGEN";
+		case ESquadOrder::Angreifen: return "ANGREIFEN";
+		case ESquadOrder::Rueckzug: return "RUECKZUG";
+		}
+		return "HALTEN";
 	}
 
 	NpcRecord* WorldState::FindNpc(const std::string& NpcId)
 	{
 		for (NpcRecord& N : Npcs) { if (N.NpcId == NpcId) { return &N; } }
+		return nullptr;
+	}
+
+	const NpcRecord* WorldState::FindNpc(const std::string& NpcId) const
+	{
+		for (const NpcRecord& N : Npcs) { if (N.NpcId == NpcId) { return &N; } }
 		return nullptr;
 	}
 
@@ -149,10 +205,79 @@ namespace sdv
 		return nullptr;
 	}
 
+	const RegionState* WorldState::FindRegion(const std::string& RegionId) const
+	{
+		for (const RegionState& R : Regions) { if (R.RegionId == RegionId) { return &R; } }
+		return nullptr;
+	}
+
 	const WorldEvent* WorldState::FindEvent(const std::string& EventId) const
 	{
 		for (const WorldEvent& E : EventLog) { if (E.EventId == EventId) { return &E; } }
 		return nullptr;
+	}
+
+	SquadState* Skirmish::FindSquad(const std::string& SquadId)
+	{
+		for (SquadState& S : Squads) { if (S.SquadId == SquadId) { return &S; } }
+		return nullptr;
+	}
+
+	const SquadState* Skirmish::FindSquad(const std::string& SquadId) const
+	{
+		for (const SquadState& S : Squads) { if (S.SquadId == SquadId) { return &S; } }
+		return nullptr;
+	}
+
+	WorldState CreateSliceWorld()
+	{
+		WorldState W;
+		W.Player.RegionId = "proto.stadtzone";
+		W.Player.Pos = Vec3{-2000.0, 0.0, 150.0};
+		W.Player.Inventory = {"item.proto.waffe", WorldBandageId, WorldBandageId};
+		W.Player.Quests["quest.proto.1"] = "AKTIV";
+
+		RegionState Stadt;
+		Stadt.RegionId = "proto.stadtzone";
+		Stadt.ControllerFactionId = "f01";
+		Stadt.Label = "Stadtzone (Prototyp)";
+		Stadt.Anchor = Vec3{-3000.0, 0.0, 150.0};
+		Stadt.bHasHolding = true;
+		Stadt.Holding = Vec3{-5200.0, -1800.0, 150.0};
+		W.Regions.push_back(Stadt);
+
+		RegionState Umland;
+		Umland.RegionId = "proto.umland";
+		Umland.ControllerFactionId = "f17";
+		Umland.Label = "Umland (Prototyp)";
+		Umland.Anchor = Vec3{1500.0, 0.0, 150.0};
+		W.Regions.push_back(Umland);
+
+		RegionState Fern;
+		Fern.RegionId = "proto.fern_a";
+		Fern.ControllerFactionId = "f17";
+		Fern.Control = 60;
+		Fern.PressureFactionId = "f19";
+		Fern.PressurePerTick = 5;
+		Fern.NewsDestinationRegionId = "proto.umland";
+		Fern.MessengerTravelTicks = 15;
+		Fern.Label = "Ferne Region A (Prototyp)";
+		W.Regions.push_back(Fern);
+
+		W.Npcs.push_back(WorldMakeNpc("npc.f01.stadtwache.0001", "f01.stadtwache", "f01", "proto.stadtzone", -2600.0, 600.0));
+		W.Npcs.push_back(WorldMakeNpc("npc.f01.stadtwache.0002", "f01.stadtwache", "f01", "proto.stadtzone", -3400.0, -700.0));
+		W.Npcs.push_back(WorldMakeNpc("npc.f01.stadtwache.0003", "f01.stadtwache", "f01", "proto.stadtzone", -4700.0, -1500.0));
+		for (int I = 0; I < 3; ++I)
+		{
+			W.Npcs.push_back(WorldMakeNpc(("npc.f17.milizsoldat.000" + std::to_string(I + 1)).c_str(), "f17.milizsoldat", "f17",
+				"proto.umland", 1600.0 + 150.0 * I, -300.0 + 300.0 * I, "trupp.miliz"));
+		}
+		for (int I = 0; I < 4; ++I)
+		{
+			W.Npcs.push_back(WorldMakeNpc(("npc.f19.zombie.000" + std::to_string(I + 1)).c_str(), "f19.zombie", "f19",
+				"proto.umland", 4600.0 + 200.0 * (I % 2), -400.0 + 270.0 * I, "trupp.untote", true));
+		}
+		return W;
 	}
 
 	void TogglePerspective(WorldState& World)
@@ -164,6 +289,21 @@ namespace sdv
 	{
 		World.Player.RegionId = RegionId;
 		WorldDeliverMessages(World);
+	}
+
+	bool UseItem(WorldState& World, const std::string& ItemId)
+	{
+		if (ItemId != WorldBandageId) { return false; }
+		std::vector<std::string>& Inv = World.Player.Inventory;
+		for (size_t I = 0; I < Inv.size(); ++I)
+		{
+			if (Inv[I] != ItemId) { continue; }
+			Inv.erase(Inv.begin() + static_cast<std::ptrdiff_t>(I));
+			World.Player.Health = World.Player.Health + WorldBandageHeal > WorldMaxHealth ? WorldMaxHealth : World.Player.Health + WorldBandageHeal;
+			World.Player.bWounded = false;
+			return true;
+		}
+		return false;
 	}
 
 	bool RecordEncounter(WorldState& World, const std::string& NpcId, EEncounterOutcome Outcome)
@@ -179,7 +319,8 @@ namespace sdv
 		case EEncounterOutcome::SpielerSiegt:
 			Memory.Kind = "BESIEGT_VON_SPIELER";
 			Memory.RelationshipDelta = WorldRelDefeatedByPlayer;
-			Npc->bRivalOfPlayer = true; // ueberlebende Besiegte werden zu Rivalen (Platzhalterregel)
+			Npc->bRivalOfPlayer = true;    // ueberlebende Besiegte werden zu Rivalen (Platzhalterregel)
+			Npc->bHostileToPlayer = true;  // und tragen den Groll weiter
 			break;
 		case EEncounterOutcome::SpielerUnterliegt:
 			Memory.Kind = "SPIELER_BESIEGT";
@@ -195,32 +336,78 @@ namespace sdv
 		return true;
 	}
 
-	SquadState* Skirmish::FindSquad(const std::string& SquadId)
+	bool ReportPlayerAggression(WorldState& World, const std::string& NpcId)
 	{
-		for (SquadState& S : Squads) { if (S.SquadId == SquadId) { return &S; } }
-		return nullptr;
+		const NpcRecord* Victim = World.FindNpc(NpcId);
+		if (Victim == nullptr) { return false; }
+		const std::string Faction = Victim->FactionId;
+		const std::string Region = Victim->RegionId;
+		for (NpcRecord& N : World.Npcs)
+		{
+			if (N.FactionId == Faction && N.RegionId == Region) { N.bHostileToPlayer = true; }
+		}
+		return true;
+	}
+
+	bool ReportNpcIncapacitated(WorldState& World, const std::string& NpcId, bool bByPlayer)
+	{
+		NpcRecord* Npc = World.FindNpc(NpcId);
+		if (Npc == nullptr || Npc->bIncapacitated) { return false; }
+		Npc->bIncapacitated = true;
+		Npc->RecoverAtTick = World.Tick + WorldTicksToRecover;
+		const std::string SquadId = Npc->SquadId; // Kopie: RecordEncounter veraendert keine Vektoren, trotzdem defensiv
+		if (bByPlayer) { RecordEncounter(World, NpcId, EEncounterOutcome::SpielerSiegt); }
+
+		if (!World.Battle.SkirmishId.empty() && !SquadId.empty())
+		{
+			if (SquadState* S = World.Battle.FindSquad(SquadId))
+			{
+				if (S->Members > 0) { --S->Members; }
+				EvaluateSkirmish(World);
+			}
+		}
+		return true;
+	}
+
+	DefeatResult ApplyPlayerDamage(WorldState& World, int Amount, const DefeatContext& Context)
+	{
+		DefeatResult None;
+		if (Amount <= 0 || World.Player.Status != EPlayerStatus::Frei) { return None; }
+		World.Player.Health -= Amount;
+		if (World.Player.Health > 0) { return None; }
+		return ResolvePlayerDefeat(World, Context);
 	}
 
 	DefeatResult ResolvePlayerDefeat(WorldState& World, const DefeatContext& Context)
 	{
 		DefeatResult Result;
+		Result.bHappened = true;
 		if (!Context.VictorNpcId.empty())
 		{
 			RecordEncounter(World, Context.VictorNpcId, EEncounterOutcome::SpielerUnterliegt);
 		}
 
 		// Ein laufendes Gefecht endet fuer den Spieler; seine Trupps ziehen sich zurueck.
-		for (SquadState& S : World.Battle.Squads) { if (S.bPlayerCommand) { S.bWithdrawn = true; } }
 		World.Battle.bTacticalViewOpen = false;
+		for (SquadState& S : World.Battle.Squads) { if (S.bPlayerCommand) { S.bWithdrawn = true; } }
+		EvaluateSkirmish(World);
 
 		World.Player.Health = WorldHealthAfterDefeat;
 		World.Player.bWounded = true;
 
-		if (!Context.AllyFactionId.empty() && !Context.SafeRegionId.empty())
+		const RegionState* Safe = World.FindRegion(Context.SafeRegionId);
+		const RegionState* Holding = nullptr;
+		for (const RegionState& R : World.Regions)
+		{
+			if (Holding == nullptr && R.bHasHolding && R.ControllerFactionId == Context.VictorFactionId) { Holding = &R; }
+		}
+
+		if (!Context.AllyFactionId.empty() && Safe != nullptr)
 		{
 			Result.Outcome = EDefeatOutcome::Gerettet;
 			Result.TicksPassed = WorldTicksRescued;
-			World.Player.RegionId = Context.SafeRegionId;
+			World.Player.Pos = Safe->Anchor;
+			World.Player.RegionId = Safe->RegionId;
 		}
 		else if (Context.bVictorTakesPrisoners && !Context.VictorFactionId.empty())
 		{
@@ -228,23 +415,36 @@ namespace sdv
 			Result.TicksPassed = WorldTicksCaptured;
 			World.Player.Status = EPlayerStatus::Gefangen;
 			World.Player.CaptorFactionId = Context.VictorFactionId;
+			if (Holding != nullptr)
+			{
+				World.Player.Pos = Holding->Holding;
+				World.Player.RegionId = Holding->RegionId;
+			}
 		}
 		else
 		{
 			Result.Outcome = EDefeatOutcome::Verletzt;
 			Result.TicksPassed = WorldTicksWounded;
+			if (const RegionState* Here = World.FindRegion(World.Player.RegionId)) { World.Player.Pos = Here->Anchor; }
 		}
 
 		// Die Welt laeuft weiter, waehrend der Spieler ausser Gefecht ist.
 		AdvanceWorld(World, Result.TicksPassed);
+		WorldDeliverMessages(World);
 		return Result;
 	}
 
 	bool ReleasePlayer(WorldState& World, const std::string& RegionId)
 	{
 		if (World.Player.Status != EPlayerStatus::Gefangen) { return false; }
+		// Platzhalter: nach der Freilassung ist die Feindseligkeit der Haeftlingsfraktion beendet.
+		for (NpcRecord& N : World.Npcs)
+		{
+			if (N.FactionId == World.Player.CaptorFactionId && !N.bRivalOfPlayer) { N.bHostileToPlayer = false; }
+		}
 		World.Player.Status = EPlayerStatus::Frei;
 		World.Player.CaptorFactionId.clear();
+		if (const RegionState* R = World.FindRegion(RegionId)) { World.Player.Pos = R->Anchor; }
 		MovePlayer(World, RegionId);
 		return true;
 	}
@@ -257,6 +457,30 @@ namespace sdv
 		World.Battle.RegionId = RegionId;
 		World.Battle.Squads = Squads;
 		return true;
+	}
+
+	bool StartSkirmishFromNpcs(WorldState& World, const std::string& RegionId, const std::string& PlayerSquadId,
+		const std::string& EnemySquadId)
+	{
+		auto Build = [&World](const std::string& SquadId, bool bPlayer, SquadState& Out)
+		{
+			Out = SquadState();
+			Out.SquadId = SquadId;
+			Out.bPlayerCommand = bPlayer;
+			for (const NpcRecord& N : World.Npcs)
+			{
+				if (N.SquadId != SquadId || N.bIncapacitated) { continue; }
+				if (Out.Members == 0) { Out.FactionId = N.FactionId; Out.EntityId = N.EntityId; }
+				++Out.Members;
+			}
+			return Out.Members > 0;
+		};
+		SquadState Own;
+		SquadState Foe;
+		if (!Build(PlayerSquadId, true, Own) || !Build(EnemySquadId, false, Foe)) { return false; }
+		Foe.Order = ESquadOrder::Angreifen;
+		Foe.TargetSquadId = PlayerSquadId;
+		return StartSkirmish(World, RegionId, {Own, Foe});
 	}
 
 	bool OpenTacticalView(WorldState& World)
@@ -285,6 +509,7 @@ namespace sdv
 		}
 		Squad->Order = Order;
 		Squad->TargetSquadId = Order == ESquadOrder::Angreifen ? TargetSquadId : std::string();
+		if (Order == ESquadOrder::Rueckzug) { Squad->bWithdrawn = true; EvaluateSkirmish(World); }
 		return true;
 	}
 
@@ -297,27 +522,10 @@ namespace sdv
 		return true;
 	}
 
-	bool StepSkirmish(WorldState& World)
+	bool EvaluateSkirmish(WorldState& World)
 	{
 		Skirmish& B = World.Battle;
 		if (B.SkirmishId.empty()) { return false; }
-
-		// Verluste erst sammeln, dann anwenden (gleichzeitige Aufloesung, reihenfolgeunabhaengig).
-		std::map<std::string, int> Losses;
-		for (SquadState& S : B.Squads)
-		{
-			if (!WorldSquadActive(S)) { continue; }
-			if (S.Order == ESquadOrder::Rueckzug) { S.bWithdrawn = true; continue; }
-			if (S.Order != ESquadOrder::Angreifen) { continue; }
-			const SquadState* Target = B.FindSquad(S.TargetSquadId);
-			if (Target != nullptr && WorldSquadActive(*Target)) { ++Losses[Target->SquadId]; }
-		}
-		for (const auto& L : Losses)
-		{
-			SquadState* T = B.FindSquad(L.first);
-			T->Members = T->Members > L.second ? T->Members - L.second : 0;
-		}
-
 		bool bPlayerSide = false;
 		bool bOtherSide = false;
 		for (const SquadState& S : B.Squads)
@@ -340,11 +548,43 @@ namespace sdv
 		return false;
 	}
 
+	bool StepSkirmish(WorldState& World)
+	{
+		Skirmish& B = World.Battle;
+		if (B.SkirmishId.empty()) { return false; }
+
+		// Verluste erst sammeln, dann anwenden (gleichzeitige Aufloesung, reihenfolgeunabhaengig).
+		std::map<std::string, int> Losses;
+		for (SquadState& S : B.Squads)
+		{
+			if (!WorldSquadActive(S)) { continue; }
+			if (S.Order == ESquadOrder::Rueckzug) { S.bWithdrawn = true; continue; }
+			if (S.Order != ESquadOrder::Angreifen) { continue; }
+			const SquadState* Target = B.FindSquad(S.TargetSquadId);
+			if (Target != nullptr && WorldSquadActive(*Target)) { ++Losses[Target->SquadId]; }
+		}
+		for (const auto& L : Losses)
+		{
+			SquadState* T = B.FindSquad(L.first);
+			T->Members = T->Members > L.second ? T->Members - L.second : 0;
+		}
+		return EvaluateSkirmish(World);
+	}
+
 	void AdvanceWorld(WorldState& World, int64_t Ticks)
 	{
 		for (int64_t Step = 0; Step < Ticks; ++Step)
 		{
 			++World.Tick;
+
+			// Erholung kampfunfaehiger NPCs (nicht waehrend ihr Trupp in einem Gefecht steht).
+			for (NpcRecord& N : World.Npcs)
+			{
+				if (!N.bIncapacitated || World.Tick < N.RecoverAtTick) { continue; }
+				if (!N.SquadId.empty() && World.Battle.FindSquad(N.SquadId) != nullptr) { continue; }
+				N.bIncapacitated = false;
+			}
+
 			for (RegionState& Region : World.Regions)
 			{
 				// Lokale Region wird von sichtbaren Actors simuliert, nicht von der Fernsimulation.
@@ -385,20 +625,44 @@ namespace sdv
 		}
 	}
 
+	std::string DescribeJournalEntry(const WorldState& World, const Registry& Reg, const JournalEntry& Entry)
+	{
+		const WorldEvent* E = World.FindEvent(Entry.EventId);
+		if (E == nullptr) { return "Unbekannter Eintrag"; }
+		const RegionState* R = World.FindRegion(E->RegionId);
+		const std::string Where = R != nullptr && !R->Label.empty() ? R->Label : E->RegionId;
+		const std::string How = Entry.Channel == "BOTE" ? "Bote" : (Entry.Channel == "BEOBACHTUNG" ? "selbst erlebt" : Entry.Channel);
+		std::string Text = "[Tick " + std::to_string(E->Tick) + ", " + How + "] " + Where + ": ";
+		if (E->Type == "KONTROLLWECHSEL")
+		{
+			Text += "Die Kontrolle wechselt von " + WorldFactionName(Reg, E->FromFactionId) + " zu " + WorldFactionName(Reg, E->ToFactionId) + ".";
+		}
+		else if (E->Type == "GEFECHT_GEWONNEN") { Text += "Gefecht gewonnen."; }
+		else if (E->Type == "GEFECHT_BEENDET") { Text += "Gefecht ohne Sieg beendet."; }
+		else { Text += E->Type; }
+		return Text;
+	}
+
 	std::string SaveWorld(const WorldState& World)
 	{
 		std::string Out = WorldLine({"SDVSAVE", std::to_string(SaveFormatVersion)});
 		Out += WorldLine({"TICK", std::to_string(World.Tick)});
 		Out += WorldLine({"SEQ", std::to_string(World.NextSequence)});
-		Out += WorldLine({"PLAYER", World.Player.RegionId, std::to_string(World.Player.Health),
-			World.Player.Perspective == EPerspective::FirstPerson ? "FP" : "TP",
-			World.Player.Status == EPlayerStatus::Gefangen ? "GEFANGEN" : "FREI", World.Player.CaptorFactionId,
-			WorldB(World.Player.bWounded)});
+		{
+			const PlayerState& P = World.Player;
+			std::vector<std::string> F = {"PLAYER", P.RegionId, std::to_string(P.Health), P.Perspective == EPerspective::FirstPerson ? "FP" : "TP",
+				P.Status == EPlayerStatus::Gefangen ? "GEFANGEN" : "FREI", P.CaptorFactionId, WorldB(P.bWounded)};
+			WorldPushVec(F, P.Pos);
+			Out += WorldLine(F);
+		}
 		for (const std::string& Item : World.Player.Inventory) { Out += WorldLine({"INV", Item}); }
 		for (const auto& Quest : World.Player.Quests) { Out += WorldLine({"QUEST", Quest.first, Quest.second}); }
 		for (const NpcRecord& N : World.Npcs)
 		{
-			Out += WorldLine({"NPC", N.NpcId, N.EntityId, N.FactionId, N.RegionId, std::to_string(N.RelationshipToPlayer), WorldB(N.bRivalOfPlayer)});
+			std::vector<std::string> F = {"NPC", N.NpcId, N.EntityId, N.FactionId, N.RegionId, std::to_string(N.RelationshipToPlayer),
+				WorldB(N.bRivalOfPlayer), N.SquadId, WorldB(N.bHostileToPlayer), WorldB(N.bIncapacitated), std::to_string(N.RecoverAtTick)};
+			WorldPushVec(F, N.Pos);
+			Out += WorldLine(F);
 			for (const MemoryEntry& M : N.Memories)
 			{
 				Out += WorldLine({"MEM", N.NpcId, std::to_string(M.Tick), M.Kind, M.OtherId, std::to_string(M.RelationshipDelta)});
@@ -406,8 +670,12 @@ namespace sdv
 		}
 		for (const RegionState& R : World.Regions)
 		{
-			Out += WorldLine({"REGION", R.RegionId, R.ControllerFactionId, std::to_string(R.Control), R.PressureFactionId,
-				std::to_string(R.PressurePerTick), R.NewsDestinationRegionId, std::to_string(R.MessengerTravelTicks)});
+			std::vector<std::string> F = {"REGION", R.RegionId, R.ControllerFactionId, std::to_string(R.Control), R.PressureFactionId,
+				std::to_string(R.PressurePerTick), R.NewsDestinationRegionId, std::to_string(R.MessengerTravelTicks), R.Label};
+			WorldPushVec(F, R.Anchor);
+			F.push_back(WorldB(R.bHasHolding));
+			WorldPushVec(F, R.Holding);
+			Out += WorldLine(F);
 		}
 		for (const WorldEvent& E : World.EventLog)
 		{
@@ -428,7 +696,7 @@ namespace sdv
 			for (const SquadState& S : B.Squads)
 			{
 				Out += WorldLine({"SQUAD", S.SquadId, S.FactionId, S.EntityId, std::to_string(S.Members), WorldB(S.bPlayerCommand),
-					WorldOrderName(S.Order), S.TargetSquadId, WorldB(S.bWithdrawn)});
+					ToString(S.Order), S.TargetSquadId, WorldB(S.bWithdrawn)});
 			}
 		}
 		Out += WorldLine({"END"});
@@ -476,7 +744,7 @@ namespace sdv
 			if (!bHeader)
 			{
 				if (Kind != "SDVSAVE" || !Need(2) || !WorldToInt32(F[1], Version)) { return Fail("kein SDV-Savegame"); }
-				// v1 wird migriert: fehlende Felder erhalten Standardwerte (frei, unverwundet, kein Gefecht).
+				// Aeltere Versionen werden migriert: fehlende Felder erhalten Standardwerte.
 				if (Version < 1 || Version > SaveFormatVersion) { return Fail("nicht unterstuetzte Savegame-Version " + F[1]); }
 				bHeader = true;
 				continue;
@@ -494,7 +762,7 @@ namespace sdv
 			}
 			else if (Kind == "PLAYER")
 			{
-				const size_t Expected = Version == 1 ? 4 : 7;
+				const size_t Expected = Version == 1 ? 4 : (Version == 2 ? 7 : 10);
 				if (!Need(Expected) || !WorldToInt32(F[2], W.Player.Health) || (F[3] != "FP" && F[3] != "TP")) { return Fail("PLAYER"); }
 				W.Player.RegionId = F[1];
 				W.Player.Perspective = F[3] == "FP" ? EPerspective::FirstPerson : EPerspective::ThirdPerson;
@@ -505,6 +773,7 @@ namespace sdv
 					W.Player.CaptorFactionId = F[5];
 					if ((W.Player.Status == EPlayerStatus::Gefangen) == W.Player.CaptorFactionId.empty()) { return Fail("PLAYER: Gefangenschaft inkonsistent"); }
 				}
+				if (Version >= 3 && !WorldReadVec(F, 7, W.Player.Pos)) { return Fail("PLAYER: Position"); }
 			}
 			else if (Kind == "INV")
 			{
@@ -519,8 +788,17 @@ namespace sdv
 			else if (Kind == "NPC")
 			{
 				NpcRecord N;
-				if (!Need(7) || !WorldToInt32(F[5], N.RelationshipToPlayer) || !WorldToBool(F[6], N.bRivalOfPlayer)) { return Fail("NPC"); }
+				if (!Need(Version >= 3 ? 14 : 7) || !WorldToInt32(F[5], N.RelationshipToPlayer) || !WorldToBool(F[6], N.bRivalOfPlayer)) { return Fail("NPC"); }
 				N.NpcId = F[1]; N.EntityId = F[2]; N.FactionId = F[3]; N.RegionId = F[4];
+				if (Version >= 3)
+				{
+					N.SquadId = F[7];
+					if (!WorldToBool(F[8], N.bHostileToPlayer) || !WorldToBool(F[9], N.bIncapacitated) || !WorldToInt(F[10], N.RecoverAtTick) ||
+						!WorldReadVec(F, 11, N.Pos))
+					{
+						return Fail("NPC");
+					}
+				}
 				if (W.FindNpc(N.NpcId) != nullptr) { return Fail("doppelte NPC-ID " + N.NpcId); }
 				W.Npcs.push_back(N);
 			}
@@ -536,9 +814,14 @@ namespace sdv
 			else if (Kind == "REGION")
 			{
 				RegionState R;
-				if (!Need(8) || !WorldToInt32(F[3], R.Control) || !WorldToInt32(F[5], R.PressurePerTick) ||
+				if (!Need(Version >= 3 ? 16 : 8) || !WorldToInt32(F[3], R.Control) || !WorldToInt32(F[5], R.PressurePerTick) ||
 					!WorldToInt32(F[7], R.MessengerTravelTicks)) { return Fail("REGION"); }
 				R.RegionId = F[1]; R.ControllerFactionId = F[2]; R.PressureFactionId = F[4]; R.NewsDestinationRegionId = F[6];
+				if (Version >= 3)
+				{
+					R.Label = F[8];
+					if (!WorldReadVec(F, 9, R.Anchor) || !WorldToBool(F[12], R.bHasHolding) || !WorldReadVec(F, 13, R.Holding)) { return Fail("REGION"); }
+				}
 				W.Regions.push_back(R);
 			}
 			else if (Kind == "EVENT")
