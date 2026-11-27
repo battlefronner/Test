@@ -4,6 +4,8 @@ import { ST, acceptQuest, questEvent, currentStep, CHOICES, refreshOffers, compl
 import { learn, knows, ensureRole, addEvent, changeRep, DAY, hourOf } from './world.js';
 import { advanceTime } from './sim.js';
 import { activeOfferLocation, bounty, payFine, propertiesFor } from './politics.js';
+import { recruit } from './military.js';
+import { eventToday } from './living.js';
 
 // ------------------------------------------------------------ Rollenbedarf
 // Rollen, die fuer angebotene/aktive Auftraege und Wissensquellen an Orten verfuegbar sein muessen.
@@ -119,6 +121,13 @@ export function dialogueOptions(D, W, npc, ctx) {
   if (b > 0 && isFactionVoice(D, W, npc) || (b > 0 && /Wache|Milizsoldat|Gardist|Basarwache|Gerichtswache/.test(npc.role))) opts.push({ kind: 'fine', label: 'Bußgeld begleichen (' + b + ' Kupfer)', disabled: W.player.cash < b, reason: 'Zu wenig Kupfer' });
   // Besitz: Immobilien am Ort (Haendler, Hauptleute, Dorfvorsteher als vorhandene Ansprechrollen)
   if (propertiesFor(D, W, loc).length && /Händler|Hauptmann|Dorfveteran|Quartiermeister|Schuldbuchführer|Kreditwächter/.test(npc.role)) opts.push({ kind: 'property', label: 'Immobilien und Betriebe' });
+  const ent = W.entities[npc.entityId], prof = ent && D.profileById.get(ent.profile);
+  if (ent && prof && !ent.unique && !ent.mandatory && !ent.following && !['civilian', 'merchant', 'worker', 'animal'].includes(prof.ai_role) && !/Zombie|Skelett|Ghul|Nekromant/.test(npc.role)) {
+    opts.push({ kind: 'recruit', label: 'Anwerben (Gefolge, Lohn ' + Math.max(5, Math.min(30, Math.round(5 + (prof.runtime_balance_tier || 1) * 2.5))) + ' K/Tag)' });
+  }
+  if (ent && ent.retainer) opts.push({ kind: 'dismiss', label: 'Aus dem Dienst entlassen' });
+  if (npc.role === 'Duellaufseher' && loc === 'aetherdom') opts.push({ kind: 'arena', label: 'Arenaduell (nicht tödlich, 30–80 Kupfer)', disabled: eventToday(W, 'arena', 'aetherdom') !== 'held' || hourOf(W.time) < 14 || hourOf(W.time) > 18, reason: 'Arena nur an Tag 3/6/9 … ab 14 Uhr, wenn sie nicht abgesagt ist' });
+  if (npc.role === 'Blutmagier' && loc === 'shadow') opts.push({ kind: 'ritual', label: 'Das Ritual des Blutbeckens' });
   opts.push({ kind: 'leave', label: 'Verlassen' });
   return opts;
 }
@@ -223,6 +232,10 @@ export function chooseDialogue(D, W, npc, opt, ctx) {
     }
     case 'trade': return { open: 'trade' };
     case 'property': return { open: 'property' };
+    case 'recruit': { const r = recruit(D, W, npc.entityId); return { text: r.ok ? '„Für ' + r.wage + ' Kupfer am Tag gehe ich mit dir. Sag, was zu tun ist.“' : r.why }; }
+    case 'dismiss': { const e = W.entities[npc.entityId]; e.following = false; e.retainer = null; W.player.retinue = (W.player.retinue || []).filter((x) => x !== npc.entityId); e.home = loc; return { text: '„Wie du willst.“' }; }
+    case 'arena': return opt.disabled ? { text: opt.reason } : { text: '„In den Ring. Bis einer am Boden liegt – nicht länger.“', spar: true, arena: true, close: true };
+    case 'ritual': return { open: 'ritual' };
     case 'fine': { const r = payFine(D, W, npc.faction); return { text: r.ok ? '„Bezahlt. Die Sache ist erledigt – fürs Erste.“ (' + r.paid + ' Kupfer)' : r.why }; }
     case 'train': return { open: 'train' };
     case 'teach': return { open: 'teach' };

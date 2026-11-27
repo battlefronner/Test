@@ -645,11 +645,40 @@ T('T036', (check) => {
   check(!LV.performRitual(D, W, { confirm: true }).ok, 'nur einmal pro Kampagne');
   check(!dead.alive, 'keine allgemeine NPC-Wiederbelebung');
   check(Object.values(W.entities).filter((e) => e.role === 'Blut-Berserker').length <= 1, 'kein automatischer neuer Blut-Berserker-NPC');
-  return { partial: 'Kernlogik; Darstellung in beiden Kameras wird im Browser-Test geprueft' };
+  const brx = (() => { try { return fs.readFileSync(path.join(here, 'LEISTUNG_BROWSER.md'), 'utf8'); } catch (e) { return ''; } })();
+  const cams = /- PASS Sonderform sichtbar \(Verfolgerkamera\)/.test(brx) && /- PASS Egoperspektive funktioniert in Sonderform/.test(brx);
+  if (!cams) return { partial: 'Kernlogik; Darstellung in beiden Kameras laut Browser-Test noch nicht bestaetigt' };
+  check(cams, 'beide Kameras im Browser bestaetigt (tests/LEISTUNG_BROWSER.md)');
 });
 
-const later = { T037: 'M7 Leistungsmessung im Browser folgt', T038: 'M7 Release-Paket folgt', T040: 'M7 Tastenbelegung/Zugaenglichkeit folgt' };
-for (const [id, why] of Object.entries(later)) T(id, () => ({ notRun: why }));
+// M7: Ergebnisse des Browser-Tests (tests/browser/m7.cjs schreibt tests/LEISTUNG_BROWSER.md)
+const br = (() => { try { return fs.readFileSync(path.join(here, 'LEISTUNG_BROWSER.md'), 'utf8'); } catch (e) { return null; } })();
+const brOk = (m) => br && br.split('\n').some((l) => l.startsWith('- PASS') && l.includes(m));
+T('T037', (check) => {
+  if (!br) return { notRun: 'Browser-Test m7.cjs noch nicht gelaufen' };
+  check(/Bildzeit .* p50 [\d.]+ ms, p95 [\d.]+ ms, p99/.test(br), 'Bildzeit-Perzentile berichtet');
+  check(/KI-Aktualisierung 80 Akteure: p50/.test(br) && /KI-Aktualisierung 160 Akteure: p50/.test(br), 'KI-Last 80/160 berichtet');
+  check(/Speichern: p50/.test(br), 'Speicherzeit berichtet');
+  check(/SwiftShader|keine echte Grafikkarte/.test(br) && !/Ziel erreicht/.test(br), 'Messumgebung benannt, keine Zielbehauptung');
+  return { partial: 'gemessen nur mit Software-Rendering im Container; Messung auf echter Hardware steht aus' };
+});
+T('T038', (check) => {
+  if (!br) return { notRun: 'Browser-Test m7.cjs noch nicht gelaufen' };
+  check(fs.existsSync(path.join(here, '..', 'tools', 'build_release.sh')), 'Release-Skript vorhanden');
+  check(brOk('keine fehlenden Dateien'), 'kein fehlendes Asset');
+  check(brOk('alle Menuepfade vorhanden') && brOk('Einstellungen mit Tastenbelegung'), 'Menuepfade erreichbar');
+  check(brOk('Absturzprotokoll leer'), 'Absturzprotokoll vorhanden und leer');
+  check(brOk('keine Browserfehler'), 'keine Fehler beim frischen Start');
+  return { partial: 'Browser-Paket statt Win64-Exe (Vorgabe: Browser statt UE5); three.js per CDN' };
+});
+T('T040', (check) => {
+  if (!br) return { notRun: 'Browser-Test m7.cjs noch nicht gelaufen' };
+  check(brOk('Journal auf O umbelegt und gespeichert'), 'Umbelegung gespeichert');
+  check(brOk('umbelegte Taste oeffnet Journal') && brOk('alte Taste J ist frei'), 'kein haengender/doppelter Eingang');
+  check(brOk('Egoperspektive funktioniert') && brOk('Sonderform sichtbar (Verfolgerkamera)'), 'Kamerawechsel');
+  return { partial: 'Gamepad-Code vorhanden, aber ohne angeschlossenes Geraet ungetestet; Schriftgroesse/Untertitel in Einstellungen' };
+});
+
 
 // ------------------------------------------------------------------ Bericht
 results.sort((a, b) => a.id.localeCompare(b.id));

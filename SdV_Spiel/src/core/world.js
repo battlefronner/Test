@@ -107,13 +107,19 @@ export function materialize(D, W, loc, max = 6) {
   if (!pop) return out;
   const existing = Object.values(W.entities).filter((e) => e.location === loc && e.materialized && e.alive).length;
   let budget = Math.max(0, max - existing);
-  for (const pid of Object.keys(pop).sort()) {
-    while (budget > 0 && pop[pid] > 0) {
+  // Reihum ueber alle Profile (deterministisch), damit nahe Orte gemischt besetzt sind (D-062)
+  const pids = Object.keys(pop).sort();
+  let progress = true;
+  while (budget > 0 && progress) {
+    progress = false;
+    for (const pid of pids) {
+      if (budget <= 0) break;
+      if (!(pop[pid] > 0)) continue;
       const p = D.profileById.get(pid);
       W.spawned[loc + ':' + pid] = (W.spawned[loc + ':' + pid] || 0) + 1;
       const id = 'ent:' + loc + ':' + pid + ':' + W.spawned[loc + ':' + pid];
       W.entities[id] = Object.assign(makeEntity(D, W, id, p, loc, false), { materialized: true });
-      pop[pid]--; budget--; out.push(W.entities[id]);
+      pop[pid]--; budget--; out.push(W.entities[id]); progress = true;
     }
   }
   return out;

@@ -153,6 +153,16 @@ export class Actors {
         }
         const hostile = this.hostileToPlayer(a);
         if (hostile && playerVisible && (!threat || pd < td)) { threat = { f: pf, isPlayer: true }; td = pd; }
+        // Gefolge: Feinde des Spielers sind Bedrohungen (nur gesehene, Reichweite 30 m)
+        if (a.e.following && !a.e.escortOnly) {
+          const ord = W.player.retinueOrder || 'follow';
+          for (const o of this.live.values()) {
+            if (o === a || o.f.state === 'downed' || !this.hostileToPlayer(o) || o.e.spar) continue;
+            const d = Math.hypot(o.f.x - f.x, o.f.y - f.y);
+            if (d < (ord === 'attack' ? 45 : 25) && d < td && los(f, o.f)) { td = d; threat = o; }
+          }
+          if (ord === 'retreat') threat = null;
+        }
         a.intent = decide(a.p, { threat: !!threat, threatVisible: !!threat, threatDist: td, hostileToPlayer: hostile, playerVisible, hour: hourOf(W.time) });
         a.target = threat;
         if (a.intent === 'engage' && threat && threat.isPlayer) a.engagedPlayer = true;
@@ -177,6 +187,8 @@ export class Actors {
       f.x = pos.x; f.y = pos.y; a.moving = true;
       return d;
     };
+    const ord = this.W.player.retinueOrder || 'follow';
+    if (a.e.following && ord === 'hold' && a.e.retainer && !(a.intent === 'engage' && a.target && Math.hypot(a.target.f.x - f.x, a.target.f.y - f.y) < 4)) { a.moving = false; return; }
     if (a.e.following && a.intent !== 'flee') {
       const pf = G.player.f, d = Math.hypot(pf.x - f.x, pf.y - f.y);
       if (d > 30) { f.x = pf.x - Math.sin(pf.yaw) * 3; f.y = pf.y - Math.cos(pf.yaw) * 3; } // Geleit bleibt zusammen (Abstraktion)

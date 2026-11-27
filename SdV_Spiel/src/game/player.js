@@ -34,6 +34,7 @@ export class Player {
     const d = this.W.player.difficulty;
     this.f.damageDealtMult = d === 'easy' ? 1.2 : d === 'hard' ? 0.9 : 1;
     this.f.damageTakenMult = d === 'easy' ? 0.8 : d === 'hard' ? 1.15 : 1;
+    if (this.W.player.transformed === 'blood_berserker') this.f.damageDealtMult *= 1.35; // 04: DamageMult 1,35
   }
 
   groundAt(x, y) {
@@ -58,10 +59,13 @@ export class Player {
   }
 
   setWeapon(id) {
+    const P = this.W.player, berserk = P.transformed === 'blood_berserker';
     this.f.weaponId = id;
-    this.f.armorId = this.W.player.armor; this.f.shieldId = this.W.player.shield;
+    this.f.armorId = berserk ? 'berserker_form' : P.armor; this.f.shieldId = P.shield;
+    if (berserk && !this.D.armorById.has('berserker_form')) this.D.armorById.set('berserker_form', { id: 'berserker_form', name: 'Sonderform (Ritual)', armor: 45, mass_kg: 0, mobility_penalty: 0, price_copper: 0, fire_resistance_pct: 0 });
+    this.applyDifficulty();
     this.g.world.scene.remove(this.h.group);
-    this.h = makeHumanoid({ cloth: 0x5a5048, accent: 0x7a5a3a, weapon: id, shield: this.W.player.shield });
+    this.h = makeHumanoid({ cloth: berserk ? 0x3a0a0a : 0x5a5048, accent: berserk ? 0x6a0a0a : 0x7a5a3a, weapon: id, shield: P.shield, scale: berserk ? 1.3 : 1 });
     this.g.world.scene.add(this.h.group);
     this.fpWeapon.visible = id !== 'fists';
   }
@@ -212,12 +216,13 @@ export class Player {
     const cam = this.g.camera, f = this.f, s = this.g.settings;
     const fp = this.W.player.fp;
     this.camBlend += ((fp ? 1 : 0) - this.camBlend) * Math.min(1, dt / 0.25 * 3); // Wechsel in ca. 0,25 s
-    const eyeH = this.z + (this.crouch ? 1.2 : 1.65);
+    const sc = this.W.player.transformed === 'blood_berserker' ? 1.3 : 1;
+    const eyeH = this.z + (this.crouch ? 1.2 : 1.65) * sc;
     const eye = new THREE.Vector3(f.x, eyeH, -f.y);
     const dir = new THREE.Vector3(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch));
     const right = new THREE.Vector3(Math.cos(this.yaw), 0, Math.sin(this.yaw));
     // Third Person: 3 m Arm, 0,55 m Schulter; bei Hindernis verkuerzen
-    let boom = this.g.D.combat.camera_boom_m;
+    let boom = this.g.D.combat.camera_boom_m * sc;
     const tp = eye.clone().addScaledVector(dir, -boom).addScaledVector(right, 0.55).add(new THREE.Vector3(0, 0.25, 0));
     for (let k = 0; k < 6; k++) {
       if (!this.g.world.segmentBlocked(f.x, f.y, eyeH, tp.x, -tp.z, tp.y)) break;

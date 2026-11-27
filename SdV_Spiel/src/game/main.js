@@ -10,12 +10,15 @@ import { applySpell, receiveHit } from '../core/combat.js';
 import { ensureQuestRoles, activeFixtures, useFixture, onEnterLocation, enterSubzone, WORKSHOP_RADIUS_M, stationTick, takeQ02Food, rest } from '../core/interact.js';
 import { UNDEAD } from '../core/sim.js';
 import { commitCrime, travel, travelPlan } from '../core/politics.js';
+import { createUnit, issueOrder, tacticalStep } from '../core/military.js';
+import { arenaReward } from '../core/living.js';
 import { makeEntity } from '../core/world.js';
 import { canSee } from '../core/ai.js';
 import { Terrain, WorldScene, toV, mat } from './scene.js';
 import { Player } from './player.js';
 import { Actors } from './actors.js';
 import { UI } from './ui.js';
+import { ACTIONS } from './keys.js';
 const THREE = window.THREE;
 const $ = (s) => document.querySelector(s);
 const TIME_SCALE = 12; // 1 reale Sekunde = 12 Spielsekunden (simulation_rules.clock)
@@ -91,7 +94,7 @@ class Game {
 
   setPaused(p) {
     this.paused = p;
-    if (p && document.pointerLockElement) document.exitPointerLock();
+    if (p && document.pointerLockElement) { this.expectUnlock = true; document.exitPointerLock(); }
     if (!p && this.started) this.requestLock();
   }
   requestLock() { if (!this.touch && this.renderer.domElement.requestPointerLock) try { this.renderer.domElement.requestPointerLock(); } catch (e) { /* Browser verweigert ohne Geste */ } }
@@ -108,9 +111,15 @@ class Game {
   // ------------------------------------------------------------ Eingabe
   bindInput() {
     const cv = this.renderer.domElement;
-    addEventListener('keydown', (e) => {
+    // Umbelegung: physische Taste -> Standardaktion (T040). Esc bleibt fest.
+    const canon = (code) => { const kb = this.settings.keys || {}; for (const [act, c] of Object.entries(kb)) if (c === code) return act; return Object.values(kb).includes(code) ? null : (kb[code] && kb[code] !== code ? '__unbound' : code); };
+    addEventListener('keydown', (ev) => {
+      if (this.ui.capture) { ev.preventDefault(); this.ui.capture(ev.code); return; }
+      const code = ev.code === 'Escape' ? 'Escape' : canon(ev.code);
+      if (!code || code === '__unbound') return;
+      const e = { code, repeat: ev.repeat };
+      if (['Tab', 'AltLeft', 'AltRight', 'Space'].includes(ev.code) || ['Tab', 'AltLeft', 'Space'].includes(code)) ev.preventDefault();
       if (e.repeat && e.code !== 'KeyE') return;
-      if (['Tab', 'AltLeft', 'AltRight', 'Space'].includes(e.code)) e.preventDefault();
       this.input[e.code] = true;
       if (!this.started) return;
       if (this.dialogOpen && /^Digit[1-9]$/.test(e.code)) { this.ui.dialogueKey(Number(e.code.slice(5))); return; }
@@ -119,6 +128,8 @@ class Game {
       if (e.code === 'KeyJ') return toggle('journal', () => this.ui.journal());
       if (e.code === 'KeyM') return toggle('map', () => this.ui.map());
       if (e.code === 'KeyI') return toggle('inventory', () => this.ui.inventory());
+      if (e.code === 'KeyH') return toggle('gather', () => this.ui.gather());
+      if (e.code === 'Tab') { if (this.ui.panel && this.ui.kind === 'tactical') { this.tactical = false; this.ui.close(); } else if (!this.ui.panel) { this.tactical = true; this.ui.tacticalPanel(); } return; }
       if (e.code === 'KeyK') return this.save('quick');
       if (e.code === 'KeyL') return this.load('quick');
       if (this.paused) return;
@@ -132,7 +143,10 @@ class Game {
       if (e.code === 'KeyX') this.player.cast(now);
       if (e.code === 'KeyE' && !e.repeat) this.ePressed = now;
     });
-    addEventListener('keyup', (e) => {
+    addEventListener('keyup', (ev) => {
+      const code = ev.code === 'Escape' ? 'Escape' : canon(ev.code);
+      if (!code || code === '__unbound') return;
+      const e = { code };
       this.input[e.code] = false;
       if (e.code === 'KeyE' && this.started && !this.paused) { this.interactRelease(); }
     });
@@ -146,7 +160,7 @@ class Game {
     addEventListener('mouseup', (e) => { if (!this.started || this.paused) return; if (e.button === 0) this.player.lmb(false, this.now); if (e.button === 2) this.player.rmb(false, this.now); });
     cv.addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('mousemove', (e) => { if (document.pointerLockElement === cv && !this.paused) this.player.onMouse(e.movementX, e.movementY); });
-    document.addEventListener('pointerlockchange', () => { const had = this.hadLock; this.hadLock = !!document.pointerLockElement; if (had && !document.pointerLockElement && this.started && !this.paused && !this.ui.panel && !this.touch) this.ui.pause(); });
+    document.addEventListener('pointerlockchange', () => { const had = this.hadLock; this.hadLock = !!document.pointerLockElement; const expected = this.expectUnlock; if (!document.pointerLockElement) this.expectUnlock = false; if (had && !expected && !document.pointerLockElement && this.started && !this.paused && !this.ui.panel && !this.touch) this.ui.pause(); });
     // Touch: einfache Bedienelemente (Bewegung links, Blick durch Ziehen rechts)
     if ('ontouchstart' in window) this.setupTouch();
   }
@@ -398,8 +412,26 @@ class Game {
     questEvent(this.D, W, { type: 'training', what, location: W.player.location });
     this.afterQuestChange();
   }
-  startSpar(actor, qid) { actor.e.spar = true; actor.intent = 'engage'; actor.target = { f: this.player.f, isPlayer: true }; this.sparring = actor; this.ui.notify('Übungskampf: Blocken, parieren, treffen. Niemand stirbt.'); void qid; }
-  onSparEnd(a, won) { this.sparring = null; this.ui.notify(won ? 'Übungskampf gewonnen.' : 'Übungskampf beendet.'); this.training('hit'); }
+  startSpar(actor, qid, opt = {}) { this.arenaDuel = !!opt.arena; actor.e.spar = true; actor.intent = 'engage'; actor.target = { f: this.player.f, isPlayer: true }; this.sparring = actor; this.ui.notify('Übungskampf: Blocken, parieren, treffen. Niemand stirbt.'); void qid; }
+  onSparEnd(a, won) {
+    this.sparring = null;
+    if (this.arenaDuel) { this.arenaDuel = false; const c = won ? arenaReward(this.D, this.W, 'aetherdom') : 0; this.ui.notify(won ? (c ? 'Arenasieg! ' + c + ' Kupfer, Ruhm +3.' : 'Sieg – der Preis für heute ist schon vergeben.') : 'Arenaduell verloren.'); return; }
+    this.ui.notify(won ? 'Übungskampf gewonnen.' : 'Übungskampf beendet.'); this.training('hit');
+  }
+  orderRetinue(order) {
+    const D = this.D, W = this.W, P = W.player;
+    const ids = (P.retinue || []).filter((id) => W.entities[id] && W.entities[id].alive);
+    if (!ids.length) return;
+    W.units = W.units || {};
+    if (!W.units.retinue) { const u = createUnit(D, W, 0, ids); delete W.units[u.id]; u.id = 'retinue'; u.name = 'Gefolge'; W.units.retinue = u; }
+    W.units.retinue.roster = ids;
+    const map = { follow: 'move', hold: 'hold', attack: 'attack', retreat: 'retreat' };
+    const live = ids.map((id) => this.actors.live.get(id)).filter(Boolean);
+    const up = live.length ? { x: live.reduce((s, a) => s + a.f.x, 0) / live.length, y: live.reduce((s, a) => s + a.f.y, 0) / live.length } : { x: P.pos.x + 9999, y: P.pos.y };
+    const r = issueOrder(D, W, 'retinue', map[order], { commanderPos: { x: this.player.f.x, y: this.player.f.y }, unitPos: up, now: this.now });
+    if (r.ok) W.units.retinue.pending.at(-1).label = order;
+    this.ui.notify(r.ok ? 'Befehl erteilt (' + (r.via === 'signal' ? 'Zeichen, ' + r.delay.toFixed(1) + ' s' : 'Bote, ' + Math.round(r.delay) + ' s') + ')' : r.why);
+  }
 
   fireProjectile(f, hit, aim) {
     const W = this.W, from = { x: f.x, y: f.y, h: this.player.z + 1.5 };
@@ -491,7 +523,9 @@ class Game {
     const D = this.D, W = this.W;
     this.now += dt;
     if (!this.started) { this.renderer.render(this.world.scene, this.camera); return; }
+    this.pollGamepad(dt);
     if (!this.paused) {
+      for (const [uid, type] of tacticalStep(W, this.now, false)) if (uid === 'retinue') { const inv = { move: 'follow', hold: 'hold', attack: 'attack', retreat: 'retreat' }; W.player.retinueOrder = inv[type] || 'follow'; this.ui.notify('Gefolge: ' + ({ follow: 'folgt', hold: 'hält die Stellung', attack: 'greift an', retreat: 'zieht sich zu dir zurück' }[W.player.retinueOrder])); }
       advanceTime(D, W, dt * TIME_SCALE);
       this.player.update(dt, this.now, this.input);
       this.actors.update(dt, this.now);
@@ -525,6 +559,24 @@ class Game {
     this.tracers = this.tracers.filter((t) => !t.dead);
     for (const m of this.fixtureMeshes.values()) m.rotation.y += dt;
     this.renderer.render(this.world.scene, this.camera);
+  }
+  // Gamepad (Standard-Layout): linker Stick Bewegung, rechter Stick Blick, A Springen, B Ausweichen, X Interagieren,
+  // Y Perspektive, LT Block, RT Angriff, LB Zauber, RB Zauber wählen, Back Journal, Start Pause.
+  pollGamepad(dt) {
+    const gp = navigator.getGamepads ? [...navigator.getGamepads()].find((g) => g) : null;
+    if (!gp || !this.started) return;
+    const prev = this._gp || [], b = gp.buttons.map((x) => x.pressed), edge = (i) => b[i] && !prev[i], up = (i) => !b[i] && prev[i];
+    this._gp = b;
+    const dz = (v) => (Math.abs(v) < 0.2 ? 0 : v);
+    const lx = dz(gp.axes[0]), ly = dz(gp.axes[1]), rx = dz(gp.axes[2] || 0), ry = dz(gp.axes[3] || 0);
+    if (lx || ly || this._gpMove) { this.input.KeyW = ly < -0.3; this.input.KeyS = ly > 0.3; this.input.KeyA = lx < -0.3; this.input.KeyD = lx > 0.3; this.input.ShiftLeft = b[10]; this._gpMove = !!(lx || ly); }
+    if (!this.paused && (rx || ry)) this.player.onMouse(rx * 900 * dt, ry * 600 * dt);
+    const key = (code) => dispatchEvent(new KeyboardEvent('keydown', { code })), keyUp = (code) => dispatchEvent(new KeyboardEvent('keyup', { code }));
+    if (edge(0)) key(this.settings.keys?.Space || 'Space'); if (edge(1)) key(this.settings.keys?.AltLeft || 'AltLeft');
+    if (edge(2)) key(this.settings.keys?.KeyE || 'KeyE'); if (up(2)) keyUp(this.settings.keys?.KeyE || 'KeyE');
+    if (edge(3)) key(this.settings.keys?.KeyV || 'KeyV'); if (edge(4)) key(this.settings.keys?.KeyX || 'KeyX'); if (edge(5)) key(this.settings.keys?.KeyQ || 'KeyQ');
+    if (edge(8)) key(this.settings.keys?.KeyJ || 'KeyJ'); if (edge(9)) key('Escape');
+    if (!this.paused) { if (edge(7)) this.player.lmb(true, this.now); if (up(7)) this.player.lmb(false, this.now); if (edge(6)) this.player.rmb(true, this.now); if (up(6)) this.player.rmb(false, this.now); }
   }
   syncFixtures() {
     const act = activeFixtures(this.D, this.W), ids = new Set(act.map((x) => x.id));
@@ -569,7 +621,9 @@ function nearestId(D, x, y) { let b = null, bd = Infinity; for (const l of D.loc
     $('#boot').remove();
     game.ui.mainMenu();
     let last = performance.now();
-    const loop = (t) => { const dt = Math.min(0.05, (t - last) / 1000); last = t; try { game.frame(dt); } catch (e) { console.error(e); game.ui.notify('Fehler: ' + e.message); } requestAnimationFrame(loop); };
+    const crash = (msg) => { try { const log = JSON.parse(localStorage.getItem('sdv17:crashlog') || '[]'); log.push({ t: Date.now(), msg: String(msg).slice(0, 500) }); localStorage.setItem('sdv17:crashlog', JSON.stringify(log.slice(-20))); } catch (e) { /* */ } };
+    addEventListener('error', (e) => crash(e.message)); addEventListener('unhandledrejection', (e) => crash(e.reason));
+    const loop = (t) => { const dt = Math.min(0.05, (t - last) / 1000); last = t; try { game.frame(dt); } catch (e) { console.error(e); crash(e.stack || e.message); game.ui.notify('Fehler: ' + e.message); } requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
   } catch (e) {
     console.error(e);

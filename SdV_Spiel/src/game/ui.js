@@ -4,8 +4,11 @@ import { dayOf, hourOf, removeItem } from '../core/world.js';
 import { ST, currentStep } from '../core/quests.js';
 import { tradeQuote, trade, describeEvent } from '../core/sim.js';
 import { dialogueOptions, chooseDialogue, teachable, learnSpell, trainSkill, rest } from '../core/interact.js';
+import { ritualRequirements, performRitual, plantsAt, animalsAt, harvest, hunt } from '../core/living.js';
+import { advanceTime } from '../core/sim.js';
 import { propertiesFor, buyProperty, collectProperty, delegate, PROPERTY_TYPES, travelPlan, bounty } from '../core/politics.js';
 import { listSlots } from '../core/save.js';
+import { ACTIONS } from './keys.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -86,7 +89,7 @@ export class UI {
     o.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) onBind && onBind(b.dataset.a, b); });
     return o;
   }
-  close(silent) { if (this.panel) { this.panel.remove(); this.panel = null; } this.g.dialogOpen = false; if (!silent) this.g.setPaused(false); }
+  close(silent) { if (this.panel) { this.panel.remove(); this.panel = null; } this.g.dialogOpen = false; this.g.tactical = false; this.capture = null; if (!silent) this.g.setPaused(false); }
 
   // Dialog mit NPC (Akteur aus Actors)
   dialogue(actor, intro) {
@@ -111,7 +114,8 @@ export class UI {
       if (o.kind === 'offer' && !this._confirm) { this._confirm = o; this.open('<h2>' + esc(D.questById.get(o.quest).title) + '</h2><div class="speech">' + esc(o.text) + '</div><div class="opts"><button data-a="y">Annehmen</button><button data-a="n">Ablehnen</button></div>', (a) => { const c = this._confirm; this._confirm = null; if (a === 'y') { const r = chooseDialogue(D, W, npc, c, ctx); this.g.afterQuestChange(); render(r.text); } else render(); }); this.g.dialogOpen = true; return; }
       const r = chooseDialogue(D, W, npc, o, ctx);
       this.g.afterQuestChange();
-      if (r.spar) { this.close(); this.g.startSpar(actor, o.quest); return; }
+      if (r.spar) { this.close(); this.g.startSpar(actor, o.quest, { arena: !!r.arena }); return; }
+      if (r.open === 'ritual') return this.ritual(actor);
       if (r.open === 'trade') return this.trade(actor);
       if (r.open === 'train') return this.train(actor);
       if (r.open === 'teach') return this.teach(actor);
@@ -181,6 +185,56 @@ export class UI {
       this.g.dialogOpen = true;
     };
     draw();
+  }
+
+  ritual(actor) {
+    const D = this.D, W = this.W;
+    const draw = (msg, confirm) => {
+      const req = ritualRequirements(D, W);
+      this.open('<h2>Das Blutbecken</h2><div class="speech">„Was hier geschieht, geschieht einmal. Wer hinabsteigt, kommt als etwas anderes zurück.“</div>' + (msg ? '<div class="speech">' + esc(msg) + '</div>' : '') +
+        req.map((r) => '<div class="row"><span>' + esc(r.text) + '</span><span class="' + (r.ok ? 'good' : 'bad') + '">' + (r.ok ? 'erfüllt' : 'fehlt') + '</span></div>').join('') +
+        '<div class="dim" style="margin-top:8px">Folgen: Sonderform (Leben 320, Ausdauer 200, Mana 40, Schaden ×1,35, Rüstung 45), Vertrauen außerhalb der Nachtschatten −25. Nicht umkehrbar, einmal pro Kampagne.</div><div class="opts">' +
+        (confirm ? '<button data-a="yes">Ja. Ich steige hinab.</button>' : '<button data-a="try"' + (req.every((r) => r.ok) ? '' : ' disabled') + '>Ritual beginnen</button>') + '<button data-a="back">Zurück</button></div>', (a) => {
+          if (a === 'back') return this.dialogue(actor);
+          if (a === 'try') return draw('Bist du sicher? Es gibt kein Zurück.', true);
+          if (a === 'yes') { const r = performRitual(D, W, { confirm: true }); if (r.ok) { this.g.player.loadFromWorld(); this.close(); this.notify('Die Verwandlung ist vollzogen.'); } else draw((r.missing || []).join(', ')); }
+        });
+      this.g.dialogOpen = true;
+    };
+    draw();
+  }
+
+  gather() {
+    const D = this.D, W = this.W, loc = W.player.location;
+    if (!loc) return this.notify('Hier gibt es nichts zu sammeln.');
+    const draw = (msg) => {
+      const pl = plantsAt(D, W, loc), an = animalsAt(D, W, loc);
+      this.open('<h2>Sammeln und Jagen – ' + esc(D.locationById.get(loc).name) + '</h2><div class="dim">Jede Tätigkeit dauert 30 Spielminuten. Nur Arten, die hier vorkommen.</div>' + (msg ? '<div class="speech">' + esc(msg) + '</div>' : '') +
+        (pl.length ? '<h3>Pflanzen</h3>' + pl.map((p) => '<div class="row"><span>' + esc(p.name) + ' <span class="dim">→ ' + esc(D.itemName(p.resource)) + ' ×' + p.harvest_qty + (p.ready ? '' : ' · wächst nach') + '</span></span><button data-a="h:' + p.id + '"' + (p.ready ? '' : ' disabled') + '>Ernten</button></div>').join('') : '') +
+        (an.length ? '<h3>Tiere</h3>' + an.map((a) => '<div class="row"><span>' + esc(a.name) + ' <span class="dim">' + a.count + ' im Gebiet · ' + (a.behavior === 'territorial' ? 'verteidigt sein Revier' : 'flieht') + '</span></span><button data-a="j:' + a.id + '"' + (a.count > 0 ? '' : ' disabled') + '>Jagen</button></div>').join('') : '') +
+        (!pl.length && !an.length ? '<div class="dim">Hier wächst und lebt nichts Verwertbares.</div>' : '') + '<div class="opts"><button data-a="x">Schließen (H)</button></div>', (a) => {
+          if (a === 'x') return this.close();
+          const [c, id] = a.split(':');
+          advanceTime(D, W, 1800, { playerLocation: loc });
+          let r = c === 'h' ? harvest(D, W, loc, id) : hunt(D, W, loc, id);
+          if (r.ok && c === 'j') { const an2 = D.raw.ecology.animals.find((x) => x.id === id); if (an2.behavior === 'territorial' && Math.random() < 0.3) { this.g.player.f.hp = Math.max(1, this.g.player.f.hp - 8); r = { ok: true, item: r.item, hurt: true }; } }
+          draw(r.ok ? 'Erhalten: ' + D.itemName(r.item) + (r.qty ? ' ×' + r.qty : '') + (r.hurt ? ' (das Tier hat sich gewehrt: −8 Leben)' : '') : r.why);
+        });
+      this.kind = 'gather';
+    };
+    draw();
+  }
+
+  tacticalPanel() {
+    const D = this.D, W = this.W, P = W.player;
+    const list = (P.retinue || []).map((id) => W.entities[id]).filter((e) => e && e.alive);
+    const ord = { follow: 'Folgen', hold: 'Halten', attack: 'Angreifen (sichtbare Feinde)', retreat: 'Rückzug zu mir' };
+    const pend = (W.units && W.units['retinue'] && W.units['retinue'].pending) || [];
+    this.open('<h2>Taktik (pausiert)</h2><div class="dim">Befehle wirken nach Fortsetzen mit 1–3 s Verzögerung, über 150 m per Bote.</div>' +
+      (list.length ? list.map((e) => '<div class="row"><span>' + esc(e.role) + ' <span class="dim">' + Math.round(e.hp) + ' Leben · Treue ' + e.loyalty + '</span></span></div>').join('') + '<div class="row"><span>Aktueller Befehl: ' + ord[P.retinueOrder || 'follow'] + (pend.length ? ' · ausstehend: ' + pend.map((p) => ord[p.type] || p.type).join(', ') : '') + '</span></div>' +
+        '<div class="opts">' + Object.entries(ord).map(([k, v]) => '<button data-a="' + k + '">' + v + '</button>').join('') + '</div>' : '<div class="dim">Du hast kein Gefolge. Kämpfer lassen sich bei ausreichendem Ruf im Gespräch anwerben.</div>') +
+      '<div class="opts"><button data-a="x">Fortsetzen (Tab)</button></div>', (a) => { if (a === 'x') return this.close(); this.g.orderRetinue(a); this.tacticalPanel(); });
+    this.kind = 'tactical';
   }
 
   journal(tab = 'quests') {
@@ -292,7 +346,20 @@ export class UI {
       '<div class="row"><span>Schwierigkeit</span><select data-k="difficulty"><option value="easy">leicht</option><option value="normal">normal</option><option value="hard">schwer</option></select></div>' +
       '<div class="row"><span>Untertitel / Hinweise groß</span><input type="checkbox" data-k="bigText"' + (s.bigText ? ' checked' : '') + '></div>' +
       '<div class="dim">Tasten: WASD, Shift Sprint, C Ducken, Leertaste Springen, LMT Angriff (halten = schwer), RMT Block (antippen = Parade), Alt Ausweichen, R Laden, F Waffe ziehen, E Interagieren (halten bei Vorgängen), V Perspektive, Q Zauber wählen, X Zauber wirken, M Karte, J Journal, I Inventar, K Schnellspeichern, L Schnellladen, Esc Pause.</div>' +
-      '<div class="opts"><button data-a="back">Zurück</button></div>', back);
+      '<h3>Tastenbelegung</h3><div class="dim">Klicke eine Aktion und drücke dann die neue Taste. Esc bleibt Pause. Gamepad wird automatisch erkannt.</div>' +
+      ACTIONS.map(([code, name]) => '<div class="row"><span>' + name + '</span><button data-a="key:' + code + '">' + esc(((s.keys || {})[code] || code).replace(/^Key|^Digit/, '')) + '</button></div>').join('') +
+      '<div class="opts"><button data-a="resetkeys">Standardbelegung</button><button data-a="back">Zurück</button></div>', (a, btn) => {
+        if (a === 'back') return back();
+        if (a === 'resetkeys') { s.keys = {}; this.g.applySettings(); return this.settings(); }
+        if (a.startsWith('key:')) {
+          const act = a.slice(4); btn.textContent = '… Taste drücken';
+          this.capture = (code) => {
+            this.capture = null;
+            if (code !== 'Escape') { s.keys = s.keys || {}; for (const [k, v] of Object.entries(s.keys)) if (v === code) delete s.keys[k]; s.keys[act] = code; this.g.applySettings(); }
+            this.settings();
+          };
+        }
+      });
     const p = this.panel;
     p.querySelector('[data-k=quality]').value = s.quality; p.querySelector('[data-k=difficulty]').value = this.g.W ? this.g.W.player.difficulty : s.difficulty;
     p.querySelectorAll('[data-k]').forEach((el) => el.addEventListener('input', () => {
