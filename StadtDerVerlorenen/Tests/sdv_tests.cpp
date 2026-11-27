@@ -541,7 +541,7 @@ namespace
 		Check(sdv::LoadWorld(V1, W, Err), "v1-Savegame wird migriert: " + Err);
 		Check(W.Tick == 7 && W.Player.Health == 55 && W.Player.Perspective == sdv::EPerspective::FirstPerson &&
 			W.Player.Status == sdv::EPlayerStatus::Frei && !W.Player.bWounded && W.Battle.SkirmishId.empty(), "v1-Werte uebernommen, neue Felder mit Standardwerten");
-		Check(sdv::SaveWorld(W).rfind("SDVSAVE\t3\n", 0) == 0, "erneutes Speichern schreibt aktuelle Version");
+		Check(sdv::SaveWorld(W).rfind("SDVSAVE\t4\n", 0) == 0, "erneutes Speichern schreibt aktuelle Version");
 		Check(!sdv::LoadWorld("SDVSAVE\t1\nSKIRMISH\tg\tr\t0\nEND\n", W, Err), "v2-Datensaetze in v1-Datei abgelehnt");
 		Check(!sdv::LoadWorld("SDVSAVE\t2\nPLAYER\tr\t5\tTP\tGEFANGEN\t\t0\nEND\n", W, Err), "Gefangenschaft ohne Fraktion abgelehnt");
 	}
@@ -720,6 +720,50 @@ namespace
 		Check(W.Player.bWounded && W.Npcs.size() == 1 && W.Npcs[0].bRivalOfPlayer && !W.Npcs[0].bIncapacitated &&
 			W.Regions.size() == 1 && W.Regions[0].Label.empty(), "v2-Werte uebernommen, neue Felder mit Standardwerten");
 	}
+
+	void TestNoDefeatLoop()
+	{
+		sdv::WorldState W = sdv::CreateSliceWorld();
+		sdv::MovePlayer(W, "proto.umland");
+		// Untote verfolgen den Spieler bis zum Sammelpunkt des Umlands.
+		for (sdv::NpcRecord& N : W.Npcs) { if (N.FactionId == "f19") { N.Pos = sdv::Vec3{1500.0, 0.0, 100.0}; } }
+		sdv::DefeatContext C;
+		C.VictorFactionId = "f19";
+		const sdv::DefeatResult R = sdv::ApplyPlayerDamage(W, 500, C);
+		Check(R.bHappened && R.Outcome == sdv::EDefeatOutcome::Verletzt, "Niederlage gegen Untote: verwundet");
+		bool bHome = true;
+		for (const sdv::NpcRecord& N : W.Npcs) { if (N.FactionId == "f19") { bHome = bHome && N.Pos == N.Home; } }
+		Check(bHome, "Verfolger kehren zu ihrem Ausgangspunkt zurueck");
+		Check(!sdv::ApplyPlayerDamage(W, 500, C).bHappened && W.Player.Health == 20, "Schonfrist: kein sofortiger erneuter Schaden");
+		sdv::AdvanceWorld(W, 5);
+		Check(sdv::ApplyPlayerDamage(W, 5, C).bHappened == false && W.Player.Health == 15, "nach der Schonfrist wirkt Schaden wieder");
+		Check(SaveLoad(W) == W, "Schonfrist und Ausgangspunkte ueberstehen Save/Load");
+	}
+
+	void TestSaveMigrationV3()
+	{
+		sdv::WorldState W = sdv::CreateSliceWorld();
+		W.Npcs[0].Pos = sdv::Vec3{1.0, 2.0, 3.0};
+		// v3-Datei erzeugen: aktuelles Format auf v3-Felder kuerzen.
+		std::string Text = sdv::SaveWorld(W), V3;
+		size_t Pos = 0;
+		while (Pos < Text.size())
+		{
+			size_t Nl = Text.find('\n', Pos);
+			std::string L = Text.substr(Pos, Nl - Pos);
+			Pos = Nl + 1;
+			auto Cut = [&L](int Keep) { size_t P = 0; for (int I = 0; I < Keep; ++I) { P = L.find('\t', P) + 1; } L = L.substr(0, P - 1); };
+			if (L.rfind("SDVSAVE", 0) == 0) { L = "SDVSAVE\t3"; }
+			else if (L.rfind("PLAYER\t", 0) == 0) { Cut(10); }
+			else if (L.rfind("NPC\t", 0) == 0) { Cut(14); }
+			V3 += L + "\n";
+		}
+		sdv::WorldState Loaded;
+		std::string Err;
+		Check(sdv::LoadWorld(V3, Loaded, Err), "v3-Savegame wird migriert: " + Err);
+		Check(Loaded.Npcs.size() == W.Npcs.size() && Loaded.Npcs[0].Home == Loaded.Npcs[0].Pos && Loaded.Player.ProtectedUntilTick == 0,
+			"v3: Ausgangspunkt = Position, keine Schonfrist");
+	}
 }
 
 int main()
@@ -750,6 +794,8 @@ int main()
 		{"Journaltexte", TestDescribeJournal},
 		{"Positionen verlustfrei", TestPositionsExact},
 		{"Gesamtablauf Vertical Slice", TestFullSliceFlow},
+		{"Keine Niederlagen-Endlosschleife", TestNoDefeatLoop},
+		{"Savegame-Migration v3", TestSaveMigrationV3},
 	};
 	for (const auto& T : Tests)
 	{

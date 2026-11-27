@@ -23,6 +23,8 @@ public:
 	virtual void StartPlay() override;
 	// Die leere Startkarte hat keinen PlayerStart: Spieler erscheint an der Position aus dem Kern.
 	virtual void RestartPlayer(AController* NewPlayer) override;
+	virtual void Tick(float DeltaSeconds) override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
 	// --- vom Spieler/NPC ausgeloest ---
 	void DamagePlayer(int32 Amount, ASdVNpc* Attacker);
@@ -60,4 +62,6 @@ private:
 	FTimerHandle WorldTimer;
 	int32 KnownJournalCount = 0;
 	bool bBattleWasActive = false;
+	bool bRebuildPending = false;
+	float LastFps = 60.f;
 };

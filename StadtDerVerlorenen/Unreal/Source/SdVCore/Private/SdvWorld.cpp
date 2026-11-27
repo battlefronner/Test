@@ -20,6 +20,7 @@ namespace sdv
 		constexpr int64_t WorldTicksCaptured = 12;
 		constexpr int64_t WorldTicksWounded = 8;
 		constexpr int64_t WorldTicksToRecover = 30;
+		constexpr int64_t WorldTicksProtectedAfterDefeat = 5;
 		const char* const WorldBandageId = "item.proto.verband";
 
 		std::string WorldNextId(WorldState& World, const char* Prefix)
@@ -61,6 +62,7 @@ namespace sdv
 			NpcRecord N;
 			N.NpcId = Id; N.EntityId = Entity; N.FactionId = Faction; N.RegionId = Region;
 			N.Pos = Vec3{X, Y, 100.0};
+			N.Home = N.Pos;
 			N.SquadId = Squad;
 			N.bHostileToPlayer = bHostile;
 			return N;
@@ -372,7 +374,7 @@ namespace sdv
 	DefeatResult ApplyPlayerDamage(WorldState& World, int Amount, const DefeatContext& Context)
 	{
 		DefeatResult None;
-		if (Amount <= 0 || World.Player.Status != EPlayerStatus::Frei) { return None; }
+		if (Amount <= 0 || World.Player.Status != EPlayerStatus::Frei || World.Tick < World.Player.ProtectedUntilTick) { return None; }
 		World.Player.Health -= Amount;
 		if (World.Player.Health > 0) { return None; }
 		return ResolvePlayerDefeat(World, Context);
@@ -428,9 +430,17 @@ namespace sdv
 			if (const RegionState* Here = World.FindRegion(World.Player.RegionId)) { World.Player.Pos = Here->Anchor; }
 		}
 
+		// Platzhalter: Verfolger lassen ab und kehren zu ihrem Ausgangspunkt zurueck,
+		// damit die Niederlage nicht sofort erneut eintritt.
+		for (NpcRecord& N : World.Npcs)
+		{
+			if (N.bHostileToPlayer && !N.bIncapacitated) { N.Pos = N.Home; }
+		}
+
 		// Die Welt laeuft weiter, waehrend der Spieler ausser Gefecht ist.
 		AdvanceWorld(World, Result.TicksPassed);
 		WorldDeliverMessages(World);
+		World.Player.ProtectedUntilTick = World.Tick + WorldTicksProtectedAfterDefeat;
 		return Result;
 	}
 
@@ -653,6 +663,7 @@ namespace sdv
 			std::vector<std::string> F = {"PLAYER", P.RegionId, std::to_string(P.Health), P.Perspective == EPerspective::FirstPerson ? "FP" : "TP",
 				P.Status == EPlayerStatus::Gefangen ? "GEFANGEN" : "FREI", P.CaptorFactionId, WorldB(P.bWounded)};
 			WorldPushVec(F, P.Pos);
+			F.push_back(std::to_string(P.ProtectedUntilTick));
 			Out += WorldLine(F);
 		}
 		for (const std::string& Item : World.Player.Inventory) { Out += WorldLine({"INV", Item}); }
@@ -662,6 +673,7 @@ namespace sdv
 			std::vector<std::string> F = {"NPC", N.NpcId, N.EntityId, N.FactionId, N.RegionId, std::to_string(N.RelationshipToPlayer),
 				WorldB(N.bRivalOfPlayer), N.SquadId, WorldB(N.bHostileToPlayer), WorldB(N.bIncapacitated), std::to_string(N.RecoverAtTick)};
 			WorldPushVec(F, N.Pos);
+			WorldPushVec(F, N.Home);
 			Out += WorldLine(F);
 			for (const MemoryEntry& M : N.Memories)
 			{
@@ -762,7 +774,7 @@ namespace sdv
 			}
 			else if (Kind == "PLAYER")
 			{
-				const size_t Expected = Version == 1 ? 4 : (Version == 2 ? 7 : 10);
+				const size_t Expected = Version == 1 ? 4 : (Version == 2 ? 7 : (Version == 3 ? 10 : 11));
 				if (!Need(Expected) || !WorldToInt32(F[2], W.Player.Health) || (F[3] != "FP" && F[3] != "TP")) { return Fail("PLAYER"); }
 				W.Player.RegionId = F[1];
 				W.Player.Perspective = F[3] == "FP" ? EPerspective::FirstPerson : EPerspective::ThirdPerson;
@@ -774,6 +786,7 @@ namespace sdv
 					if ((W.Player.Status == EPlayerStatus::Gefangen) == W.Player.CaptorFactionId.empty()) { return Fail("PLAYER: Gefangenschaft inkonsistent"); }
 				}
 				if (Version >= 3 && !WorldReadVec(F, 7, W.Player.Pos)) { return Fail("PLAYER: Position"); }
+				if (Version >= 4 && !WorldToInt(F[10], W.Player.ProtectedUntilTick)) { return Fail("PLAYER: Schonfrist"); }
 			}
 			else if (Kind == "INV")
 			{
@@ -788,7 +801,7 @@ namespace sdv
 			else if (Kind == "NPC")
 			{
 				NpcRecord N;
-				if (!Need(Version >= 3 ? 14 : 7) || !WorldToInt32(F[5], N.RelationshipToPlayer) || !WorldToBool(F[6], N.bRivalOfPlayer)) { return Fail("NPC"); }
+				if (!Need(Version >= 4 ? 17 : (Version == 3 ? 14 : 7)) || !WorldToInt32(F[5], N.RelationshipToPlayer) || !WorldToBool(F[6], N.bRivalOfPlayer)) { return Fail("NPC"); }
 				N.NpcId = F[1]; N.EntityId = F[2]; N.FactionId = F[3]; N.RegionId = F[4];
 				if (Version >= 3)
 				{
@@ -798,6 +811,8 @@ namespace sdv
 					{
 						return Fail("NPC");
 					}
+					N.Home = N.Pos; // Migration v3: Ausgangspunkt = gespeicherte Position
+					if (Version >= 4 && !WorldReadVec(F, 14, N.Home)) { return Fail("NPC: Ausgangspunkt"); }
 				}
 				if (W.FindNpc(N.NpcId) != nullptr) { return Fail("doppelte NPC-ID " + N.NpcId); }
 				W.Npcs.push_back(N);

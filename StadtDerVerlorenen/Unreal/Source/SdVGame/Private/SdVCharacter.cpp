@@ -249,14 +249,14 @@ void ASdVCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompon
 	Button(EKeys::E, &ASdVCharacter::Interact);
 	Button(EKeys::H, &ASdVCharacter::Bandage);
 	Button(EKeys::J, &ASdVCharacter::ToggleJournal);
-	Button(EKeys::F1, &ASdVCharacter::ToggleHelp);
+	Button(EKeys::Tab, &ASdVCharacter::ToggleHelp); // F1-F5/F9 sind in Testbuilds Debug-Ansichten
 	Button(EKeys::T, &ASdVCharacter::ToggleTactical);
 	Button(EKeys::One, &ASdVCharacter::Order1);
 	Button(EKeys::Two, &ASdVCharacter::Order2);
 	Button(EKeys::Three, &ASdVCharacter::Order3);
 	Button(EKeys::Four, &ASdVCharacter::Order4);
-	Button(EKeys::F5, &ASdVCharacter::QuickSave);
-	Button(EKeys::F9, &ASdVCharacter::QuickLoad);
+	Button(EKeys::K, &ASdVCharacter::QuickSave);
+	Button(EKeys::L, &ASdVCharacter::QuickLoad);
 
 	if (const APlayerController* PC = Cast<APlayerController>(GetController()))
 	{

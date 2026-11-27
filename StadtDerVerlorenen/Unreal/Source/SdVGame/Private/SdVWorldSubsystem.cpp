@@ -5,6 +5,9 @@
 #include "HAL/PlatformTime.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "HAL/FileManager.h"
+#include "Misc/DateTime.h"
+#include "Misc/EngineVersion.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogSdV, Log, All);
 
@@ -42,6 +45,10 @@ void USdVWorldSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
 	World = sdv::CreateSliceWorld();
+	SessionLogPath = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("SdVLogs"),
+		FString::Printf(TEXT("Sitzung_%s.txt"), *FDateTime::Now().ToString(TEXT("%Y-%m-%d_%H-%M-%S"))));
+	FPlatformFileManager::Get().GetPlatformFile().CreateDirectoryTree(*FPaths::GetPath(SessionLogPath));
+	LogEvent(FString::Printf(TEXT("SITZUNG Engine=%s"), *FEngineVersion::Current().ToString()));
 
 	sdv::RegistryInputs In;
 	const FString Dir = DataDir();
@@ -63,6 +70,8 @@ void USdVWorldSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	bRegistryValid = Report.Ok();
 	UE_LOG(LogSdV, Log, TEXT("Register: %d Positionen, %d Fehler"), static_cast<int32>(Registry.Entities.size()),
 		static_cast<int32>(Report.Errors.size()));
+	LogEvent(FString::Printf(TEXT("REGISTER %d Positionen, %d Fehler"), static_cast<int32>(Registry.Entities.size()),
+		static_cast<int32>(Report.Errors.size())));
 
 	std::vector<std::string> Errors;
 	if (bRegistryValid && !sdv::ValidateWorldAgainstRegistry(World, Registry, Errors))
@@ -139,11 +148,28 @@ FString USdVWorldSubsystem::JournalText(int32 Index) const
 
 void USdVWorldSubsystem::PushNotice(const FString& Text, float Seconds)
 {
+	// Gleicher Hinweis wird nur verlaengert, nicht doppelt angezeigt.
+	for (FSdVNotice& Existing : Notices)
+	{
+		if (Existing.Text == Text) { Existing.UntilRealSeconds = FPlatformTime::Seconds() + Seconds; return; }
+	}
 	FSdVNotice N;
 	N.Text = Text;
 	N.UntilRealSeconds = FPlatformTime::Seconds() + Seconds;
 	Notices.Add(N);
 	if (Notices.Num() > 6) { Notices.RemoveAt(0); }
+}
+
+void USdVWorldSubsystem::LogEvent(const FString& Text)
+{
+	const FString Line = FString::Printf(TEXT("[%s][Tick %lld] %s\n"), *FDateTime::Now().ToString(TEXT("%H:%M:%S")),
+		static_cast<long long>(World.Tick), *Text);
+	UE_LOG(LogSdV, Log, TEXT("%s"), *Text);
+	if (!SessionLogPath.IsEmpty())
+	{
+		FFileHelper::SaveStringToFile(Line, *SessionLogPath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,
+			&IFileManager::Get(), FILEWRITE_Append);
+	}
 }
 
 void USdVWorldSubsystem::PruneNotices(double NowReal)

@@ -55,6 +55,7 @@ namespace sdv
 		bool bIncapacitated = false;  // kampfunfaehig (nicht tot)
 		int64_t RecoverAtTick = 0;
 		Vec3 Pos;
+		Vec3 Home;                    // Ausgangspunkt (Rueckkehr nach Verfolgung)
 		bool operator==(const NpcRecord&) const = default;
 	};
 
@@ -134,6 +135,7 @@ namespace sdv
 		std::vector<std::string> Inventory;       // Item-IDs (Prototyp)
 		std::map<std::string, std::string> Quests; // QuestId -> Status (Prototyp)
 		Vec3 Pos;
+		int64_t ProtectedUntilTick = 0;           // Schonfrist nach einer Niederlage (Platzhalter)
 		bool operator==(const PlayerState&) const = default;
 	};
 
@@ -196,7 +198,8 @@ namespace sdv
 
 	// v2: Spielerstatus und Gefecht. v3: Positionen, Trupps, Feindseligkeit, Kampfunfaehigkeit,
 	// Regions-Anzeige. Aeltere Versionen werden migriert.
-	constexpr int SaveFormatVersion = 3;
+	// v4: NPC-Ausgangspunkt, Schonfrist des Spielers.
+	constexpr int SaveFormatVersion = 4;
 
 	// Prototyp-Belegung des Vertical Slice (Regionen proto.*, Registerpositionen als NPCs).
 	// Positionen in Unreal-Einheiten (cm). Alles technische Testdaten, keine Canon-Orte.

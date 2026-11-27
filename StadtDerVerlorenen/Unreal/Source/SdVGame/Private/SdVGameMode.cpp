@@ -22,6 +22,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "HAL/PlatformTime.h"
+#include "Misc/App.h"
 #include "Kismet/GameplayStatics.h"
 #include "TimerManager.h"
 
@@ -45,6 +46,7 @@ namespace
 
 ASdVGameMode::ASdVGameMode()
 {
+	PrimaryActorTick.bCanEverTick = true;
 	DefaultPawnClass = ASdVCharacter::StaticClass();
 	HUDClass = ASdVHUD::StaticClass();
 }
@@ -68,10 +70,25 @@ void ASdVGameMode::StartPlay()
 	if (USdVWorldSubsystem* S = Sub())
 	{
 		KnownJournalCount = S->GetJournalCount();
-		S->PushNotice(TEXT("F1: Steuerung anzeigen"), 12.f);
+		S->PushNotice(TEXT("Tab: Steuerung anzeigen"), 12.f);
 	}
 	ShowBig(TEXT("STADT DER VERLORENEN - Vertical Slice (Prototyp)"), 5.f);
 	GetWorldTimerManager().SetTimer(WorldTimer, this, &ASdVGameMode::WorldTick, SdVSecondsPerWorldTick, true);
+	if (USdVWorldSubsystem* S = Sub()) { S->LogEvent(TEXT("SPIEL_START Welt aufgebaut")); }
+}
+
+void ASdVGameMode::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	// Geglaettete Bildrate fuer das Sitzungsprotokoll.
+	const float RealDelta = static_cast<float>(FApp::GetDeltaTime());
+	if (RealDelta > 0.f) { LastFps = LastFps * 0.95f + (1.f / RealDelta) * 0.05f; }
+}
+
+void ASdVGameMode::EndPlay(const EEndPlayReason::Type Reason)
+{
+	if (USdVWorldSubsystem* S = Sub()) { S->LogEvent(TEXT("SPIEL_ENDE")); }
+	Super::EndPlay(Reason);
 }
 
 void ASdVGameMode::RestartPlayer(AController* NewPlayer)
@@ -272,6 +289,7 @@ void ASdVGameMode::SyncActorsToCore()
 
 void ASdVGameMode::RebuildDynamic()
 {
+	bRebuildPending = false;
 	SetTacticalTime(false);
 	SpawnNpcs();
 	USdVWorldSubsystem* S = Sub();
@@ -321,6 +339,7 @@ void ASdVGameMode::WorldTick()
 		if (bNear && sdv::StartSkirmishFromNpcs(W, "proto.umland", "trupp.miliz", "trupp.untote"))
 		{
 			ShowBig(TEXT("GEFECHT - [T] taktische \u00DCbersicht"), 3.f);
+			S->LogEvent(TEXT("GEFECHT_BEGINN Umland: trupp.miliz gegen trupp.untote"));
 		}
 	}
 
@@ -330,6 +349,7 @@ void ASdVGameMode::WorldTick()
 		SetTacticalTime(false);
 		const bool bWon = !W.EventLog.empty() && W.EventLog.back().Type == "GEFECHT_GEWONNEN";
 		ShowBig(bWon ? TEXT("GEFECHT GEWONNEN") : TEXT("GEFECHT BEENDET"), 3.f);
+		S->LogEvent(bWon ? TEXT("GEFECHT_ENDE gewonnen") : TEXT("GEFECHT_ENDE ohne Sieg"));
 	}
 	bBattleWasActive = bBattleNow;
 
@@ -337,9 +357,21 @@ void ASdVGameMode::WorldTick()
 	for (int32 I = KnownJournalCount; I < Count; ++I)
 	{
 		const sdv::JournalEntry& J = W.Journal[static_cast<size_t>(I)];
+		S->LogEvent(TEXT("JOURNAL ") + S->JournalText(I));
 		S->PushNotice(J.Channel == "BOTE" ? TEXT("Ein Bote bringt Nachricht. [J] Journal") : TEXT("Neuer Journaleintrag. [J] Journal"), 6.f);
 	}
 	KnownJournalCount = Count;
+
+	// Regelmaessiger Zustandsbericht ins Sitzungsprotokoll (alle 15 Welt-Takte).
+	if (W.Tick % 15 == 0)
+	{
+		int32 Hostile = 0, Down = 0;
+		for (const sdv::NpcRecord& N : W.Npcs) { Hostile += N.bHostileToPlayer ? 1 : 0; Down += N.bIncapacitated ? 1 : 0; }
+		const FVector PL = P != nullptr ? P->GetActorLocation() : FVector::ZeroVector;
+		S->LogEvent(FString::Printf(TEXT("STATUS Leben=%d Region=%s Pos=(%.0f,%.0f,%.0f) Feindselig=%d Kampfunfaehig=%d Gefecht=%s Journal=%d FPS=%.0f"),
+			W.Player.Health, *USdVWorldSubsystem::ToF(W.Player.RegionId), PL.X, PL.Y, PL.Z, Hostile, Down,
+			W.Battle.SkirmishId.empty() ? TEXT("nein") : TEXT("ja"), Count, LastFps));
+	}
 }
 
 void ASdVGameMode::DamagePlayer(int32 Amount, ASdVNpc* Attacker)
@@ -347,7 +379,7 @@ void ASdVGameMode::DamagePlayer(int32 Amount, ASdVNpc* Attacker)
 	USdVWorldSubsystem* S = Sub();
 	if (S == nullptr) { return; }
 	sdv::WorldState& W = S->GetWorldState();
-	if (W.Player.Status != sdv::EPlayerStatus::Frei) { return; }
+	if (W.Player.Status != sdv::EPlayerStatus::Frei || bRebuildPending) { return; }
 
 	sdv::DefeatContext C;
 	if (Attacker != nullptr)
@@ -383,7 +415,12 @@ void ASdVGameMode::DamagePlayer(int32 Amount, ASdVNpc* Attacker)
 		break;
 	}
 	S->PushNotice(TEXT("Du bist verwundet. [H] Verband anlegen"), 8.f);
-	RebuildDynamic();
+	S->LogEvent(FString::Printf(TEXT("NIEDERLAGE Ausgang=%s Angreifer=%s Fraktion=%s Neue Region=%s"),
+		R.Outcome == sdv::EDefeatOutcome::Gerettet ? TEXT("gerettet") : (R.Outcome == sdv::EDefeatOutcome::Gefangen ? TEXT("gefangen") : TEXT("verwundet")),
+		*USdVWorldSubsystem::ToF(C.VictorNpcId), *USdVWorldSubsystem::ToF(C.VictorFactionId), *USdVWorldSubsystem::ToF(W.Player.RegionId)));
+	// Neuaufbau erst im naechsten Frame: der angreifende NPC befindet sich gerade in seinem eigenen Tick.
+	bRebuildPending = true;
+	GetWorldTimerManager().SetTimerForNextTick(this, &ASdVGameMode::RebuildDynamic);
 }
 
 void ASdVGameMode::UpdatePlayerRegion(const FVector& Location)
@@ -395,6 +432,7 @@ void ASdVGameMode::UpdatePlayerRegion(const FVector& Location)
 	const std::string Region = Location.X < -300.f ? "proto.stadtzone" : "proto.umland";
 	if (Region == W.Player.RegionId) { return; }
 	sdv::MovePlayer(W, Region);
+	S->LogEvent(FString::Printf(TEXT("REGION %s"), *S->RegionLabel(Region)));
 	S->PushNotice(FString::Printf(TEXT("Du betrittst: %s"), *S->RegionLabel(Region)), 3.f);
 }
 
@@ -405,6 +443,7 @@ void ASdVGameMode::TryEscape()
 	// PLATZHALTER: Ausbruch gelingt sofort. Bedingungen (Wachen, Werkzeug, Zeit) sind Canon-offen.
 	SyncActorsToCore();
 	sdv::ReleasePlayer(S->GetWorldState(), "proto.stadtzone");
+	S->LogEvent(TEXT("AUSBRUCH aus dem Gewahrsam"));
 	ShowBig(TEXT("AUSGEBROCHEN"), 2.5f);
 	RebuildDynamic();
 }
@@ -434,6 +473,7 @@ void ASdVGameMode::IssueOrderKey(int32 Key)
 	default: break;
 	}
 	const bool bOk = sdv::IssueOrder(S->GetWorldState(), "trupp.miliz", Order, Order == sdv::ESquadOrder::Angreifen ? "trupp.untote" : "");
+	S->LogEvent(FString::Printf(TEXT("BEFEHL %s %s"), *USdVWorldSubsystem::ToF(sdv::ToString(Order)), bOk ? TEXT("ok") : TEXT("abgelehnt")));
 	S->PushNotice(bOk ? FString::Printf(TEXT("Befehl an Miliz: %s"), *USdVWorldSubsystem::ToF(sdv::ToString(Order)))
 		: FString(TEXT("Befehl nicht m\u00F6glich.")), 2.5f);
 	if (S->GetWorldState().Battle.SkirmishId.empty()) { SetTacticalTime(false); }
@@ -452,7 +492,9 @@ void ASdVGameMode::QuickSave()
 	USdVWorldSubsystem* S = Sub();
 	if (S == nullptr) { return; }
 	SyncActorsToCore();
-	S->PushNotice(S->SaveToSlot(SdVQuickSlot) ? TEXT("Gespeichert.") : TEXT("Speichern fehlgeschlagen."), 2.5f);
+	const bool bSaved = S->SaveToSlot(SdVQuickSlot);
+	S->LogEvent(bSaved ? TEXT("SPEICHERN ok") : TEXT("SPEICHERN FEHLER"));
+	S->PushNotice(bSaved ? TEXT("Gespeichert.") : TEXT("Speichern fehlgeschlagen."), 2.5f);
 }
 
 void ASdVGameMode::QuickLoad()
@@ -461,9 +503,10 @@ void ASdVGameMode::QuickLoad()
 	if (S == nullptr) { return; }
 	if (!S->LoadFromSlot(SdVQuickSlot))
 	{
-		S->PushNotice(TEXT("Kein Spielstand gefunden (F5 speichert)."), 2.5f);
+		S->PushNotice(TEXT("Kein Spielstand gefunden (K speichert)."), 2.5f);
 		return;
 	}
 	RebuildDynamic();
+	S->LogEvent(TEXT("LADEN ok"));
 	S->PushNotice(TEXT("Geladen."), 2.5f);
 }

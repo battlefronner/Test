@@ -16,6 +16,11 @@
 #include "Kismet/GameplayStatics.h"
 #include "UObject/ConstructorHelpers.h"
 
+namespace
+{
+	constexpr float SdVLeashRange = 3500.f; // Platzhalter
+}
+
 ASdVNpc::ASdVNpc()
 {
 	PrimaryActorTick.bCanEverTick = true;
@@ -59,6 +64,8 @@ void ASdVNpc::InitFromRecord(const std::string& InNpcId)
 	USdVWorldSubsystem* S = Sub();
 	const sdv::NpcRecord* Rec = S != nullptr ? S->GetWorldState().FindNpc(NpcId) : nullptr;
 	if (Rec == nullptr) { return; }
+	Home = FVector(Rec->Home.X, Rec->Home.Y, Rec->Home.Z);
+	Goal = Home;
 	FactionId = Rec->FactionId;
 
 	// PLATZHALTER-Werte je Fraktion (keine Ableitung aus Canon-Stufen).
@@ -113,6 +120,7 @@ void ASdVNpc::ReceiveHit(int32 Damage, AActor* Source, bool bByPlayer)
 	if (bByPlayer && !Rec->bHostileToPlayer)
 	{
 		sdv::ReportPlayerAggression(S->GetWorldState(), NpcId);
+		S->LogEvent(FString::Printf(TEXT("ANGRIFF Spieler auf %s (%s)"), *S->EntityName(Rec->EntityId), *USdVWorldSubsystem::ToF(NpcId)));
 		S->PushNotice(FString::Printf(TEXT("Angriff auf %s - die %s in der N\u00E4he sind alarmiert."),
 			*S->EntityName(Rec->EntityId), *S->FactionName(FactionId)));
 	}
@@ -128,6 +136,7 @@ void ASdVNpc::ReceiveHit(int32 Damage, AActor* Source, bool bByPlayer)
 	if (HitsLeft > 0) { return; }
 	const FString Name = S->EntityName(Rec->EntityId);
 	sdv::ReportNpcIncapacitated(S->GetWorldState(), NpcId, bByPlayer);
+	S->LogEvent(FString::Printf(TEXT("KAMPFUNFAEHIG %s durch %s"), *USdVWorldSubsystem::ToF(NpcId), bByPlayer ? TEXT("Spieler") : TEXT("NPC")));
 	ApplyDown(true);
 	if (bByPlayer)
 	{
@@ -189,7 +198,9 @@ AActor* ASdVNpc::ChooseTarget()
 		return BestDist < AggroRange * 1.5f ? Best : nullptr;
 	}
 
-	if (Rec->bHostileToPlayer && bPlayerFree && FVector::Dist2D(Me, Player->GetActorLocation()) < AggroRange)
+	// Ausserhalb eines Gefechts verfolgen NPCs nur bis zu einer Leine um ihren Ausgangspunkt (Platzhalter).
+	if (Rec->bHostileToPlayer && bPlayerFree && FVector::Dist2D(Me, Player->GetActorLocation()) < AggroRange &&
+		FVector::Dist2D(Home, Player->GetActorLocation()) < SdVLeashRange)
 	{
 		return Player;
 	}

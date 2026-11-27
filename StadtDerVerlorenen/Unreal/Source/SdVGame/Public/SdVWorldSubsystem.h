@@ -46,6 +46,9 @@ public:
 	FString JournalText(int32 Index) const;
 
 	void PushNotice(const FString& Text, float Seconds = 5.f);
+	// Sitzungsprotokoll: Unreal/Saved/SdVLogs/Sitzung_<Datum>.txt (+ Output-Log, Kategorie LogSdV)
+	void LogEvent(const FString& Text);
+	const FString& GetSessionLogPath() const { return SessionLogPath; }
 	const TArray<FSdVNotice>& GetNotices() const { return Notices; }
 	void PruneNotices(double NowReal);
 
@@ -60,4 +63,5 @@ private:
 	sdv::WorldState World;
 	bool bRegistryValid = false;
 	TArray<FSdVNotice> Notices;
+	FString SessionLogPath;
 };

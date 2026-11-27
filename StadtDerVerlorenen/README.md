@@ -16,13 +16,15 @@
 2. Im Ordner `StadtDerVerlorenen/Unreal` mit der rechten Maustaste auf `StadtDerVerlorenen.uproject` klicken → **„Switch Unreal Engine version…“** → deine Version wählen → OK. Das erzeugt die Projektmappe `StadtDerVerlorenen.sln` (bei Visual Studio 2026 heißt sie `StadtDerVerlorenen.slnx`).
 3. Doppelklick auf `StadtDerVerlorenen.uproject`. Bei der Frage „Missing modules … rebuild now?“ **„Ja“** wählen. Der Editor kompiliert dann selbst; das dauert einige Minuten.
    - Bricht das ab: die Projektmappe (`.sln` bzw. `.slnx`) in Visual Studio öffnen, oben **Development Editor / Win64** wählen, *Erstellen → Projektmappe erstellen*. Danach erneut die `.uproject` öffnen.
-4. Im Editor oben auf **▶ Play** klicken, dann einmal ins Spielfenster klicken, damit Maus und Tastatur dort ankommen.
+4. Im Editor oben auf **▶ Play** klicken, dann einmal ins Spielfenster klicken, damit Maus und Tastatur dort ankommen. **Tab** zeigt die Steuerung.
 
 Du brauchst kein Level anzulegen und keine Assets zu importieren. Der Spielmodus baut die ganze Slice-Welt beim Start aus Code auf.
 
 **Falls etwas nicht klappt**
 - Schick mir das **Fehlerprotokoll**: in Visual Studio das Fenster „Ausgabe“ bzw. „Fehlerliste“, im Editor *Window → Output Log*.
 - Im Output-Log sollte unter `LogSdV` stehen: `Register: 279 Positionen, 0 Fehler`.
+- **Sitzungsprotokoll:** Jede Spielsitzung schreibt `Unreal/Saved/SdVLogs/Sitzung_<Datum>.txt` (Niederlagen, Gefechte, Befehle, Journal, Speichern/Laden, alle 30 s ein Zustandsbericht mit Bildrate). Diese Datei hilft mir am meisten bei der Fehlersuche.
+- **Absturz:** zusätzlich den neuesten Ordner in `Unreal/Saved/Crashes/` bzw. `Unreal/Saved/Logs/StadtDerVerlorenen.log` schicken.
 
 ## Was du im Slice spielen kannst
 
@@ -35,9 +37,11 @@ Du brauchst kein Level anzulegen und keine Assets zu importieren. Der Spielmodus
 | **Taktische Übersicht** | Im Gefecht öffnet **T** die Übersicht. Die Zeit läuft dann langsamer, und mit **1–4** befiehlst du der Miliz Halten, Folgen, Angreifen oder Rückzug. **T** bringt dich zurück in den persönlichen Kampf. |
 | **Ferne Welt + Journal** | In einer fernen Region, die du nie betrittst, verliert die Miliz die Kontrolle an die Untoten. Davon erfährst du **erst, wenn ein Bote im Umland ankommt und du dort bist**. **J** zeigt das Journal; es enthält nur, was du erfahren hast. |
 | **Perspektive** | **V** wechselt zwischen erster und dritter Person. Leben, Inventar und Status bleiben dabei gleich. |
-| **Speichern** | **F5** speichert, **F9** lädt. Gespeichert werden Positionen, NPC-Gedächtnis, Gefecht, Gefangenschaft und Journal. |
+| **Speichern** | **K** speichert, **L** lädt. Gespeichert werden Positionen, NPC-Gedächtnis, Gefecht, Gefangenschaft und Journal. |
 
-**Steuerung:** WASD laufen · Maus umsehen · Leertaste springen · **Linke Maustaste** zuschlagen · **H** Verband · **E** Ausbruch · **T** taktische Übersicht · **1–4** Befehle · **J** Journal · **V** Perspektive · **F5/F9** speichern/laden · **F1** Hilfe.
+**Steuerung:** WASD laufen · Maus umsehen · Leertaste springen · **Linke Maustaste** zuschlagen · **H** Verband · **E** Ausbruch · **T** taktische Übersicht · **1–4** Befehle · **J** Journal · **V** Perspektive · **K/L** speichern/laden · **Tab** Hilfe.
+
+**Hinweis:** F1–F5 und F9 sind in Unreal-Testbuilds fest mit Debug-Ansichten belegt (F1 = Drahtgitter). Sieht alles lila aus: **F3** drückt die normale Ansicht zurück.
 
 **Damit du weißt, was dich erwartet:** Die Grafik besteht aus **Platzhalter-Grundformen** (Quader, Zylinder, Kegel). Es gibt noch keine Figurenmodelle, Animationen, Sounds oder Musik. Lebenspunkte, Schaden, Zeiten und Tastenbelegung sind **technische Platzhalter und kein Canon**.
 

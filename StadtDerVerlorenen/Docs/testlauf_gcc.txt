@@ -25,6 +25,8 @@
     Journal: [Tick 12, selbst erlebt] Umland (Prototyp): Gefecht gewonnen.
     Journal: [Tick 12, Bote] Ferne Region A (Prototyp): Die Kontrolle wechselt von Miliz und Städter zu Nekromanten und Untote.
 [OK]     Gesamtablauf Vertical Slice
+[OK]     Keine Niederlagen-Endlosschleife
+[OK]     Savegame-Migration v3
 
-604 Pruefungen, 0 fehlgeschlagen
+612 Pruefungen, 0 fehlgeschlagen
 exit=0
