@@ -13,9 +13,9 @@
 
 **Starten**
 1. Den Branch dieses Repos herunterladen, z. B. als ZIP von GitHub, und entpacken.
-2. Im Ordner `StadtDerVerlorenen/Unreal` mit der rechten Maustaste auf `StadtDerVerlorenen.uproject` klicken → **„Switch Unreal Engine version…“** → deine Version wählen → OK. Das erzeugt die Datei `StadtDerVerlorenen.sln`.
+2. Im Ordner `StadtDerVerlorenen/Unreal` mit der rechten Maustaste auf `StadtDerVerlorenen.uproject` klicken → **„Switch Unreal Engine version…“** → deine Version wählen → OK. Das erzeugt die Projektmappe `StadtDerVerlorenen.sln` (bei Visual Studio 2026 heißt sie `StadtDerVerlorenen.slnx`).
 3. Doppelklick auf `StadtDerVerlorenen.uproject`. Bei der Frage „Missing modules … rebuild now?“ **„Ja“** wählen. Der Editor kompiliert dann selbst; das dauert einige Minuten.
-   - Bricht das ab: `StadtDerVerlorenen.sln` in Visual Studio öffnen, oben **Development Editor / Win64** wählen, *Erstellen → Projektmappe erstellen*. Danach erneut die `.uproject` öffnen.
+   - Bricht das ab: die Projektmappe (`.sln` bzw. `.slnx`) in Visual Studio öffnen, oben **Development Editor / Win64** wählen, *Erstellen → Projektmappe erstellen*. Danach erneut die `.uproject` öffnen.
 4. Im Editor oben auf **▶ Play** klicken, dann einmal ins Spielfenster klicken, damit Maus und Tastatur dort ankommen.
 
 Du brauchst kein Level anzulegen und keine Assets zu importieren. Der Spielmodus baut die ganze Slice-Welt beim Start aus Code auf.
