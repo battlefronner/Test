@@ -1,0 +1,533 @@
+// Einstieg und Spielschleife der Browser-Fassung. Verbindet getesteten Kern (src/core) mit Darstellung (src/game).
+import { loadData } from '../core/data.js';
+import { newGame as coreNewGame } from '../core/game.js';
+import { advanceTime, deliverInfo, questTick } from '../core/sim.js';
+import { locationAt, addEvent, changeRep, learn, removeItem, hourOf, DAY } from '../core/world.js';
+import { ST, currentStep, questEvent } from '../core/quests.js';
+import { resolveDefeat, captivityOptions, leaveCaptivity } from '../core/defeat.js';
+import { writeSlot, readSlot, listSlots, autosaveSlot } from '../core/save.js';
+import { applySpell, receiveHit } from '../core/combat.js';
+import { ensureQuestRoles, activeFixtures, useFixture, onEnterLocation, enterSubzone, WORKSHOP_RADIUS_M, stationTick, takeQ02Food, rest } from '../core/interact.js';
+import { UNDEAD } from '../core/sim.js';
+import { Terrain, WorldScene, toV, mat } from './scene.js';
+import { Player } from './player.js';
+import { Actors } from './actors.js';
+import { UI } from './ui.js';
+const THREE = window.THREE;
+const $ = (s) => document.querySelector(s);
+const TIME_SCALE = 12; // 1 reale Sekunde = 12 Spielsekunden (simulation_rules.clock)
+
+const lsStorage = {
+  get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set: (k, v) => { localStorage.setItem(k, v); },
+  remove: (k) => { try { localStorage.removeItem(k); } catch (e) { /* */ } },
+  keys: () => { try { return Object.keys(localStorage); } catch (e) { return []; } },
+};
+const DEFAULT_SETTINGS = { sens: 1, invert: false, fovFirst: 90, fovThird: 80, quality: 'mid', volume: 0.6, difficulty: 'normal', bigText: false };
+
+class Game {
+  constructor(D) {
+    this.D = D; this.W = null; this.started = false; this.paused = true; this.dialogOpen = false; this.tactical = false;
+    this.storage = lsStorage;
+    try { this.settings = Object.assign({}, DEFAULT_SETTINGS, JSON.parse(localStorage.getItem('sdv17:settings') || '{}')); } catch (e) { this.settings = { ...DEFAULT_SETTINGS }; }
+    this.input = {}; this.now = 0; this.lastAuto = 0; this.fixtureMeshes = new Map(); this.tracers = [];
+    this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    document.body.prepend(this.renderer.domElement);
+    this.camera = new THREE.PerspectiveCamera(80, innerWidth / innerHeight, 0.1, 3000);
+    this.terrain = new Terrain(D);
+    this.world = new WorldScene(D, this.terrain, this.renderer);
+    this.world.scene.add(this.camera);
+    this.world.amb = new THREE.AmbientLight(0xb0a090, 0.3); this.world.scene.add(this.world.amb);
+    this.ui = new UI(this);
+    this.fx = { hit: (f, r, isPlayer) => this.hitFx(f, r, isPlayer) };
+    this.applySettings();
+    addEventListener('resize', () => this.resize()); this.resize();
+    this.bindInput();
+    this.audio = null;
+  }
+
+  // ------------------------------------------------------------ Spielstart / Laden
+  newGame() {
+    this.W = coreNewGame(this.D, this.D.raw.initial_world.seed);
+    this.W.player.difficulty = this.settings.difficulty;
+    this.begin();
+    this.ui.notify('Vor dir liegt die Metropole. Folge dem Weg nach Osten zum Westtor.');
+  }
+  begin() {
+    if (this.actors) this.actors.clear();
+    if (this.player) { this.world.scene.remove(this.player.h.group); this.camera.remove(this.player.fpArms); }
+    this.player = new Player(this);
+    this.actors = new Actors(this);
+    ensureQuestRoles(this.D, this.W);
+    this.started = true; $('#hud').hidden = false;
+    this.lastLoc = null;
+    this.setPaused(false);
+    this.requestLock();
+  }
+  save(slot) {
+    if (!this.W) return;
+    this.actors.flushAll(); this.player.syncToWorld();
+    try { writeSlot(this.storage, slot, this.W, this.settings); this.ui.notify('Gespeichert (' + slot + ')'); }
+    catch (e) { this.ui.notify('Speichern fehlgeschlagen: ' + e.message); }
+  }
+  autosave() { if (this.W && this.started) { this.actors.flushAll(); this.player.syncToWorld(); try { writeSlot(this.storage, autosaveSlot(this.storage), this.W, this.settings); } catch (e) { this.ui.notify('Autospeichern fehlgeschlagen: ' + e.message); } } }
+  load(slot) {
+    const r = readSlot(this.storage, slot);
+    if (!r.ok) { this.ui.notify('Laden fehlgeschlagen: ' + r.why); return; }
+    if (r.warning) this.ui.notify(r.warning);
+    this.W = r.W;
+    this.begin();
+    this.ui.notify('Geladen: ' + slot);
+  }
+  loadLatest() {
+    const s = listSlots(this.storage).filter((x) => x.header).sort((a, b) => b.header.savedAt - a.header.savedAt)[0];
+    if (s) this.load(s.slot); else this.newGame();
+  }
+
+  setPaused(p) {
+    this.paused = p;
+    if (p && document.pointerLockElement) document.exitPointerLock();
+    if (!p && this.started) this.requestLock();
+  }
+  requestLock() { if (!this.touch && this.renderer.domElement.requestPointerLock) try { this.renderer.domElement.requestPointerLock(); } catch (e) { /* Browser verweigert ohne Geste */ } }
+  applySettings() {
+    try { localStorage.setItem('sdv17:settings', JSON.stringify(this.settings)); } catch (e) { /* */ }
+    const q = this.settings.quality;
+    this.renderer.setPixelRatio(q === 'low' ? 0.75 : q === 'high' ? Math.min(2, devicePixelRatio || 1) : 1);
+    this.renderer.shadowMap.enabled = q !== 'low';
+    document.body.style.fontSize = this.settings.bigText ? '17px' : '';
+  }
+  resize() { this.renderer.setSize(innerWidth, innerHeight); this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix(); }
+
+  // ------------------------------------------------------------ Eingabe
+  bindInput() {
+    const cv = this.renderer.domElement;
+    addEventListener('keydown', (e) => {
+      if (e.repeat && e.code !== 'KeyE') return;
+      if (['Tab', 'AltLeft', 'AltRight', 'Space'].includes(e.code)) e.preventDefault();
+      this.input[e.code] = true;
+      if (!this.started) return;
+      if (this.dialogOpen && /^Digit[1-9]$/.test(e.code)) { this.ui.dialogueKey(Number(e.code.slice(5))); return; }
+      if (e.code === 'Escape') { if (this.ui.panel) { if (this.ui.kind !== 'captive') this.ui.close(); } else this.ui.pause(); return; }
+      const toggle = (k, fn) => { if (this.ui.panel && this.ui.kind === k) this.ui.close(); else if (!this.ui.panel) fn(); };
+      if (e.code === 'KeyJ') return toggle('journal', () => this.ui.journal());
+      if (e.code === 'KeyM') return toggle('map', () => this.ui.map());
+      if (e.code === 'KeyI') return toggle('inventory', () => this.ui.inventory());
+      if (e.code === 'KeyK') return this.save('quick');
+      if (e.code === 'KeyL') return this.load('quick');
+      if (this.paused) return;
+      const now = this.now;
+      if (e.code === 'Space') this.input._jump = true;
+      if (e.code === 'AltLeft' || e.code === 'AltRight') this.player.dodge(now);
+      if (e.code === 'KeyR') this.player.reload(now);
+      if (e.code === 'KeyF') this.player.toggleDraw();
+      if (e.code === 'KeyV') this.player.togglePerspective();
+      if (e.code === 'KeyQ') this.player.cycleSpell();
+      if (e.code === 'KeyX') this.player.cast(now);
+      if (e.code === 'KeyE' && !e.repeat) this.ePressed = now;
+    });
+    addEventListener('keyup', (e) => {
+      this.input[e.code] = false;
+      if (e.code === 'KeyE' && this.started && !this.paused) { this.interactRelease(); }
+    });
+    addEventListener('blur', () => { this.input = {}; });
+    cv.addEventListener('mousedown', (e) => {
+      if (!this.started || this.paused) return;
+      if (!document.pointerLockElement) { this.requestLock(); return; }
+      if (e.button === 0) this.player.lmb(true, this.now);
+      if (e.button === 2) this.player.rmb(true, this.now);
+    });
+    addEventListener('mouseup', (e) => { if (!this.started || this.paused) return; if (e.button === 0) this.player.lmb(false, this.now); if (e.button === 2) this.player.rmb(false, this.now); });
+    cv.addEventListener('contextmenu', (e) => e.preventDefault());
+    addEventListener('mousemove', (e) => { if (document.pointerLockElement === cv && !this.paused) this.player.onMouse(e.movementX, e.movementY); });
+    document.addEventListener('pointerlockchange', () => { const had = this.hadLock; this.hadLock = !!document.pointerLockElement; if (had && !document.pointerLockElement && this.started && !this.paused && !this.ui.panel && !this.touch) this.ui.pause(); });
+    // Touch: einfache Bedienelemente (Bewegung links, Blick durch Ziehen rechts)
+    if ('ontouchstart' in window) this.setupTouch();
+  }
+  setupTouch() {
+    this.touch = true;
+    const t = $('#touch'); t.hidden = false;
+    const pads = [['W', 70, 150, 'KeyW'], ['S', 70, 20, 'KeyS'], ['A', 5, 85, 'KeyA'], ['D', 135, 85, 'KeyD'], ['E', -80, 160, 'KeyE'], ['Schlag', -80, 85, 'atk'], ['Block', -150, 85, 'blk'], ['Spr.', -150, 160, 'Space'], ['Menü', -80, 235, 'Escape']];
+    for (const [label, x, y, code] of pads) {
+      const b = document.createElement('div'); b.className = 'pad'; b.textContent = label;
+      b.style[x < 0 ? 'right' : 'left'] = Math.abs(x) + 'px'; b.style.bottom = y + 'px'; t.appendChild(b);
+      b.addEventListener('touchstart', (e) => { e.preventDefault(); if (code === 'atk') this.player.lmb(true, this.now); else if (code === 'blk') this.player.rmb(true, this.now); else dispatchEvent(new KeyboardEvent('keydown', { code })); });
+      b.addEventListener('touchend', (e) => { e.preventDefault(); if (code === 'atk') this.player.lmb(false, this.now); else if (code === 'blk') this.player.rmb(false, this.now); else dispatchEvent(new KeyboardEvent('keyup', { code })); });
+    }
+    let last = null;
+    this.renderer.domElement.addEventListener('touchmove', (e) => { const p = e.touches[0]; if (last && !this.paused) this.player.onMouse((p.clientX - last.x) * 2, (p.clientY - last.y) * 2); last = { x: p.clientX, y: p.clientY }; });
+    this.renderer.domElement.addEventListener('touchend', () => { last = null; });
+  }
+
+  // ------------------------------------------------------------ Interaktion
+  candidates() {
+    const D = this.D, W = this.W, f = this.player.f, out = [];
+    const near = (x, y, r) => Math.hypot(x - f.x, y - f.y) < r;
+    const a = this.actors.nearestTalkable(f.x, f.y, 3);
+    if (a) out.push({ kind: 'npc', a, label: 'Sprechen: ' + a.e.role, d: Math.hypot(a.f.x - f.x, a.f.y - f.y) });
+    const under = this.player.underground;
+    for (const fx of activeFixtures(D, W)) {
+      if ((fx.location === 'schinder') !== under) continue;
+      if (near(fx.x, fx.y, 2.6)) out.push({ kind: 'fixture', fx, label: (fx.event === 'pickup' ? 'Lieferung aufnehmen' : fx.event === 'interact' ? 'Bedienen (halten)' : fx.event === 'retrieve' || fx.kind === 'quest_container' ? 'Aufnehmen' : 'Untersuchen') + ': ' + fx.id.replace(/_/g, ' '), d: Math.hypot(fx.x - f.x, fx.y - f.y), hold: fx.duration });
+    }
+    for (const it of this.world.interactables) {
+      if (it.kind === 'fixture') continue; // Questobjekte kommen aus activeFixtures
+      const ug = it.id === 'schinder_stairs';
+      if (ug !== under) continue;
+      if (it.data.requiresFlag && !W.flags[it.data.requiresFlag] && !(it.data.requiresFlag === 'Q01_done' && W.quests.Q01.status === ST.DONE)) continue;
+      if (near(it.x, it.y, 2.6)) out.push({ kind: 'it', it, label: it.label, d: Math.hypot(it.x - f.x, it.y - f.y) });
+    }
+    out.sort((p, q) => p.d - q.d);
+    return out[0] || null;
+  }
+  interactRelease() {
+    const c = this.candidates();
+    const held = this.ePressed ? this.now - this.ePressed : 0;
+    this.ePressed = 0;
+    if (!c || this.ui.panel) return;
+    if (c.kind === 'fixture' && c.hold && held < c.hold) { this.ui.notify('Länger halten (' + c.hold + ' s)'); return; }
+    this.interact(c, held);
+  }
+  interact(c, held = 0) {
+    const D = this.D, W = this.W, P = W.player;
+    if (c.kind === 'npc') { this.actors.flush(c.a); c.a.f.yaw = Math.atan2(this.player.f.x - c.a.f.x, this.player.f.y - c.a.f.y); this.ui.dialogue(c.a); return; }
+    if (c.kind === 'fixture') { const r = useFixture(D, W, c.fx, { held, location: P.location }); this.ui.notify(r.text); this.afterQuestChange(); return; }
+    const it = c.it;
+    switch (it.kind) {
+      case 'sign': this.ui.notify(it.data.text); break;
+      case 'q02crate': this.ui.notify(takeQ02Food(D, W)); break;
+      case 'bed': this.ui.open('<h2>Ausruhen</h2><div class="opts"><button data-a="2">2 Stunden</button><button data-a="8">8 Stunden</button><button data-a="x">Abbrechen</button></div>', (a) => {
+        this.ui.close(); if (a === 'x') return;
+        this.actors.flushAll(); this.player.syncToWorld();
+        this.ui.notify(rest(D, W, Number(a), { location: P.location }));
+        this.actors.clear(); this.player.loadFromWorld();
+      }); break;
+      case 'board': {
+        const offers = D.quests.filter((q) => W.quests[q.id].status === ST.OFFERED).slice(0, 8);
+        this.ui.open('<h2>Auftragsbrett</h2>' + (offers.map((q) => '<div class="row"><span>' + q.title + '<br><span class="dim">' + q.giver_role + ' · ' + (D.locationById.get(q.offer_location) || {}).name + '</span></span></div>').join('') || '<div class="dim">Keine Aushänge.</div>') + '<div class="opts"><button data-a="x">Schließen</button></div>', () => this.ui.close());
+        for (const q of offers) W.knownLocations[q.offer_location] = true;
+        break;
+      }
+      case 'access': {
+        const L = W.locations[it.data.location];
+        const ok = (P.rep[L.controller] || 0) > -50;
+        this.ui.notify(ok ? 'Die Wache mustert dich und lässt dich passieren. Benimm dich.' : 'Die Wache verweigert dir den Zutritt.');
+        if (ok) learn(W, 'access:' + it.data.location, { source: 'Torwache', text: 'Zugang zu ' + D.locationById.get(it.data.location).name + ' erhalten.', location: it.data.location });
+        break;
+      }
+      case 'stairs': this.useStairs(it.data.to); break;
+      default: break;
+    }
+  }
+  useStairs(to) {
+    const D = this.D, W = this.W, ug = this.world.underground;
+    this.actors.flushAll();
+    if (to === 'schinder') {
+      if (!W.knownLocations.schinder && !this.W.knowledge['loc:schinder']) { this.ui.notify('Ohne Ortskenntnis findest du dich im Kanal nicht zurecht. Frag den Kanallotsen.'); return; }
+      this.player.underground = true; this.player.f.x = ug.x - 5; this.player.f.y = ug.y - 3; W.player.location = 'schinder';
+    } else {
+      const s = D.locationById.get('sewer');
+      this.player.underground = false; this.player.f.x = s.x_m + 2; this.player.f.y = s.y_m + 2; W.player.location = 'sewer';
+    }
+    this.player.z = this.player.groundAt(this.player.f.x, this.player.f.y);
+    this.actors.clear();
+    this.enterLocation(W.player.location);
+  }
+  enterLocation(loc) {
+    const D = this.D, W = this.W;
+    const first = onEnterLocation(D, W, loc);
+    if (first) this.ui.notify('Entdeckt: ' + D.locationById.get(loc).name);
+    const n = deliverInfo(D, W, loc);
+    if (n) this.ui.notify(n + ' neue Nachricht(en) erreicht (Journal → Weltlage)');
+    this.afterQuestChange();
+  }
+  afterQuestChange() {
+    const D = this.D, W = this.W;
+    ensureQuestRoles(D, W);
+    this.questSnapshot = this.questSnapshot || {};
+    for (const q of D.quests) {
+      const s = W.quests[q.id], key = s.status + ':' + s.step;
+      const prev = this.questSnapshot[q.id];
+      if (prev && prev !== key) {
+        if (s.status === ST.DONE) this.ui.notify('Auftrag abgeschlossen: ' + q.title);
+        else if (s.status === ST.OFFERED && prev.startsWith(ST.LOCKED)) this.ui.notify('Neuer Auftrag verfügbar: ' + q.title + ' (' + q.giver_role + ')');
+        else if (s.status === ST.ACTIVE) { const st = currentStep(D, W, q.id); if (st) this.ui.notify(q.title + ': ' + st.objective); }
+      }
+      this.questSnapshot[q.id] = key;
+    }
+  }
+
+  // Ziel des verfolgten Auftrags (nur, wenn der Ort bekannt oder vom Auftrag benannt ist)
+  questTarget() {
+    if (!this.W) return null;
+    const D = this.D, W = this.W, q = this.ui.trackedQuest();
+    if (!q) return null;
+    const st = currentStep(D, W, q.id);
+    let loc = null;
+    if (st) {
+      const a = st.args;
+      if (st.event === 'choice_resolved' || (st.event === 'dialogue_complete' && !a.location)) {
+        const e = Object.values(W.entities).find((x) => x.alive && (x.role === (a.role || q.giver_role)) && (x.location === q.offer_location || x.unique));
+        if (e) return { x: e.pos.x, y: e.pos.y };
+        loc = q.offer_location;
+      } else if (q.id === 'Q01' && st.id === 'Q01_S04' && !W.player.questItems.q01_supply_crate) loc = 'miliz_hq';
+      else loc = a.location || a.destination || (a.locations && a.locations[0]) || (st.event === 'delivery_complete' && !W.player.questItems[a.quest_item] ? a.origin : null) || (st.event === 'escort_complete' ? (W.player.escort ? a.destination : a.origin) : null);
+      if (st.event === 'inspect' || st.event === 'retrieve' || st.event === 'interact') { const fx = activeFixtures(D, W).find((x) => x.id === a.object); if (fx) return { x: fx.x, y: fx.y }; }
+      if (st.event === 'visit_all') { const nx = this.world.stations.find((s) => a.stations.includes(s.id) && !(W.quests[q.id].data.visited || {})[s.id]); if (nx) return nx; }
+      if (st.event === 'known_facts_count') { const f = D.raw.dialogue_facts.facts.find((x) => a.facts.includes(x.id) && !W.knowledge[x.id]); if (f) loc = f.location; }
+      if (q.id === 'Q01' && st.id === 'Q01_S02') { const e = Object.values(W.entities).find((x) => x.role === 'Milizsoldat' && x.location === 'west_gate'); if (e) return { x: e.pos.x, y: e.pos.y }; }
+    }
+    const l = loc && D.locationById.get(loc);
+    return l ? { x: l.x_m, y: l.y_m } : null;
+  }
+
+  // ------------------------------------------------------------ Kampf-Rueckmeldungen
+  carryLoad() {
+    const D = this.D, P = this.W.player;
+    let kg = 0;
+    for (const [k, n] of Object.entries(P.inventory)) kg += D.itemMass(k) * n;
+    return kg / D.combat.inventory_capacity_kg;
+  }
+  hitFx(f, r, isPlayer) {
+    if (!r || r.result === 'ignored') return;
+    if (isPlayer && r.damage > 0) this.ui.hurt();
+    const col = { blocked: 0xaaaaaa, parried: 0xffffff, guardbreak: 0xffaa00, dodged: 0x88aaff }[r.result] || 0x8a0000;
+    const m = new THREE.Mesh(new THREE.SphereGeometry(r.result === 'hit' ? 0.12 : 0.2, 6, 4), new THREE.MeshBasicMaterial({ color: col }));
+    m.position.copy(toV(f.x, f.y, (isPlayer ? this.player.z : this.terrain.height(f.x, f.y)) + 1.3));
+    this.world.scene.add(m); this.tracers.push({ m, until: this.now + 0.25 });
+    if (r.result === 'parried') this.ui.notify('Parade!');
+    if (r.result === 'guardbreak' && isPlayer) this.ui.notify('Deckung gebrochen!');
+    this.sound(r.result === 'hit' ? 160 : r.result === 'blocked' ? 420 : 700, 0.06);
+  }
+  sound(freq, dur) {
+    try {
+      if (!this.audio) this.audio = new AudioContext();
+      const a = this.audio, o = a.createOscillator(), g = a.createGain();
+      o.type = 'square'; o.frequency.value = freq; g.gain.value = 0.05 * this.settings.volume;
+      g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + dur);
+      o.connect(g).connect(a.destination); o.start(); o.stop(a.currentTime + dur);
+    } catch (e) { /* kein Audio */ }
+  }
+  onPlayerHit(r, attacker) {
+    const W = this.W, loc = W.player.location;
+    if (attacker && attacker.e.spar && (r.result === 'blocked' || r.result === 'parried')) this.training(r.result === 'blocked' ? 'block' : 'parry');
+    if (attacker && !UNDEAD.test(attacker.e.role)) this.lastAttacker = attacker;
+    else if (attacker) this.lastAttacker = attacker;
+    void loc;
+  }
+  onPlayerHitNpc(a, r) {
+    const W = this.W;
+    if (a.e.spar) { if (r.damage > 0 || r.result === 'stagger') this.training('hit'); return; }
+    // Angriff auf Friedliche: Ruf und Feindseligkeit (nur bei echtem Schaden)
+    if (!this.actors.hostileToPlayer(a) && r.damage > 0) {
+      a.e.hostile = true; changeRep(W, a.e.faction, -10);
+      addEvent(W, { type: 'assault', faction: a.e.faction, location: W.player.location, key: 'assault:' + a.e.id + ':' + Math.floor(W.time / 3600) });
+      this.ui.notify('Du hast ' + a.e.role + ' angegriffen. ' + ((this.D.factionById.get(a.e.faction) || {}).name || '') + ' wird sich erinnern.');
+      for (const o of this.actors.live.values()) if (o !== a && o.e.faction === a.e.faction && Math.hypot(o.f.x - a.f.x, o.f.y - a.f.y) < 30) o.e.hostile = true;
+    }
+  }
+  onNpcKilled(a) {
+    const W = this.W, D = this.D;
+    addEvent(W, { type: 'npc_killed', role: a.e.role, faction: a.e.faction, location: W.player.location, key: 'kill:' + a.e.id, report: { to: [W.factions[a.e.faction] ? W.factions[a.e.faction].hq : W.player.location], hours: [2, 12] } });
+    if (UNDEAD.test(a.e.role) || a.e.hostile) {
+      // Bedrohung beseitigt: naechste Wegverbindung wird sicherer (Platzhalter, Decision Log D-041)
+      let best = null, bd = 120;
+      for (const e of D.edges) {
+        const A = D.locationById.get(e.from), B = D.locationById.get(e.to);
+        const d = segDist(a.f.x, a.f.y, A.x_m, A.y_m, B.x_m, B.y_m);
+        if (d < bd) { bd = d; best = e; }
+      }
+      if (best) W.edges[best.id].safety = Math.min(100, W.edges[best.id].safety + 4);
+      const L = W.locations[W.player.location]; if (L) L.safety = Math.min(100, L.safety + 1);
+      questEvent(D, W, { type: 'recheck' });
+    }
+    if (a.e.unique) this.ui.notify(a.e.role + ' ist tot. Das bleibt so.');
+    // Beute: Waffe und Geld des Toten (nur bei Menschen)
+    if (!UNDEAD.test(a.e.role) && a.e.cash) { W.player.cash += a.e.cash; this.ui.notify('Gefunden: ' + a.e.cash + ' Kupfer'); a.e.cash = 0; }
+    if (!UNDEAD.test(a.e.role) && a.e.weapon && a.e.weapon !== 'fists' && Math.random() < 0.5) { W.player.inventory[a.e.weapon] = (W.player.inventory[a.e.weapon] || 0) + 1; this.ui.notify('Aufgehoben: ' + D.itemName(a.e.weapon)); }
+  }
+  training(what) {
+    const W = this.W;
+    questEvent(this.D, W, { type: 'training', what, location: W.player.location });
+    this.afterQuestChange();
+  }
+  startSpar(actor, qid) { actor.e.spar = true; actor.intent = 'engage'; actor.target = { f: this.player.f, isPlayer: true }; this.sparring = actor; this.ui.notify('Übungskampf: Blocken, parieren, treffen. Niemand stirbt.'); void qid; }
+  onSparEnd(a, won) { this.sparring = null; this.ui.notify(won ? 'Übungskampf gewonnen.' : 'Übungskampf beendet.'); this.training('hit'); }
+
+  fireProjectile(f, hit, aim) {
+    const W = this.W, from = { x: f.x, y: f.y, h: this.player.z + 1.5 };
+    const dx = aim.x - from.x, dy = aim.y - from.y, dh = aim.h - from.h, L = Math.hypot(dx, dy, dh);
+    let best = null, bt = Infinity;
+    for (const a of this.actors.live.values()) {
+      if (a.f.state === 'downed') continue;
+      const tx = a.f.x - from.x, ty = a.f.y - from.y, th = this.terrain.height(a.f.x, a.f.y) + 1.1 - from.h;
+      const t = (tx * dx + ty * dy + th * dh) / L;
+      if (t < 0 || t > 60) continue;
+      const px = from.x + dx / L * t, py = from.y + dy / L * t, ph = from.h + dh / L * t;
+      if (Math.hypot(a.f.x - px, a.f.y - py) < 0.6 && Math.abs(this.terrain.height(a.f.x, a.f.y) + 1.1 - ph) < 1.1 && t < bt) { bt = t; best = a; }
+    }
+    const end = best ? { x: best.f.x, y: best.f.y, h: this.terrain.height(best.f.x, best.f.y) + 1.1 } : { x: from.x + dx / L * 60, y: from.y + dy / L * 60, h: from.h + dh / L * 60 };
+    if (best && this.world.segmentBlocked(from.x, from.y, from.h, end.x, end.y, end.h)) best = null; // echte Sichtlinie
+    const g = new THREE.BufferGeometry().setFromPoints([toV(from.x, from.y, from.h), toV(end.x, end.y, end.h)]);
+    const line = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0xffe0a0 }));
+    this.world.scene.add(line); this.tracers.push({ m: line, until: this.now + 0.12 });
+    this.sound(90, 0.15);
+    if (best) {
+      best.lastHitByPlayer = true;
+      const r = receiveHit(this.D, best.f, Object.assign({}, hit, { fromX: f.x, fromY: f.y }), this.now, f);
+      this.hitFx(best.f, r); this.onPlayerHitNpc(best, r);
+    }
+    void W;
+  }
+  castComplete(f, cast, now) {
+    const D = this.D, sp = cast.spell;
+    let target = null, bd = sp.range_m;
+    for (const a of this.actors.live.values()) {
+      if (a.f.state === 'downed') continue;
+      const d = Math.hypot(a.f.x - f.x, a.f.y - f.y);
+      const ang = Math.abs(Math.atan2(Math.sin(Math.atan2(a.f.x - f.x, a.f.y - f.y) - f.yaw), Math.cos(Math.atan2(a.f.x - f.x, a.f.y - f.y) - f.yaw)));
+      if (d < bd && ang < 0.5) { bd = d; target = a; }
+    }
+    const los = (c, t) => !this.world.segmentBlocked(c.x, c.y, this.player.z + 1.5, t.x, t.y, this.terrain.height(t.x, t.y) + 1.2);
+    const self = ['ward', 'heal', 'defense', 'blood_boost'].includes(sp.id) && (!target || this.actors.hostileToPlayer(target));
+    const r = applySpell(D, f, cast, self ? null : target && target.f, now, { los });
+    if (!r.ok) this.ui.notify({ target: 'Kein gültiges Ziel', no_revival: 'Heilung belebt nicht wieder' }[r.why] || 'Zauber ohne Wirkung');
+    else { this.ui.notify(sp.name + ' gewirkt'); if (r.hit && target) { target.lastHitByPlayer = true; this.hitFx(target.f, r.hit); this.onPlayerHitNpc(target, r.hit); } this.training('cast'); }
+  }
+  useItem(k) {
+    const W = this.W, P = W.player, f = this.player.f;
+    if (!removeItem(W, k, 1)) return 'Nicht vorhanden';
+    if (['food', 'fish', 'fruit', 'meat'].includes(k)) { f.hp = Math.min(f.hpMax, f.hp + 8); return 'Gegessen (+8 Leben)'; }
+    if (k === 'water') { f.stamina = f.staminaMax; return 'Getrunken'; }
+    if (k === 'bandage') { f.hp = Math.min(f.hpMax, f.hp + 20); P.injuries.forEach((i) => { if (i.kind === 'heavy') i.until = Math.min(i.until, W.time + 6 * 3600); }); return 'Verband angelegt (+20 Leben, Wunde stabilisiert)'; }
+    if (k === 'herbs') { f.hp = Math.min(f.hpMax, f.hp + 5); return 'Kräuter gekaut (+5 Leben)'; }
+    P.inventory[k] = (P.inventory[k] || 0) + 1; return 'Nicht benutzbar';
+  }
+
+  // ------------------------------------------------------------ Niederlage
+  handleDefeat() {
+    const D = this.D, W = this.W;
+    const a = this.lastAttacker;
+    const nonlethal = !!(this.sparring && a === this.sparring);
+    this.actors.flushAll(); this.player.syncToWorld();
+    let ally = null;
+    for (const o of this.actors.live.values()) if (o !== a && o.f.state !== 'downed' && !this.actors.hostileToPlayer(o) && !UNDEAD.test(o.e.role) && o.p.ai_role !== 'civilian' && Math.hypot(o.f.x - this.player.f.x, o.f.y - this.player.f.y) < 20 && (W.player.rep[o.e.faction] || 0) >= 0 && a && o.e.faction !== a.e.faction) { ally = o.e.faction; break; }
+    const ctx = { nonlethal, allyFaction: ally, location: W.player.location, captorAlive: !!(a && a.f.state !== 'downed'),
+      attacker: a ? { faction: a.e.faction, role: a.e.role, undead: UNDEAD.test(a.e.role), human: !UNDEAD.test(a.e.role) && a.p.body_kind !== 'construct' && a.p.ai_role !== 'animal' } : {} };
+    if (nonlethal && a) { a.e.spar = false; a.intent = 'routine'; this.sparring = null; }
+    // Verfolger geben auf und kehren heim (keine Niederlagenschleife)
+    for (const o of this.actors.live.values()) { if (o.e.hostile && !o.e.unique) o.e.hostile = false; o.e.pos = { ...o.home }; }
+    const r = resolveDefeat(D, W, ctx);
+    this.ui.wasted(r);
+    this.lastAttacker = null;
+    this.actors.clear();
+    this.player.loadFromWorld();
+    this.lastLoc = null;
+    if (W.player.captive) setTimeout(() => this.captivityMenu(), 2700);
+  }
+  captivityMenu() {
+    const D = this.D, W = this.W;
+    if (!W.player.captive) return;
+    this.ui.captivity(captivityOptions(D, W), (how) => {
+      if (how === 'wait') { advanceTime(D, W, 6 * 3600); this.ui.close(); return this.captivityMenu(); }
+      const ok = leaveCaptivity(D, W, how);
+      this.ui.close();
+      if (!ok) { this.ui.notify('Das gelingt nicht.'); return this.captivityMenu(); }
+      this.ui.notify({ escape: 'Du entkommst durch einen unbewachten Gang.', ransom: 'Freigekauft.', work: 'Du nimmst die Arbeitsauflage an und kommst frei.', released: 'Man lässt dich gehen.' }[how]);
+      this.actors.clear(); this.player.loadFromWorld();
+    });
+    this.ui.kind = 'captive';
+  }
+
+  // ------------------------------------------------------------ Schleife
+  frame(dt) {
+    const D = this.D, W = this.W;
+    this.now += dt;
+    if (!this.started) { this.renderer.render(this.world.scene, this.camera); return; }
+    if (!this.paused) {
+      advanceTime(D, W, dt * TIME_SCALE);
+      this.player.update(dt, this.now, this.input);
+      this.actors.update(dt, this.now);
+      const f = this.player.f;
+      W.player.pos = { x: f.x, y: f.y, z: this.player.z };
+      // Ort bestimmen
+      const loc = this.player.underground ? 'schinder' : (locationAt(D, f.x, f.y) || {}).id || null;
+      if (loc && loc !== this.lastLoc) { W.player.location = loc; this.enterLocation(loc); if (this.now - this.lastAuto > 60) { this.autosave(); this.lastAuto = this.now; } }
+      else if (!loc && this.lastLoc) W.player.location = this.player.underground ? 'schinder' : (nearestId(D, f.x, f.y));
+      this.lastLoc = loc;
+      // Teilzone "workshop" (Krypta-Werkstatt u. a.)
+      if (loc) { const L = D.locationById.get(loc); if (Math.hypot(L.x_m - f.x, L.y_m - f.y) <= WORKSHOP_RADIUS_M && this.lastSub !== loc) { this.lastSub = loc; if (enterSubzone(D, W, loc, 'workshop')) this.afterQuestChange(); } }
+      // Stationen (Q02) und Ortsziele
+      let note = null;
+      for (const s of this.world.stations) if (Math.hypot(s.x - f.x, s.y - f.y) < s.r) note = stationTick(D, W, s, dt) || note;
+      if (note) { this.ui.notify(note); }
+      questTick(D, W, W.player.location, dt, { detected: [...this.actors.live.values()].some((a) => a.engagedPlayer && a.intent === 'engage') });
+      if ((this._qt = (this._qt || 0) + dt) > 1) { this._qt = 0; this.afterQuestChange(); this.syncFixtures(); if (W.flags.q01_recovery_requested && !W.flags.militia_recovery_arrived && W.time >= W.flags.q01_recovery_eta && W.player.location === 'west_farm') { W.flags.militia_recovery_arrived = true; this.ui.notify('Der Bergungstrupp der Miliz ist am Westhof eingetroffen.'); } }
+      if (this.now - this.lastAuto > 300) { this.autosave(); this.lastAuto = this.now; }
+      if (f.state === 'downed') this.handleDefeat();
+      // Interaktionshinweis
+      const c = this.ui.panel ? null : this.candidates();
+      const hold = c && c.hold && this.ePressed ? Math.min(1, (this.now - this.ePressed) / c.hold) : 0;
+      this.ui.prompt(c ? '[E] ' + c.label : null, hold);
+      if (c && c.hold && this.ePressed && this.now - this.ePressed >= c.hold) { this.ePressed = 0; this.interact(c, c.hold); }
+      this.world.updateVisibility(f.x, f.y);
+      this.lighting();
+      this.ui.hud();
+    }
+    for (const t of this.tracers) if (t.until < this.now) { this.world.scene.remove(t.m); t.dead = true; }
+    this.tracers = this.tracers.filter((t) => !t.dead);
+    for (const m of this.fixtureMeshes.values()) m.rotation.y += dt;
+    this.renderer.render(this.world.scene, this.camera);
+  }
+  syncFixtures() {
+    const act = activeFixtures(this.D, this.W), ids = new Set(act.map((x) => x.id));
+    for (const [id, m] of this.fixtureMeshes) if (!ids.has(id)) { this.world.scene.remove(m); this.fixtureMeshes.delete(id); }
+    for (const fx of act) {
+      if (this.fixtureMeshes.has(fx.id)) continue;
+      const m = new THREE.Mesh(fx.kind === 'quest_container' ? new THREE.BoxGeometry(0.9, 0.6, 0.6) : new THREE.OctahedronGeometry(0.35), new THREE.MeshStandardMaterial({ color: 0xc9a040, emissive: 0x3a2a08 }));
+      const base = fx.location === 'schinder' && this.world.underground ? this.world.underground.base : this.terrain.height(fx.x, fx.y);
+      m.position.copy(toV(fx.x, fx.y, base + 0.6)); m.castShadow = true;
+      this.world.scene.add(m); this.fixtureMeshes.set(fx.id, m);
+    }
+  }
+  lighting() {
+    const W = this.W, S = this.world.scene;
+    const h = (W.time % DAY) / 3600;
+    const day = Math.max(0, Math.sin((h - 6) / 12 * Math.PI)); // 06-18 Tag
+    const wf = { clear: 1, cloud: 0.75, rain: 0.55, fog: 0.6 }[W.weather.state] || 1;
+    const ug = this.player.underground;
+    const light = Math.min(1, day * 1.6); // Morgen/Abend nicht zu frueh dunkel
+    this.world.sun.intensity = ug ? 0 : (0.1 + 1.1 * light) * wf;
+    this.world.hemi.intensity = ug ? 0.45 : 0.45 + 0.55 * light * wf;
+    if (this.world.amb) this.world.amb.intensity = ug ? 0.25 : 0.18 + 0.25 * light;
+    const c = new THREE.Color().setHSL(0.08, 0.15, ug ? 0.02 : 0.06 + 0.42 * light * wf);
+    S.background = c; S.fog.color = c;
+    S.fog.far = ug ? 30 : W.weather.state === 'fog' ? 160 : W.weather.state === 'rain' ? 450 : 900;
+    const f = this.player.f, a = (h - 6) / 12 * Math.PI;
+    this.world.sun.position.copy(toV(f.x + Math.cos(a) * 150, f.y + 60, this.player.z + 30 + Math.sin(Math.max(0.1, a)) * 140));
+    this.world.sun.target.position.copy(toV(f.x, f.y, this.player.z));
+    void hourOf;
+  }
+}
+function segDist(px, py, ax, ay, bx, by) { const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy || 1; const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / L)); return Math.hypot(px - ax - t * dx, py - ay - t * dy); }
+function nearestId(D, x, y) { let b = null, bd = Infinity; for (const l of D.locations) { const d = Math.hypot(l.x_m - x, l.y_m - y); if (d < bd) { bd = d; b = l.id; } } return b; }
+
+// ------------------------------------------------------------ Start
+(async () => {
+  try {
+    if (!THREE) throw new Error('three.js konnte nicht geladen werden (Netzwerk?)');
+    const D = await loadData(async (f) => { const r = await fetch('data/' + f); if (!r.ok) throw new Error(f + ': ' + r.status); return r.json(); });
+    const game = new Game(D);
+    window.__sdv = game; // fuer automatisierte Browser-Tests
+    $('#boot').remove();
+    game.ui.mainMenu();
+    let last = performance.now();
+    const loop = (t) => { const dt = Math.min(0.05, (t - last) / 1000); last = t; try { game.frame(dt); } catch (e) { console.error(e); game.ui.notify('Fehler: ' + e.message); } requestAnimationFrame(loop); };
+    requestAnimationFrame(loop);
+  } catch (e) {
+    console.error(e);
+    $('#boot').innerHTML = '<div style="max-width:600px;padding:20px">Start fehlgeschlagen: ' + String(e.message).replace(/</g, '&lt;') + '</div>';
+  }
+})();

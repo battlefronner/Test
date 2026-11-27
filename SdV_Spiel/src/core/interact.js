@@ -1,6 +1,6 @@
 // Spieler-Interaktion mit Quests, Dialogen, Fakten und Questobjekten (05_STORY, 09_WELTJOURNAL).
 // Reiner Kern ohne Darstellung, damit alle 70 Auftraege headless pruefbar sind (Decision Log D-040).
-import { ST, acceptQuest, questEvent, currentStep, CHOICES, refreshOffers } from './quests.js';
+import { ST, acceptQuest, questEvent, currentStep, CHOICES, refreshOffers, complete } from './quests.js';
 import { learn, knows, ensureRole, addEvent, changeRep, DAY, hourOf } from './world.js';
 import { advanceTime } from './sim.js';
 
@@ -61,6 +61,10 @@ export function dialogueOptions(D, W, npc, ctx) {
     if (s.status === ST.OFFERED && q.giver_role === npc.role && (loc === q.offer_location || (q.faction_id && W.factions[q.faction_id] && W.factions[q.faction_id].hq === loc))) {
       opts.push({ kind: 'offer', quest: q.id, label: 'Auftrag: ' + q.title, text: q.offer_dialogue });
     }
+  }
+  // 1b) Fertige Auftraege beim Questgeber abgeben (Status Ready)
+  for (const q of D.quests) {
+    if (W.quests[q.id].status === ST.READY && q.giver_role === npc.role) opts.push({ kind: 'turnin', quest: q.id, label: 'Abgeben: ' + q.title });
   }
   // 2) Aktive Schritte: Abgabedialoge und Entscheidungen
   for (const q of D.quests) {
@@ -159,6 +163,11 @@ export function chooseDialogue(D, W, npc, opt, ctx) {
       if (ok) questEvent(D, W, { type: 'recheck' });
       return { text: ok ? 'Auftrag angenommen: ' + D.questById.get(opt.quest).title : 'Nicht möglich.' };
     }
+    case 'turnin': {
+      const q = D.questById.get(opt.quest);
+      const ok = complete(D, W, q.id);
+      return { text: ok ? (q.completion_dialogue || 'Gut gemacht.') : 'Schon erledigt.' };
+    }
     case 'report': {
       const ok = questEvent(D, W, { type: 'dialogue_complete', role: npc.role, node: opt.node, location: loc, id: 'dlg:' + opt.node + ':' + (W.flags.invasion_count || 0) });
       const q = D.questById.get(opt.quest);
@@ -241,6 +250,10 @@ export function useFixture(D, W, fx, { held = 0, location } = {}) {
     W.player.questItems[fx.id] = 1;
     return { text: 'Du nimmst die Lieferung auf (Questgegenstand, kein Gewicht).' };
   }
+  if (fx.event === 'delivery_complete') { // Ware fuer Lieferauftrag aufnehmen (D-044)
+    W.player.questItems[fx.id] = 1; W.flags['fx_used:' + fx.id] = true;
+    return { text: 'Ware aufgenommen. Bring sie zum Zielort.' };
+  }
   const ev = { type: fx.event, object: fx.id, location: location || fx.location, held, id: fx.event + ':' + fx.id + ':' + (W.flags.invasion_count || 0) };
   if (fx.event === 'interact' && held < fx.duration) return { text: 'Halte E gedrückt (' + fx.duration + ' s).', need: fx.duration };
   if (fx.id === 'q01_supply_crate') {
@@ -256,10 +269,17 @@ export function useFixture(D, W, fx, { held = 0, location } = {}) {
 }
 
 // ------------------------------------------------------------ Orte
+// Teilzonen (D-050): "entry" = Ortsradius betreten, "workshop" = innerer Bereich (<= 15 m um den Ortsmittelpunkt).
+export const WORKSHOP_RADIUS_M = 15;
+export function enterSubzone(D, W, loc, subzone) {
+  const key = 'sub:' + loc + ':' + subzone;
+  return questEvent(D, W, { type: 'enter_location', location: loc, subzone, id: key + ':' + (W.flags.invasion_count || 0) });
+}
 export function onEnterLocation(D, W, loc) {
   const first = !W.knownLocations[loc];
   W.knownLocations[loc] = true;
   questEvent(D, W, { type: 'enter_location', location: loc, id: 'enter:' + loc });
+  enterSubzone(D, W, loc, 'entry');
   // Auslieferung
   for (const q of D.quests) {
     const step = currentStep(D, W, q.id);

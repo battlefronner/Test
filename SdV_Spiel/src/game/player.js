@@ -15,7 +15,7 @@ export class Player {
       mana: P.mana, manaMax: P.manaMax, weaponId: P.drawn ? P.weapon : 'fists', armorId: P.armor, shieldId: P.shield, skills: P.skills, spells: P.spells });
     this.f.loaded = !!P.loaded;
     this.applyDifficulty();
-    this.h = makeHumanoid({ cloth: 0x2a2e36, accent: 0x5a4a3a, weapon: P.drawn ? P.weapon : 'fists', shield: P.shield });
+    this.h = makeHumanoid({ cloth: 0x5a5048, accent: 0x7a5a3a, weapon: P.drawn ? P.weapon : 'fists', shield: P.shield });
     game.world.scene.add(this.h.group);
     this.yaw = P.yaw; this.pitch = -0.1; this.vz = 0; this.z = this.groundAt(P.pos.x, P.pos.y);
     this.crouch = false; this.sprint = false; this.camBlend = P.fp ? 1 : 0; this.fov = 80;
@@ -61,7 +61,7 @@ export class Player {
     this.f.weaponId = id;
     this.f.armorId = this.W.player.armor; this.f.shieldId = this.W.player.shield;
     this.g.world.scene.remove(this.h.group);
-    this.h = makeHumanoid({ cloth: 0x2a2e36, accent: 0x5a4a3a, weapon: id, shield: this.W.player.shield });
+    this.h = makeHumanoid({ cloth: 0x5a5048, accent: 0x7a5a3a, weapon: id, shield: this.W.player.shield });
     this.g.world.scene.add(this.h.group);
     this.fpWeapon.visible = id !== 'fists';
   }

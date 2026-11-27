@@ -16,3 +16,18 @@ Technische Detailentscheidungen, die die Spezifikation v17 offenlässt (CLAUDE.m
 | D-022 | Plage-Ausbreitung täglich in Orten mit Sicherheit < 45 vom Typ Ruinen/Sumpf/Krypta/Wald, je Region max. 8, Budget 220 | simulation_rules.world_events |
 | D-030 | Spielstände im Browser-Speicher (localStorage), Schlüssel `sdv17:<slot>`, temp → prüfen → umbenennen, `.bak` | „Atomic temp file → checksum → rename, old slot backup“ |
 | D-031 | Prüfsumme FNV-1a 32 Bit | ausreichend gegen Beschädigung, kein Sicherheitszweck |
+
+## Spielebene (Browser) – Stand Interaktionskern
+
+| ID | Entscheidung | Begründung | Canon-Bezug |
+|---|---|---|---|
+| D-040 | Dialog-, Questobjekt- und Ortslogik als reiner Kern `src/core/interact.js`; Optionen werden aus `quests.json`/`dialogue_facts.json` generiert (Angebot, Abgabe, Wahl, Fakt, Kontakt, Übungskampf, Geleit, Dienste). | Alle 70 Aufträge headless prüfbar, keine handgeschriebenen Einzeldialoge pro Auftrag. | Nur vorhandene Rollen/Orte; Fakten nur bei aktivem zugehörigem Auftrag. |
+| D-041 | Getötete feindliche/untote Gegner erhöhen die Sicherheit der nächsten Wegverbindung um 4 und des Ortes um 1. | Spec nennt Routenstabilisierung (Q08) ohne Formel; technischer Platzhalter. | Keine neue Mechanik-Lore. |
+| D-042 | Wahloptionen eines Auftrags werden beim Questgeber oder bei der Rolle des folgenden Abgabeschritts angeboten. | Q01: Rückgabe/Bericht beim Hauptmann im HQ, wo auch die Abgabe erfolgt. | – |
+| D-043 | Q01 „assist“: Option „Bergungstrupp anfordern“ beim Milizsoldaten/Hauptmann; Ankunft nach 1 Spielstunde, wirksam bei Anwesenheit am Westhof. | Bedingung `militia_recovery_arrived` braucht eine Auslöserquelle; Spec nennt Recovery-Trupp. | Bestehende Miliz-Rollen. |
+| D-044 | Lieferaufträge: Questcontainer am Ursprung wird beim Aufnehmen zum Questgegenstand (ohne Gewicht), Abgabe automatisch beim Betreten des Zielorts. | `delivery_complete` + `required_fixtures` geben Ursprung/Ziel vor. | Virtuelle Missionsobjekte laut `quest_object_rule`. |
+| D-045 | Geleit: Questgeber folgt dem Spieler; ab >30 m Abstand wird er nachgezogen (Abstraktion). Überleben = Entität lebt bei Ankunft. | Keine Wegfindung im Greybox-Stand. | Bestehende Rolle (`spawn_from_existing_role`). |
+| D-046 | Training: Übungskampf mit dem Questgeber (nicht tödlich); gezählt werden geblockte/parierte Treffer des Trainers und eigene Treffer. Niederlage im Übungskampf = Outcome `recovered`. | 08: nonlethal arena/training → safe recovery. | – |
+| D-047 | Unterstützungsverträge (Q07/Q10): Zusage bei Ruf ≥ 0 gegenüber der Fraktion; Laufzeit 30 Tage. | Spec fordert Verträge, nennt keine Annahmeregel. | Nur bestehende Fraktionen. |
+| D-048 | Zauberlehre: 2 Lernpunkte + (40 + 4·Mindestmagie) Kupfer; Lehrerrollen aus `spells.json` (`order_teacher` → Lichtpriester usw.). Kampfunterricht +5 je Stufe, Kosten 1+⌊Wert/30⌋ LP und 10+2·Wert Kupfer. | Spec nennt Lehrer, aber keine Preise. | Keine neuen Magieschulen. |
+| D-049 | Bedienung: Zauber wirken mit X, wählen mit Q; Schnellspeichern K, Schnellladen L (F-Tasten bleiben dem Browser). | Browser belegt F5/F11. | – |
