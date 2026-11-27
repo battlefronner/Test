@@ -157,7 +157,7 @@
         inventory: ['item.proto.waffe', BANDAGE, BANDAGE], quests: { 'quest.proto.1': 'AKTIV' }, pos: v3(-2000, 0, 0), protectedUntil: 0 },
       regions: [
         { id: 'proto.stadtzone', controller: 'f01', control: 100, pressure: '', ppt: 0, newsTo: '', travel: 0, label: 'Stadtzone (Prototyp)', anchor: v3(-3000, 0, 0), holding: v3(-5200, -1800, 0) },
-        { id: 'proto.umland', controller: 'f17', control: 100, pressure: '', ppt: 0, newsTo: '', travel: 0, label: 'Umland (Prototyp)', anchor: v3(1500, 0, 0), holding: null },
+        { id: 'proto.umland', controller: 'f17', control: 100, pressure: '', ppt: 0, newsTo: '', travel: 0, label: 'Umland (Prototyp)', anchor: v3(1500, 350, 0), holding: null },
         { id: 'proto.fern_a', controller: 'f17', control: 60, pressure: 'f19', ppt: 5, newsTo: 'proto.umland', travel: 15, label: 'Ferne Region A (Prototyp)', anchor: v3(0, 0, 0), holding: null },
       ],
       npcs: [

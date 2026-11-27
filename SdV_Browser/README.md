@@ -13,7 +13,7 @@ eigener Ordner, eigenes Spielstand-Format, Spielstände nur im Browser (localSto
 
 **Status:** Kern-Tests bestehen; ein automatischer Browser-Spieltest (Chromium) durchläuft Start, Bewegung,
 Perspektivwechsel, Gefangennahme, Ausbruch, Gefecht mit Befehl und Botennachricht ohne Konsolenfehler.
-Grafik aus Grundformen, keine Animationen, kein Ton. Zahlenwerte sind Platzhalter, kein Canon.
+Grafik aus Grundformen mit einfachen Bewegungen, prozeduralen Geräuschen, Tageszeit und Regen (Platzhalter). Zahlenwerte sind Platzhalter, kein Canon.
 
 **Steuerung:** WASD · Maus · Leertaste · Linksklick zuschlagen · V Perspektive · T taktische Übersicht · 1–4 Befehle ·
 H Verband · E Ausbruch · J Journal · K/L speichern/laden · Tab Hilfe.

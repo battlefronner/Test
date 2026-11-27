@@ -252,7 +252,7 @@ namespace sdv
 		Umland.RegionId = "proto.umland";
 		Umland.ControllerFactionId = "f17";
 		Umland.Label = "Umland (Prototyp)";
-		Umland.Anchor = Vec3{1500.0, 0.0, 150.0};
+		Umland.Anchor = Vec3{1500.0, 350.0, 150.0}; // neben dem Lagerfeuer
 		W.Regions.push_back(Umland);
 
 		RegionState Fern;
