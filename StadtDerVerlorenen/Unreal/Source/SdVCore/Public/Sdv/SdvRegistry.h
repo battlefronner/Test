@@ -11,7 +11,7 @@ namespace sdv
 	enum class EFactionType
 	{
 		Fraktion,            // eine der 19 Canon-Fraktionen
-		GruppeOhneFraktion   // Fraktionslose, Fauna, Flora – Registergruppen, keine Fraktion
+		GruppeOhneFraktion   // Fraktionslose, Fauna, Flora - Registergruppen, keine Fraktion
 	};
 
 	struct FactionDef
@@ -37,7 +37,7 @@ namespace sdv
 		bool bIsOriginalBestand = false;
 		bool bIsOptional = false;
 		std::string EffectiveCanonStatus;   // Original-Status, ggf. durch spaetere Canon-Entscheidung ersetzt
-		std::string FactionRole;            // leer oder z. B. "OBERHAUPT" – nur aus canon_entscheidungen.csv
+		std::string FactionRole;            // leer oder z. B. "OBERHAUPT" - nur aus canon_entscheidungen.csv
 		std::vector<std::string> AppliedDecisions;
 	};
 
@@ -80,6 +80,6 @@ namespace sdv
 	// Export fuer den Unreal-DataTable-Import (Zeilenstruktur FSdVEntityRow).
 	std::string ExportUnrealDataTableCsv(const Registry& Reg);
 
-	// ID-Sperrdatei: "id;fraktion_id;bezeichnung" – dient als Regressionsschutz fuer stabile IDs.
+	// ID-Sperrdatei: "id;fraktion_id;bezeichnung" - dient als Regressionsschutz fuer stabile IDs.
 	std::string ExportIdLock(const Registry& Reg);
 }

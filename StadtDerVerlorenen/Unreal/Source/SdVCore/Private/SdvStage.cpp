@@ -7,8 +7,8 @@ namespace sdv
 	namespace
 	{
 		// UTF-8-Byte-Folgen, damit die Quelldatei reines ASCII bleibt.
-		const std::string StageEnDash = "\xE2\x80\x93"; // –
-		const std::string StageEmDash = "\xE2\x80\x94"; // —
+		const std::string StageEnDash = "\xE2\x80\x93"; // -
+		const std::string StageEmDash = "\xE2\x80\x94"; // Geviertstrich
 
 		std::string StageTrim(const std::string& S)
 		{

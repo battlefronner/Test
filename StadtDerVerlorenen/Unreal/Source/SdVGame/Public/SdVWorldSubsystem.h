@@ -1,6 +1,6 @@
-// UNGETESTET – kein UE5-Editor in der Entwicklungsumgebung verfuegbar.
+// UNGETESTET - kein UE5-Editor in der Entwicklungsumgebung verfuegbar.
 // Bruecke zwischen Unreal und dem getesteten Kern (Sdv/SdvWorld.h).
-// Die gesamte Spiellogik liegt im Kern; hier nur Laden, Speichern und Weiterreichen.
+// Die gesamte Spiellogik liegt im Kern; hier nur Laden, Speichern, Texte und Hinweise.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -8,6 +8,12 @@
 #include "Sdv/SdvRegistry.h"
 #include "Sdv/SdvWorld.h"
 #include "SdVWorldSubsystem.generated.h"
+
+struct FSdVNotice
+{
+	FString Text;
+	double UntilRealSeconds = 0.0;
+};
 
 UCLASS()
 class SDVGAME_API USdVWorldSubsystem : public UGameInstanceSubsystem
@@ -26,18 +32,32 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "SdV") int32 GetJournalCount() const;
 	UFUNCTION(BlueprintCallable, Category = "SdV") bool IsPlayerCaptive() const;
 	UFUNCTION(BlueprintCallable, Category = "SdV") bool IsTacticalViewOpen() const;
-	// Oeffnet/schliesst die taktische Uebersicht; nur waehrend eines Gefechts moeglich.
 	UFUNCTION(BlueprintCallable, Category = "SdV") bool ToggleTacticalView();
 
 	const sdv::Registry& GetRegistry() const { return Registry; }
 	sdv::WorldState& GetWorldState() { return World; }
+	const sdv::WorldState& GetWorldState() const { return World; }
+
+	// Anzeigetexte aus dem Canon-Register (Rohtexte, unveraendert).
+	FString EntityName(const std::string& EntityId) const;
+	FString EntityStage(const std::string& EntityId) const;
+	FString FactionName(const std::string& FactionId) const;
+	FString RegionLabel(const std::string& RegionId) const;
+	FString JournalText(int32 Index) const;
+
+	void PushNotice(const FString& Text, float Seconds = 5.f);
+	const TArray<FSdVNotice>& GetNotices() const { return Notices; }
+	void PruneNotices(double NowReal);
+
+	static FString ToF(const std::string& S) { return FString(UTF8_TO_TCHAR(S.c_str())); }
+	static std::string ToS(const FString& S) { return std::string(TCHAR_TO_UTF8(*S)); }
 
 private:
 	static FString DataDir();
 	static FString SlotPath(const FString& SlotName);
-	void CreatePrototypeWorld();
 
 	sdv::Registry Registry;
 	sdv::WorldState World;
 	bool bRegistryValid = false;
+	TArray<FSdVNotice> Notices;
 };

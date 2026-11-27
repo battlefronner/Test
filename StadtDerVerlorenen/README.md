@@ -1,8 +1,45 @@
 # Stadt der Verlorenen: Asche und Blut – Vertical Slice
 
-> **Buildstatus:** Der Datenkern ist **getestet** (552 automatische Prüfungen, GCC 13 und Clang 18, zusätzlich GCC mit Address-/UB-Sanitizer).
-> Das **UE5-Projekt ist UNGETESTET**: In der Entwicklungsumgebung gibt es weder Unreal Engine noch Windows.
-> Details: [`Docs/BUILD_STATUS.md`](Docs/BUILD_STATUS.md)
+> **Buildstatus (ehrlich):**
+> - **Datenkern getestet:** 604 automatische Prüfungen bestehen, gebaut mit GCC 13, Clang 18 und GCC mit Address-/UB-Sanitizer. Ein Test spielt den gesamten Slice-Ablauf am Stück durch.
+> - **Unreal-Spielcode geprüft, aber nicht mit der Engine gebaut:** Er besteht eine Syntax- und Typprüfung gegen nachgebildete Unreal-Schnittstellen. **Mit echter Unreal Engine wurde er noch nie kompiliert oder gestartet.** Abweichungen in den echten Unreal-Schnittstellen sind möglich.
+> - Details: [`Docs/BUILD_STATUS.md`](Docs/BUILD_STATUS.md)
+
+## Spielen – Schritt für Schritt (Windows)
+
+**Voraussetzungen**
+- Unreal Engine **5.3 oder neuer** (Epic Games Launcher)
+- **Visual Studio 2022** mit dem Workload „Spieleentwicklung mit C++“
+
+**Starten**
+1. Den Branch dieses Repos herunterladen, z. B. als ZIP von GitHub, und entpacken.
+2. Im Ordner `StadtDerVerlorenen/Unreal` mit der rechten Maustaste auf `StadtDerVerlorenen.uproject` klicken → **„Switch Unreal Engine version…“** → deine Version wählen → OK. Das erzeugt die Datei `StadtDerVerlorenen.sln`.
+3. Doppelklick auf `StadtDerVerlorenen.uproject`. Bei der Frage „Missing modules … rebuild now?“ **„Ja“** wählen. Der Editor kompiliert dann selbst; das dauert einige Minuten.
+   - Bricht das ab: `StadtDerVerlorenen.sln` in Visual Studio öffnen, oben **Development Editor / Win64** wählen, *Erstellen → Projektmappe erstellen*. Danach erneut die `.uproject` öffnen.
+4. Im Editor oben auf **▶ Play** klicken, dann einmal ins Spielfenster klicken, damit Maus und Tastatur dort ankommen.
+
+Du brauchst kein Level anzulegen und keine Assets zu importieren. Der Spielmodus baut die ganze Slice-Welt beim Start aus Code auf.
+
+**Falls etwas nicht klappt**
+- Schick mir das **Fehlerprotokoll**: in Visual Studio das Fenster „Ausgabe“ bzw. „Fehlerliste“, im Editor *Window → Output Log*.
+- Im Output-Log sollte unter `LogSdV` stehen: `Register: 279 Positionen, 0 Fehler`.
+
+## Was du im Slice spielen kannst
+
+| Bereich | Was passiert |
+|---|---|
+| **Stadtzone** (westlich der Mauer) | Häuser, Markt, Tor mit Fackeln, ein Gewahrsam. **Stadtwachen** sind neutral. Greifst du eine an, werden alle Wachen der Zone feindselig. |
+| **Niederlage ohne Game Over** | Besiegen dich die Wachen, landest du **im Gewahrsam** und kannst mit **E** ausbrechen. Besiegen dich Untote, während die Miliz kämpft, **rettet dich die Miliz** ins Lager. Sonst schleppst du dich **verwundet** zum Sammelpunkt. Die Welt läuft in der Zwischenzeit weiter. |
+| **Rivalen** | Eine Wache, die du niederschlägst, ist nur kampfunfähig. Nach etwa einer Minute steht sie wieder auf, erinnert sich an dich und jagt dich als **Rivale**. Das siehst du, wenn du sie anvisierst. |
+| **Umland** (östlich des Tors) | **Milizlager** mit Lagerfeuer, Wald und Ruinen mit Gräbern. Dort lauern **Untote**. Kommst du ihnen nahe, beginnt ein **Gefecht**. |
+| **Taktische Übersicht** | Im Gefecht öffnet **T** die Übersicht. Die Zeit läuft dann langsamer, und mit **1–4** befiehlst du der Miliz Halten, Folgen, Angreifen oder Rückzug. **T** bringt dich zurück in den persönlichen Kampf. |
+| **Ferne Welt + Journal** | In einer fernen Region, die du nie betrittst, verliert die Miliz die Kontrolle an die Untoten. Davon erfährst du **erst, wenn ein Bote im Umland ankommt und du dort bist**. **J** zeigt das Journal; es enthält nur, was du erfahren hast. |
+| **Perspektive** | **V** wechselt zwischen erster und dritter Person. Leben, Inventar und Status bleiben dabei gleich. |
+| **Speichern** | **F5** speichert, **F9** lädt. Gespeichert werden Positionen, NPC-Gedächtnis, Gefecht, Gefangenschaft und Journal. |
+
+**Steuerung:** WASD laufen · Maus umsehen · Leertaste springen · **Linke Maustaste** zuschlagen · **H** Verband · **E** Ausbruch · **T** taktische Übersicht · **1–4** Befehle · **J** Journal · **V** Perspektive · **F5/F9** speichern/laden · **F1** Hilfe.
+
+**Damit du weißt, was dich erwartet:** Die Grafik besteht aus **Platzhalter-Grundformen** (Quader, Zylinder, Kegel). Es gibt noch keine Figurenmodelle, Animationen, Sounds oder Musik. Lebenspunkte, Schaden, Zeiten und Tastenbelegung sind **technische Platzhalter und kein Canon**.
 
 ## Aufbau
 
@@ -12,20 +49,20 @@ StadtDerVerlorenen/
 │  ├─ Canon/                         Quelldaten, UNVERÄNDERT aus dem Übergabepaket (+ SHA-256)
 │  ├─ fraktionen.csv                 19 Fraktionen + 3 Gruppen; Zuordnung der Register-Schreibweisen (technisch)
 │  ├─ canon_entscheidungen.csv       neueste ausdrückliche Entscheidungen (Präfekt = Oberhaupt)
-│  ├─ entity_ids.lock.csv            eingefrorene stabile IDs (Regressionsschutz für Savegames)
-│  └─ Generated/DT_SdVEntities.csv   Export für den Unreal-DataTable-Import
+│  ├─ entity_ids.lock.csv            eingefrorene stabile IDs (Schutz für Savegames)
+│  └─ Generated/DT_SdVEntities.csv   Export für einen Unreal-DataTable-Import
 ├─ Docs/Canon/                       Canon-Bibel, Nachträge, Auftrag (Kopien)
-├─ Unreal/                           UE5-Projekt (UNGETESTET)
+├─ Unreal/                           UE5-Projekt
 │  ├─ StadtDerVerlorenen.uproject
 │  └─ Source/
-│     ├─ SdVCore/                    engine-unabhängiger Kern – GETESTET
-│     └─ SdVGame/                    Unreal-Brücke: Charakter (FP/TP), Subsystem, DataTable-Zeile
+│     ├─ SdVCore/                    engine-unabhängiger Kern (Spiellogik) – GETESTET
+│     └─ SdVGame/                    Unreal-Teil: Spielmodus + Weltaufbau, Spieler, NPCs, HUD
 ├─ Tests/sdv_tests.cpp               automatische Tests des Kerns
 ├─ Tools/sdv_tool.cpp                validate / export-datatable / write-lock
 └─ CMakeLists.txt                    Test-Build des Kerns ohne Unreal
 ```
 
-**Prinzip:** Die gesamte Spiellogik (Register, Stufen, NPC-Gedächtnis, Fernsimulation, Journal, Savegame) steckt in `SdVCore`. Das ist reines C++20 ohne Exceptions und ohne RTTI. Dieselben Dateien kompilieren im CMake-Test und als UE5-Modul. Unreal übernimmt nur Darstellung, Eingabe und Dateizugriff.
+**Prinzip:** Die Spiellogik steckt im Kern `SdVCore`: Register, Stufen, NPC-Gedächtnis, Feindseligkeit, Niederlage, Gefecht, Fernsimulation, Journal und Savegame. Das ist reines C++20 und hier getestet. Unreal übernimmt nur Darstellung, Eingabe, Bewegung und Kollision.
 
 ## Canon vs. Technik
 
@@ -33,34 +70,16 @@ StadtDerVerlorenen/
 |---|---|---|
 | Register (279 Positionen), Stufentexte, Beschreibungen | `Data/Canon/` | **Canon**, wird nie verändert |
 | Präfekt der Eisenwacht = Oberhaupt der Eisernen Garde, Stufe 8,8–9 | `Data/canon_entscheidungen.csv` | **Canon** (Entscheidung 26.11.2026) |
-| 19 Fraktionen (Nr. 01–19 laut Canon-Bibel §3) | `Data/fraktionen.csv` | Namen sind Canon. Die Spalte `register_kategorien` ist eine **technische** Zuordnung |
-| Stabile IDs, Stufen-Lesart (Min/Max/Domäne) | Kern | **technisch**; der Rohtext bleibt maßgeblich |
-| Regionen `proto.*`, Beziehungswerte, Kontrollwerte, Botenlaufzeit, Tasten | Kern/UE | **technische Platzhalter, kein Canon** |
-| Spalten `*_UNVERBINDLICH` | Register | werden mitgeführt, aber **nicht** ausgewertet |
+| 19 Fraktionen | `Data/fraktionen.csv` | Namen sind Canon. `register_kategorien` ist eine technische Zuordnung |
+| Im Slice genutzte Einheiten: Stadtwache (01), Milizsoldat (17), Zombie (19) | Register | **Canon-Einheiten**; ihre Auswahl und Platzierung ist ein **Prototyp-Vorschlag** |
+| Stadtzone, Umland, ferne Region A (`proto.*`), Gebäude, Lager, Ruinen | Code | **Prototyp-Geometrie, keine Canon-Orte** |
+| Leben, Schaden, Erholungszeit, Botenlaufzeit, Befehlsarten, Ausbruch per Taste, „Untote nehmen keine Gefangenen“ | Code | **technische Platzhalter, kein Canon** |
 
-## Kern bauen und testen (Linux/macOS/Windows mit CMake)
+## Kern bauen und testen (ohne Unreal)
 
 ```bash
 cmake -S . -B build
 cmake --build build
 ./build/sdv_tests                     # Windows: build\Debug\sdv_tests.exe
 ./build/sdv_tool validate Data
-./build/sdv_tool export-datatable Data Data/Generated/DT_SdVEntities.csv
 ```
-
-Wenn sich die Daten ändern, muss `entity_ids.lock.csv` **bewusst** neu geschrieben werden (`sdv_tool write-lock Data Data/entity_ids.lock.csv`). Ohne das schlägt der ID-Test fehl. Genau das soll er auch: Er schützt Savegames vor stillschweigend geänderten IDs.
-
-## UE5-Projekt öffnen (UNGETESTET – Schritte zur Erstprüfung)
-
-1. Voraussetzungen unter Windows: **Unreal Engine 5.3 oder neuer** (C++20 ist erforderlich) und **Visual Studio 2022** mit dem Workload „Spieleentwicklung mit C++“.
-2. Rechtsklick auf `Unreal/StadtDerVerlorenen.uproject` → *Switch Unreal Engine version…* → deine installierte Version wählen. Das erzeugt die `.sln`.
-3. `.sln` öffnen, Konfiguration **Development Editor**, Build.
-4. Editor starten, neues leeres Level anlegen, *Play*. Erwartet:
-   - Platzhalter-Zylinder, Steuerung mit WASD und Maus, Leertaste springt
-   - **V** wechselt zwischen First und Third Person
-   - **T** öffnet bzw. schließt die taktische Übersicht. Das wirkt nur in einem laufenden Gefecht; ein Gefecht lässt sich in UE bisher noch nicht starten
-   - **F5**/**F9** speichern bzw. laden nach `Unreal/Saved/SdVSaves/Schnellspeicher.sdvsave`
-   - Im Output-Log (Kategorie `LogSdV`): `Register: 279 Positionen, 0 Fehler`
-5. Optional DataTable: `Data/Generated/DT_SdVEntities.csv` in den Content Browser ziehen, Zeilenstruktur **SdVEntityRow** wählen.
-
-Schick mir bei Fehlern das **Build-Log aus Visual Studio** bzw. das **Output-Log des Editors**. Dann behebe ich sie gezielt.

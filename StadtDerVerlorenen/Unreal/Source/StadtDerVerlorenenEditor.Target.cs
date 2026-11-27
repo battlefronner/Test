@@ -1,4 +1,4 @@
-// UNGETESTET – kein UE5-Editor in der Entwicklungsumgebung verfuegbar.
+// UNGETESTET - kein UE5-Editor in der Entwicklungsumgebung verfuegbar.
 using UnrealBuildTool;
 
 public class StadtDerVerlorenenEditorTarget : TargetRules

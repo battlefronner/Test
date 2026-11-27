@@ -1,4 +1,4 @@
-// Stadt der Verlorenen – engine-unabhaengiger Kern.
+// Stadt der Verlorenen - engine-unabhaengiger Kern.
 // Diese Dateien sind reines C++20 ohne Exceptions/RTTI, damit sie sowohl im
 // UE5-Modul "SdVCore" als auch im CMake-Testbuild unveraendert kompilieren.
 #pragma once

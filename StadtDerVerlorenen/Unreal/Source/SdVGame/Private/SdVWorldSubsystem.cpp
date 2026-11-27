@@ -1,7 +1,8 @@
-// UNGETESTET – kein UE5-Editor in der Entwicklungsumgebung verfuegbar.
+// UNGETESTET - kein UE5-Editor in der Entwicklungsumgebung verfuegbar.
 #include "SdVWorldSubsystem.h"
 
 #include "HAL/PlatformFileManager.h"
+#include "HAL/PlatformTime.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 
@@ -23,8 +24,6 @@ namespace
 		Bytes.Append(reinterpret_cast<const uint8*>(Text.data()), static_cast<int32>(Text.size()));
 		return FFileHelper::SaveArrayToFile(Bytes, *Path);
 	}
-
-	FString SdVToFString(const std::string& S) { return FString(UTF8_TO_TCHAR(S.c_str())); }
 }
 
 FString USdVWorldSubsystem::DataDir()
@@ -42,6 +41,7 @@ FString USdVWorldSubsystem::SlotPath(const FString& SlotName)
 void USdVWorldSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
+	World = sdv::CreateSliceWorld();
 
 	sdv::RegistryInputs In;
 	const FString Dir = DataDir();
@@ -53,49 +53,34 @@ void USdVWorldSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	if (!bRead)
 	{
 		UE_LOG(LogSdV, Error, TEXT("Canon-Daten nicht gefunden in %s"), *Dir);
+		PushNotice(TEXT("FEHLER: Canon-Daten nicht gefunden (siehe Output-Log, LogSdV)"), 30.f);
 		return;
 	}
 
 	sdv::LoadReport Report;
 	Registry = sdv::LoadRegistry(In, Report);
-	for (const std::string& E : Report.Errors) { UE_LOG(LogSdV, Error, TEXT("%s"), *SdVToFString(E)); }
+	for (const std::string& E : Report.Errors) { UE_LOG(LogSdV, Error, TEXT("%s"), *ToF(E)); }
 	bRegistryValid = Report.Ok();
 	UE_LOG(LogSdV, Log, TEXT("Register: %d Positionen, %d Fehler"), static_cast<int32>(Registry.Entities.size()),
 		static_cast<int32>(Report.Errors.size()));
 
-	CreatePrototypeWorld();
-}
-
-void USdVWorldSubsystem::CreatePrototypeWorld()
-{
-	// Gleiche Prototyp-Belegung wie im Kerntest (Tests/sdv_tests.cpp, MakeSliceWorld).
-	// Regions-IDs sind technische Platzhalter, keine Canon-Orte.
-	World = sdv::WorldState();
-	World.Player.RegionId = "proto.stadtzone";
-	World.Regions.push_back({"proto.stadtzone", "f01", 100, "", 0, "", 0});
-	World.Regions.push_back({"proto.umland", "f17", 100, "", 0, "", 0});
-	World.Regions.push_back({"proto.fern_a", "f17", 30, "f19", 10, "proto.umland", 5});
-
 	std::vector<std::string> Errors;
 	if (bRegistryValid && !sdv::ValidateWorldAgainstRegistry(World, Registry, Errors))
 	{
-		for (const std::string& E : Errors) { UE_LOG(LogSdV, Error, TEXT("%s"), *SdVToFString(E)); }
+		for (const std::string& E : Errors) { UE_LOG(LogSdV, Error, TEXT("%s"), *ToF(E)); }
 	}
 }
 
-bool USdVWorldSubsystem::IsFirstPerson() const
-{
-	return World.Player.Perspective == sdv::EPerspective::FirstPerson;
-}
+bool USdVWorldSubsystem::IsFirstPerson() const { return World.Player.Perspective == sdv::EPerspective::FirstPerson; }
+void USdVWorldSubsystem::TogglePerspective() { sdv::TogglePerspective(World); }
+void USdVWorldSubsystem::AdvanceWorld(int32 Ticks) { sdv::AdvanceWorld(World, Ticks); }
+int32 USdVWorldSubsystem::GetJournalCount() const { return static_cast<int32>(World.Journal.size()); }
+bool USdVWorldSubsystem::IsPlayerCaptive() const { return World.Player.Status == sdv::EPlayerStatus::Gefangen; }
+bool USdVWorldSubsystem::IsTacticalViewOpen() const { return World.Battle.bTacticalViewOpen; }
 
-void USdVWorldSubsystem::TogglePerspective()
+bool USdVWorldSubsystem::ToggleTacticalView()
 {
-	sdv::TogglePerspective(World);
-}
-
-void USdVWorldSubsystem::AdvanceWorld(int32 Ticks)
-{
-	sdv::AdvanceWorld(World, Ticks);
+	return World.Battle.bTacticalViewOpen ? sdv::CloseTacticalView(World) : sdv::OpenTacticalView(World);
 }
 
 bool USdVWorldSubsystem::SaveToSlot(const FString& SlotName)
@@ -115,29 +100,53 @@ bool USdVWorldSubsystem::LoadFromSlot(const FString& SlotName)
 	std::string Err;
 	if (!sdv::LoadWorld(Text, Loaded, Err))
 	{
-		UE_LOG(LogSdV, Error, TEXT("Laden fehlgeschlagen: %s"), *SdVToFString(Err));
+		UE_LOG(LogSdV, Error, TEXT("Laden fehlgeschlagen: %s"), *ToF(Err));
 		return false;
 	}
 	World = Loaded;
 	return true;
 }
 
-bool USdVWorldSubsystem::IsPlayerCaptive() const
+FString USdVWorldSubsystem::EntityName(const std::string& EntityId) const
 {
-	return World.Player.Status == sdv::EPlayerStatus::Gefangen;
+	const sdv::EntityDef* E = Registry.FindEntity(EntityId);
+	return E != nullptr ? ToF(E->Name) : ToF(EntityId);
 }
 
-bool USdVWorldSubsystem::IsTacticalViewOpen() const
+FString USdVWorldSubsystem::EntityStage(const std::string& EntityId) const
 {
-	return World.Battle.bTacticalViewOpen;
+	const sdv::EntityDef* E = Registry.FindEntity(EntityId);
+	return E != nullptr ? ToF(E->Stage.Raw) : FString(TEXT("?"));
 }
 
-bool USdVWorldSubsystem::ToggleTacticalView()
+FString USdVWorldSubsystem::FactionName(const std::string& FactionId) const
 {
-	return World.Battle.bTacticalViewOpen ? sdv::CloseTacticalView(World) : sdv::OpenTacticalView(World);
+	const sdv::FactionDef* F = Registry.FindFaction(FactionId);
+	return F != nullptr ? ToF(F->CanonName) : ToF(FactionId);
 }
 
-int32 USdVWorldSubsystem::GetJournalCount() const
+FString USdVWorldSubsystem::RegionLabel(const std::string& RegionId) const
 {
-	return static_cast<int32>(World.Journal.size());
+	const sdv::RegionState* R = World.FindRegion(RegionId);
+	return R != nullptr ? ToF(R->Label) : ToF(RegionId);
+}
+
+FString USdVWorldSubsystem::JournalText(int32 Index) const
+{
+	if (Index < 0 || Index >= static_cast<int32>(World.Journal.size())) { return FString(); }
+	return ToF(sdv::DescribeJournalEntry(World, Registry, World.Journal[static_cast<size_t>(Index)]));
+}
+
+void USdVWorldSubsystem::PushNotice(const FString& Text, float Seconds)
+{
+	FSdVNotice N;
+	N.Text = Text;
+	N.UntilRealSeconds = FPlatformTime::Seconds() + Seconds;
+	Notices.Add(N);
+	if (Notices.Num() > 6) { Notices.RemoveAt(0); }
+}
+
+void USdVWorldSubsystem::PruneNotices(double NowReal)
+{
+	Notices.RemoveAll([NowReal](const FSdVNotice& N) { return N.UntilRealSeconds < NowReal; });
 }

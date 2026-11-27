@@ -105,8 +105,8 @@ namespace sdv
 		bool operator==(const JournalEntry&) const = default;
 	};
 
-	// Canon (Frage 8 / §5.2): situationsabhaengige Niederlage, kein Game Over.
-	// Konkrete Regeln (Wiedereinstieg, Zeitverlust, Verluste) sind laut Canon OFFEN –
+	// Canon (Frage 8 / Par. 5.2): situationsabhaengige Niederlage, kein Game Over.
+	// Konkrete Regeln (Wiedereinstieg, Zeitverlust, Verluste) sind laut Canon OFFEN -
 	// die Aufloesung ist ein austauschbarer technischer Platzhalter.
 	enum class EPlayerStatus
 	{
@@ -135,7 +135,7 @@ namespace sdv
 		bool operator==(const PlayerState&) const = default;
 	};
 
-	// --- Kleines Gefecht mit optionaler taktischer Uebersicht (Canon §6, v12.2) ---------
+	// --- Kleines Gefecht mit optionaler taktischer Uebersicht (Canon Par. 6, v12.2) ---------
 	// Befehlsarten, Verlustmodell und Zahlen sind technische PLATZHALTER.
 	enum class ESquadOrder
 	{
@@ -246,7 +246,7 @@ namespace sdv
 	// Ueberfuehrt eine Niederlage in einen gueltigen Fortsetzungszustand. Die Welt laeuft
 	// waehrenddessen weiter (AdvanceWorld). Inventar bleibt unveraendert (Verlustregeln offen).
 	DefeatResult ResolvePlayerDefeat(WorldState& World, const DefeatContext& Context);
-	// Beendet eine Gefangenschaft (Flucht, Befreiung, Austausch – Ausloeser offen).
+	// Beendet eine Gefangenschaft (Flucht, Befreiung, Austausch - Ausloeser offen).
 	bool ReleasePlayer(WorldState& World, const std::string& RegionId);
 
 	// --- Gefecht / taktische Uebersicht -----------------------------------------------

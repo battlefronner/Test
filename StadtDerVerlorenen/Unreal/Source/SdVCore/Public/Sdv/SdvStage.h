@@ -10,8 +10,8 @@ namespace sdv
 	{
 		Kampf,
 		SozialeMacht,
-		Unbekannt,       // z. B. "OFFEN – nicht im neuen Bestiarium"
-		NichtAnwendbar   // "—" (Flora/Fauna)
+		Unbekannt,       // z. B. "OFFEN - nicht im neuen Bestiarium"
+		NichtAnwendbar   // Gedankenstrich (Flora/Fauna)
 	};
 
 	enum class EStageForm

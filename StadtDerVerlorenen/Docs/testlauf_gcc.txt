@@ -13,7 +13,18 @@
 [OK]     Niederlage ohne Game Over
 [OK]     Taktische Uebersicht + Gefecht
 [OK]     Rueckzugsbefehl
-[OK]     Savegame-Migration v1->v2
+[OK]     Savegame-Migration v1
+[OK]     Savegame-Migration v2
+[OK]     Slice-Welt
+[OK]     Angriff, Rivale, Erholung
+[OK]     Verband
+[OK]     Schaden -> Niederlage
+[OK]     Gefecht aus NPC-Trupps
+[OK]     Journaltexte
+[OK]     Positionen verlustfrei
+    Journal: [Tick 12, selbst erlebt] Umland (Prototyp): Gefecht gewonnen.
+    Journal: [Tick 12, Bote] Ferne Region A (Prototyp): Die Kontrolle wechselt von Miliz und Städter zu Nekromanten und Untote.
+[OK]     Gesamtablauf Vertical Slice
 
-552 Pruefungen, 0 fehlgeschlagen
+604 Pruefungen, 0 fehlgeschlagen
 exit=0

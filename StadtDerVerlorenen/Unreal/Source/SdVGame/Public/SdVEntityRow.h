@@ -1,4 +1,4 @@
-// UNGETESTET – kein UE5-Editor in der Entwicklungsumgebung verfuegbar.
+// UNGETESTET - kein UE5-Editor in der Entwicklungsumgebung verfuegbar.
 // Zeilenstruktur fuer den DataTable-Import der Datei, die
 //   sdv_tool export-datatable Data <Ausgabe.csv>
 // erzeugt. Die Spaltennamen dort muessen exakt diesen Property-Namen entsprechen.
@@ -32,7 +32,7 @@ struct FSdVEntityRow : public FTableRowBase
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) FString FactionId;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) FString DisplayName;
-	// Quelltreuer Stufentext – massgeblich. Min/Max sind nur eine Lesart.
+	// Quelltreuer Stufentext - massgeblich. Min/Max sind nur eine Lesart.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) FString StageRaw;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) ESdVStageDomain StageDomain = ESdVStageDomain::Unbekannt;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) ESdVStageForm StageForm = ESdVStageForm::Keine;
