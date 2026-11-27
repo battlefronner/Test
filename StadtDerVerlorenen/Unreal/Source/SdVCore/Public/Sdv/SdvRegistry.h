@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Sdv/SdvApi.h"
+
 #include "Sdv/SdvCsv.h"
 #include "Sdv/SdvStage.h"
 
@@ -55,12 +57,12 @@ namespace sdv
 		std::vector<std::string> SourceHeader;
 		std::vector<EntityDef> Entities;
 
-		const FactionDef* FindFaction(const std::string& Id) const;
-		const FactionDef* FindFactionByCategory(const std::string& Category) const;
-		const EntityDef* FindEntity(const std::string& Id) const;
-		const EntityDef* FindEntity(const std::string& FactionId, const std::string& Name) const;
-		const std::string& Field(const EntityDef& Entity, const std::string& Column) const;
-		size_t CountFactions(EFactionType Type) const;
+		SDV_API const FactionDef* FindFaction(const std::string& Id) const;
+		SDV_API const FactionDef* FindFactionByCategory(const std::string& Category) const;
+		SDV_API const EntityDef* FindEntity(const std::string& Id) const;
+		SDV_API const EntityDef* FindEntity(const std::string& FactionId, const std::string& Name) const;
+		SDV_API const std::string& Field(const EntityDef& Entity, const std::string& Column) const;
+		SDV_API size_t CountFactions(EFactionType Type) const;
 	};
 
 	struct LoadReport
@@ -71,15 +73,15 @@ namespace sdv
 	};
 
 	// Stabiler, ASCII-only Bezeichner aus einem UTF-8-Namen (Umlaute transliteriert).
-	std::string MakeSlug(const std::string& Utf8Name);
+	SDV_API std::string MakeSlug(const std::string& Utf8Name);
 
 	// Laedt und validiert alle Quellen. Bricht nicht beim ersten Fehler ab,
 	// sondern sammelt alle Fehler im Report.
-	Registry LoadRegistry(const RegistryInputs& Inputs, LoadReport& OutReport);
+	SDV_API Registry LoadRegistry(const RegistryInputs& Inputs, LoadReport& OutReport);
 
 	// Export fuer den Unreal-DataTable-Import (Zeilenstruktur FSdVEntityRow).
-	std::string ExportUnrealDataTableCsv(const Registry& Reg);
+	SDV_API std::string ExportUnrealDataTableCsv(const Registry& Reg);
 
 	// ID-Sperrdatei: "id;fraktion_id;bezeichnung" - dient als Regressionsschutz fuer stabile IDs.
-	std::string ExportIdLock(const Registry& Reg);
+	SDV_API std::string ExportIdLock(const Registry& Reg);
 }

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Sdv/SdvApi.h"
+
 // Persistenter Weltzustand fuer den Vertical Slice.
 // ALLE Zahlenwerte (Beziehungsaenderungen, Kontrollwerte, Botenlaufzeiten, Schaden,
 // Erholungszeiten, Heilwerte) sind technische PLATZHALTER und KEIN Canon.
@@ -145,7 +147,7 @@ namespace sdv
 		Rueckzug     // verlaesst das Gefecht
 	};
 
-	const char* ToString(ESquadOrder Order);
+	SDV_API const char* ToString(ESquadOrder Order);
 
 	struct SquadState
 	{
@@ -168,8 +170,8 @@ namespace sdv
 		std::vector<SquadState> Squads;
 		bool operator==(const Skirmish&) const = default;
 
-		SquadState* FindSquad(const std::string& SquadId);
-		const SquadState* FindSquad(const std::string& SquadId) const;
+		SDV_API SquadState* FindSquad(const std::string& SquadId);
+		SDV_API const SquadState* FindSquad(const std::string& SquadId) const;
 	};
 
 	struct WorldState
@@ -185,11 +187,11 @@ namespace sdv
 		Skirmish Battle;
 		bool operator==(const WorldState&) const = default;
 
-		NpcRecord* FindNpc(const std::string& NpcId);
-		const NpcRecord* FindNpc(const std::string& NpcId) const;
-		RegionState* FindRegion(const std::string& RegionId);
-		const RegionState* FindRegion(const std::string& RegionId) const;
-		const WorldEvent* FindEvent(const std::string& EventId) const;
+		SDV_API NpcRecord* FindNpc(const std::string& NpcId);
+		SDV_API const NpcRecord* FindNpc(const std::string& NpcId) const;
+		SDV_API RegionState* FindRegion(const std::string& RegionId);
+		SDV_API const RegionState* FindRegion(const std::string& RegionId) const;
+		SDV_API const WorldEvent* FindEvent(const std::string& EventId) const;
 	};
 
 	// v2: Spielerstatus und Gefecht. v3: Positionen, Trupps, Feindseligkeit, Kampfunfaehigkeit,
@@ -198,15 +200,15 @@ namespace sdv
 
 	// Prototyp-Belegung des Vertical Slice (Regionen proto.*, Registerpositionen als NPCs).
 	// Positionen in Unreal-Einheiten (cm). Alles technische Testdaten, keine Canon-Orte.
-	WorldState CreateSliceWorld();
+	SDV_API WorldState CreateSliceWorld();
 
 	// --- Spielerbezogene Grundlagen -----------------------------------------------------
 	// Perspektivwechsel aendert ausschliesslich die Perspektive.
-	void TogglePerspective(WorldState& World);
+	SDV_API void TogglePerspective(WorldState& World);
 	// Gebietswechsel des Spielers; liefert dabei eingetroffene Informationen aus.
-	void MovePlayer(WorldState& World, const std::string& RegionId);
+	SDV_API void MovePlayer(WorldState& World, const std::string& RegionId);
 	// Verbraucht ein Item. Bisher nur "item.proto.verband" (Heilung, Platzhalter).
-	bool UseItem(WorldState& World, const std::string& ItemId);
+	SDV_API bool UseItem(WorldState& World, const std::string& ItemId);
 
 	// --- Begegnungen ------------------------------------------------------------------
 	enum class EEncounterOutcome
@@ -216,13 +218,13 @@ namespace sdv
 		Verschont
 	};
 	// Schreibt Erinnerung + Beziehungsaenderung in den NPC. Gibt false bei unbekanntem NPC.
-	bool RecordEncounter(WorldState& World, const std::string& NpcId, EEncounterOutcome Outcome);
+	SDV_API bool RecordEncounter(WorldState& World, const std::string& NpcId, EEncounterOutcome Outcome);
 	// Spieler greift einen NPC an: dieser und anwesende Angehoerige seiner Fraktion
 	// in derselben Region werden feindselig (vereinfachte Zeugenschaft, Platzhalter).
-	bool ReportPlayerAggression(WorldState& World, const std::string& NpcId);
+	SDV_API bool ReportPlayerAggression(WorldState& World, const std::string& NpcId);
 	// NPC ist kampfunfaehig. Mit bByPlayer wird die Begegnung erinnert (Rivalitaet).
 	// Laufende Gefechte werden aktualisiert und ggf. beendet.
-	bool ReportNpcIncapacitated(WorldState& World, const std::string& NpcId, bool bByPlayer);
+	SDV_API bool ReportNpcIncapacitated(WorldState& World, const std::string& NpcId, bool bByPlayer);
 
 	// --- Niederlage ("Wasted"-artig, kein Game Over) ----------------------------------
 	struct DefeatContext
@@ -242,41 +244,41 @@ namespace sdv
 	};
 
 	// Schaden am Spieler. Bei 0 Lebenspunkten wird ResolvePlayerDefeat ausgefuehrt.
-	DefeatResult ApplyPlayerDamage(WorldState& World, int Amount, const DefeatContext& Context);
+	SDV_API DefeatResult ApplyPlayerDamage(WorldState& World, int Amount, const DefeatContext& Context);
 	// Ueberfuehrt eine Niederlage in einen gueltigen Fortsetzungszustand. Die Welt laeuft
 	// waehrenddessen weiter (AdvanceWorld). Inventar bleibt unveraendert (Verlustregeln offen).
-	DefeatResult ResolvePlayerDefeat(WorldState& World, const DefeatContext& Context);
+	SDV_API DefeatResult ResolvePlayerDefeat(WorldState& World, const DefeatContext& Context);
 	// Beendet eine Gefangenschaft (Flucht, Befreiung, Austausch - Ausloeser offen).
-	bool ReleasePlayer(WorldState& World, const std::string& RegionId);
+	SDV_API bool ReleasePlayer(WorldState& World, const std::string& RegionId);
 
 	// --- Gefecht / taktische Uebersicht -----------------------------------------------
-	bool StartSkirmish(WorldState& World, const std::string& RegionId, const std::vector<SquadState>& Squads);
+	SDV_API bool StartSkirmish(WorldState& World, const std::string& RegionId, const std::vector<SquadState>& Squads);
 	// Baut die Trupps aus den NPCs mit passender SquadId (einsatzfaehige Mitglieder).
-	bool StartSkirmishFromNpcs(WorldState& World, const std::string& RegionId, const std::string& PlayerSquadId,
+	SDV_API bool StartSkirmishFromNpcs(WorldState& World, const std::string& RegionId, const std::string& PlayerSquadId,
 		const std::string& EnemySquadId);
-	bool OpenTacticalView(WorldState& World);
-	bool CloseTacticalView(WorldState& World);
+	SDV_API bool OpenTacticalView(WorldState& World);
+	SDV_API bool CloseTacticalView(WorldState& World);
 	// Nur bei geoeffneter Uebersicht und nur fuer Trupps unter Spielerbefehl.
-	bool IssueOrder(WorldState& World, const std::string& SquadId, ESquadOrder Order, const std::string& TargetSquadId = "");
+	SDV_API bool IssueOrder(WorldState& World, const std::string& SquadId, ESquadOrder Order, const std::string& TargetSquadId = "");
 	// Persoenlicher Kampf (abstrakt): der Spieler schaltet selbst Gegner aus (nur bei geschlossener Uebersicht).
-	bool PlayerStrike(WorldState& World, const std::string& TargetSquadId);
+	SDV_API bool PlayerStrike(WorldState& World, const std::string& TargetSquadId);
 	// Abstrakter Gefechtsschritt nach Befehlen. Gibt true zurueck, solange das Gefecht laeuft.
-	bool StepSkirmish(WorldState& World);
+	SDV_API bool StepSkirmish(WorldState& World);
 	// Prueft, ob eine Seite keine einsatzfaehigen Trupps mehr hat, und beendet ggf. das Gefecht.
-	bool EvaluateSkirmish(WorldState& World);
+	SDV_API bool EvaluateSkirmish(WorldState& World);
 
 	// --- Simulation -------------------------------------------------------------------
 	// Simuliert alle Regionen, in denen sich der Spieler NICHT befindet (Fern-LOD),
 	// laesst kampfunfaehige NPCs sich erholen und stellt eingetroffene Nachrichten zu.
-	void AdvanceWorld(WorldState& World, int64_t Ticks);
+	SDV_API void AdvanceWorld(WorldState& World, int64_t Ticks);
 
 	// Lesbarer Journaltext; Fraktionsnamen aus dem Canon-Register.
-	std::string DescribeJournalEntry(const WorldState& World, const Registry& Reg, const JournalEntry& Entry);
+	SDV_API std::string DescribeJournalEntry(const WorldState& World, const Registry& Reg, const JournalEntry& Entry);
 
 	// --- Persistenz -------------------------------------------------------------------
-	std::string SaveWorld(const WorldState& World);
-	bool LoadWorld(const std::string& Text, WorldState& OutWorld, std::string& OutError);
+	SDV_API std::string SaveWorld(const WorldState& World);
+	SDV_API bool LoadWorld(const std::string& Text, WorldState& OutWorld, std::string& OutError);
 
 	// Prueft, dass alle referenzierten Entity-/Fraktions-IDs im Register existieren.
-	bool ValidateWorldAgainstRegistry(const WorldState& World, const Registry& Reg, std::vector<std::string>& OutErrors);
+	SDV_API bool ValidateWorldAgainstRegistry(const WorldState& World, const Registry& Reg, std::vector<std::string>& OutErrors);
 }

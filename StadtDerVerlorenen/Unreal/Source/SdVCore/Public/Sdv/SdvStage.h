@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Sdv/SdvApi.h"
+
 #include <string>
 
 namespace sdv
@@ -37,12 +39,12 @@ namespace sdv
 		bool HasCombatValue() const { return Domain == EStageDomain::Kampf && Form != EStageForm::Keine; }
 	};
 
-	const char* ToString(EStageDomain Domain);
-	const char* ToString(EStageForm Form);
+	SDV_API const char* ToString(EStageDomain Domain);
+	SDV_API const char* ToString(EStageForm Form);
 
 	// Zulaessiger Wertebereich der Register-Stufen.
 	constexpr double MinStage = 1.0;
 	constexpr double MaxStage = 10.0;
 
-	bool ParseStage(const std::string& Raw, StageValue& Out, std::string& OutError);
+	SDV_API bool ParseStage(const std::string& Raw, StageValue& Out, std::string& OutError);
 }

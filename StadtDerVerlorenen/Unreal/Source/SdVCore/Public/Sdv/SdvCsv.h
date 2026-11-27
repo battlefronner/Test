@@ -3,6 +3,8 @@
 // UE5-Modul "SdVCore" als auch im CMake-Testbuild unveraendert kompilieren.
 #pragma once
 
+#include "Sdv/SdvApi.h"
+
 #include <string>
 #include <vector>
 
@@ -16,14 +18,14 @@ namespace sdv
 		std::vector<CsvRow> Rows;
 
 		// Index der Spalte oder -1.
-		int Column(const std::string& Name) const;
+		SDV_API int Column(const std::string& Name) const;
 	};
 
 	// Liest CSV-Text (UTF-8, optionales BOM, CRLF/LF, RFC-4180-Anfuehrungszeichen).
 	// Jede Datenzeile muss genau so viele Felder wie die Kopfzeile haben.
 	// Gibt false zurueck und setzt OutError, wenn das nicht der Fall ist.
-	bool ParseCsv(const std::string& Text, char Delimiter, CsvTable& OutTable, std::string& OutError);
+	SDV_API bool ParseCsv(const std::string& Text, char Delimiter, CsvTable& OutTable, std::string& OutError);
 
 	// Quotiert ein Feld fuer CSV-Ausgabe (immer in Anfuehrungszeichen).
-	std::string CsvQuote(const std::string& Value);
+	SDV_API std::string CsvQuote(const std::string& Value);
 }
