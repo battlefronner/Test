@@ -1,6 +1,6 @@
 # Bestandsaufnahme, Build- und Testprotokoll
 
-Stand: Schritt 1 (Phase 0 plus Kernlogik der Phasen 1–3)
+Stand: Schritt 2 (Phase 0 plus Kernlogik der Phasen 1–4)
 
 ## 1. Bestandsaufnahme (geprüft, nicht angenommen)
 
@@ -21,9 +21,9 @@ Befehl: `cmake -S . -B build && cmake --build build && ./build/sdv_tests`
 
 | Build | Ergebnis |
 |---|---|
-| GCC 13.3, `-Wall -Wextra -Wpedantic -Wshadow -Werror -fno-exceptions -fno-rtti`, C++20 | 514 Prüfungen, **0 fehlgeschlagen** |
-| Clang 18.1.3, gleiche Flags | 514 Prüfungen, **0 fehlgeschlagen** |
-| GCC 13.3 + AddressSanitizer + UndefinedBehaviorSanitizer | 514 Prüfungen, **0 fehlgeschlagen** |
+| GCC 13.3, `-Wall -Wextra -Wpedantic -Wshadow -Werror -fno-exceptions -fno-rtti`, C++20 | 552 Prüfungen, **0 fehlgeschlagen** |
+| Clang 18.1.3, gleiche Flags | 552 Prüfungen, **0 fehlgeschlagen** |
+| GCC 13.3 + AddressSanitizer + UndefinedBehaviorSanitizer | 552 Prüfungen, **0 fehlgeschlagen** |
 
 Rohausgabe des GCC-Laufs: [`testlauf_gcc.txt`](testlauf_gcc.txt)
 
@@ -35,8 +35,8 @@ Rohausgabe des GCC-Laufs: [`testlauf_gcc.txt`](testlauf_gcc.txt)
 | 2 | NPC mit stabiler ID; Begegnung ändert Beziehung/Gedächtnis; nach Gebietswechsel + Laden gleich | **getestet** (Kern) |
 | 3 | Ereignis in ungeladener Region wird simuliert, mit Quelle/Zeit protokolliert, Status nach Laden korrekt | **getestet** (Kern) |
 | 4 | Journal übernimmt ein fernes Ereignis erst über eine In-World-Quelle | **getestet**: Bote muss angekommen sein **und** der Spieler vor Ort |
-| 5 | Taktische Übersicht, Befehl, persönlich weiterkämpfen | offen (nächster Schritt) |
-| 6 | Niederlage → gültiger Fortsetzungszustand ohne Game Over | offen (nächster Schritt) |
+| 5 | Taktische Übersicht, Befehl, persönlich weiterkämpfen | **Kernlogik getestet**: Übersicht nur im Gefecht; Befehle nur bei offener Übersicht und nur an eigene Trupps; persönlicher Kampf nur bei geschlossener Übersicht; Gefecht übersteht Save/Load. Taste T in UE ungetestet, eine Anzeige fehlt noch |
+| 6 | Niederlage → gültiger Fortsetzungszustand ohne Game Over | **getestet** (Kern): Rettung, Gefangenschaft oder verletzt zurückgelassen, je nach Lage; die Welt läuft weiter; Freilassung; alles übersteht Save/Load |
 | 7 | Akzeptierte IDs/Stufen aus Daten; abgelehnte Vorschläge nicht registriert | **getestet**, inkl. Negativtest mit eingeschleustem abgelehntem Eintrag |
 | 8 | Präfekt als Oberhaupt der Eisernen Garde, Stufe 8,8–9, keine neue Klasse | **getestet**: genau 3 Garde-Ränge, genau 1 Führungsrolle |
 | 9 | Persistenztest für Gebietsänderungen nach Save/Load | **getestet**, auch Speichern mitten in der Simulation |
@@ -51,6 +51,9 @@ Rohausgabe des GCC-Laufs: [`testlauf_gcc.txt`](testlauf_gcc.txt)
 - Die 4 offenen Vorschläge (Relikthüter, Ordensreitknecht, Fährtenleser, Gassenwächter) sind nicht registriert.
 - Canon-Entscheidungen dürfen keine Kampfstufen überschreiben. Ein Versuch erzeugt einen Fehler.
 - Savegame: Versionskopf, Endmarke, Referenzprüfung. Fremde, abgeschnittene oder inkonsistente Dateien werden abgelehnt.
+- Savegame-Migration: Spielstände im Format v1 werden geladen und als v2 gespeichert. Neue Felder bekommen Standardwerte.
+- Niederlage: Das Inventar bleibt unverändert, weil Verlustregeln laut Canon offen sind. Der siegreiche NPC speichert die Erinnerung an den Sieg.
+- Gefechtsausgang: steht im Ereignisprotokoll und als selbst erlebte Beobachtung im Journal.
 
 ### Befund beim Import (zur Kenntnis)
 Die Ablehnungsliste schreibt die Garde als „05 Eiserne Garde“, das Register nur als „Eiserne Garde“. Die Validierung hat das erkannt. Beide Schreibweisen sind jetzt in `fraktionen.csv` der Fraktion f05 zugeordnet.
@@ -68,12 +71,14 @@ Die Ablehnungsliste schreibt die Garde als „05 Eiserne Garde“, das Register 
 | Kein UE5-Zugriff hier | UE-Code kann Compile-Fehler enthalten | Du baust lokal und schickst das Log, ich korrigiere |
 | Engine-Version unbekannt | API-Unterschiede (z. B. Enhanced Input) | `EngineAssociation` bewusst leer; bitte Version nennen |
 | Savegame-Format eigenes Textformat | später Migration nötig | Versionsfeld vorhanden, Migration ab v2 |
-| Platzhalterwerte (Beziehung, Kontrolle, Boten) | könnten als Regeln missverstanden werden | im Code als PLATZHALTER/kein Canon markiert |
+| Platzhalterwerte (Beziehung, Kontrolle, Boten, Ausfallzeit nach Niederlage, Verlustmodell im Gefecht, Befehlsarten) | könnten als Regeln missverstanden werden | im Code als PLATZHALTER/kein Canon markiert |
+| Reihenfolge der Niederlagen-Auflösung (Rettung vor Gefangenschaft vor Verletzung) | ist eine technische Annahme, keine Canon-Regel | austauschbar; bitte bestätigen oder ändern |
 
 ## 5. Nächste minimale Arbeitsschritte
 
 1. **Du:** UE5-Projekt lokal öffnen und bauen, Log zurückmelden (siehe README).
-2. Wasted-/Niederlagenpfad im Kern: situationsabhängiger Folgezustand (verletzt, gefangen, gerettet) ohne Game Over, getestet. Konkrete Regeln sind laut Canon offen, deshalb nur als austauschbare Platzhalter.
-3. Kleines Gefecht: taktische Übersicht mit 2–3 Befehlen im Kern plus UE-Anzeige.
-4. Begegnung in UE: ein Testgegner aus dem Register (z. B. `f01.stadtwache`), der `RecordEncounter` auslöst.
-5. `Data/` für gepackte Builds einbinden, Savegame-Migration vorbereiten.
+2. ~~Niederlagenpfad im Kern~~ erledigt (Schritt 2)
+3. ~~Taktische Übersicht im Kern~~ erledigt (Schritt 2). Offen ist noch die UE-Anzeige (UMG-Widget)
+4. Begegnung in UE: Testgegner aus dem Register (z. B. `f01.stadtwache`, `f19.zombie`) als Actor, der `RecordEncounter`, `StartSkirmish` und `ResolvePlayerDefeat` auslöst
+5. Integrationstest des kompletten Slice-Ablaufs im Kern (Begegnung → Gefecht → Niederlage → Bote → Journal → Save/Load)
+6. `Data/` für gepackte Builds einbinden

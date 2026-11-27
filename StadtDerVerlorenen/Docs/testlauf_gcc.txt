@@ -10,6 +10,10 @@
 [OK]     Lokale Region
 [OK]     Savegame-Robustheit
 [OK]     Welt gegen Register
+[OK]     Niederlage ohne Game Over
+[OK]     Taktische Uebersicht + Gefecht
+[OK]     Rueckzugsbefehl
+[OK]     Savegame-Migration v1->v2
 
-514 Pruefungen, 0 fehlgeschlagen
+552 Pruefungen, 0 fehlgeschlagen
 exit=0

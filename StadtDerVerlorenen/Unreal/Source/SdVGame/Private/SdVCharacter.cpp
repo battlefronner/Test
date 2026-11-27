@@ -90,6 +90,12 @@ void ASdVCharacter::QuickLoad()
 	if (Sub != nullptr && Sub->LoadFromSlot(SdVQuickSlot)) { ApplyPerspective(Sub->IsFirstPerson()); }
 }
 
+void ASdVCharacter::ToggleTacticalView()
+{
+	// Anzeige der Uebersicht (UI) folgt; hier nur Zustandswechsel im Kern.
+	if (USdVWorldSubsystem* Sub = GetGameInstance()->GetSubsystem<USdVWorldSubsystem>()) { Sub->ToggleTacticalView(); }
+}
+
 void ASdVCharacter::BuildInput()
 {
 	// Eingaben zur Laufzeit erzeugt, damit kein Editor-Asset noetig ist. Belegung = Platzhalter.
@@ -105,6 +111,7 @@ void ASdVCharacter::BuildInput()
 	PerspectiveAction = MakeAction(EInputActionValueType::Boolean);
 	QuickSaveAction = MakeAction(EInputActionValueType::Boolean);
 	QuickLoadAction = MakeAction(EInputActionValueType::Boolean);
+	TacticalAction = MakeAction(EInputActionValueType::Boolean);
 
 	MappingContext = NewObject<UInputMappingContext>(this);
 	MappingContext->MapKey(MoveAction, EKeys::D);
@@ -118,6 +125,7 @@ void ASdVCharacter::BuildInput()
 	MappingContext->MapKey(PerspectiveAction, EKeys::V);
 	MappingContext->MapKey(QuickSaveAction, EKeys::F5);
 	MappingContext->MapKey(QuickLoadAction, EKeys::F9);
+	MappingContext->MapKey(TacticalAction, EKeys::T);
 }
 
 void ASdVCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -142,6 +150,7 @@ void ASdVCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompon
 	Input->BindAction(PerspectiveAction, ETriggerEvent::Started, this, &ASdVCharacter::TogglePerspective);
 	Input->BindAction(QuickSaveAction, ETriggerEvent::Started, this, &ASdVCharacter::QuickSave);
 	Input->BindAction(QuickLoadAction, ETriggerEvent::Started, this, &ASdVCharacter::QuickLoad);
+	Input->BindAction(TacticalAction, ETriggerEvent::Started, this, &ASdVCharacter::ToggleTacticalView);
 }
 
 void ASdVCharacter::Move(const FInputActionValue& Value)

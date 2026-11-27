@@ -433,12 +433,22 @@ namespace
 		Check(SaveLoad(Tricky) == Tricky, "Sonderzeichen werden verlustfrei gespeichert");
 	}
 
+	sdv::SquadState MakeSquad(const char* Id, const char* Faction, const char* Entity, int Members, bool bPlayer)
+	{
+		sdv::SquadState S;
+		S.SquadId = Id; S.FactionId = Faction; S.EntityId = Entity; S.Members = Members; S.bPlayerCommand = bPlayer;
+		return S;
+	}
+	std::vector<sdv::SquadState> SliceSquads();
+
 	void TestWorldReferencesRegistry()
 	{
 		sdv::LoadReport Report;
 		const sdv::Registry Reg = sdv::LoadRegistry(RealInputs(), Report);
 		std::vector<std::string> Errors;
-		Check(sdv::ValidateWorldAgainstRegistry(MakeSliceWorld(), Reg, Errors), "Testwelt referenziert nur registrierte IDs");
+		sdv::WorldState Good = MakeSliceWorld();
+		sdv::StartSkirmish(Good, "proto.stadtzone", SliceSquads());
+		Check(sdv::ValidateWorldAgainstRegistry(Good, Reg, Errors), "Testwelt inkl. Gefechtstrupps referenziert nur registrierte IDs");
 		for (const std::string& E : Errors) { std::printf("    %s\n", E.c_str()); }
 
 		sdv::WorldState Bad = MakeSliceWorld();
@@ -446,6 +456,111 @@ namespace
 		Bad.Regions[0].ControllerFactionId = "g21";
 		Errors.clear();
 		Check(!sdv::ValidateWorldAgainstRegistry(Bad, Reg, Errors) && Errors.size() == 2, "unbekannte Einheit und Nicht-Fraktion als Gebietsherr erkannt");
+	}
+
+	// ---------------------------------------------------------------------------------
+	void TestDefeatOutcomes()
+	{
+		{
+			sdv::WorldState W = MakeSliceWorld();
+			sdv::DefeatContext C;
+			C.VictorNpcId = "npc.f01.stadtwache.0001";
+			C.VictorFactionId = "f01";
+			C.bVictorTakesPrisoners = true;
+			const std::vector<std::string> Inv = W.Player.Inventory;
+			const sdv::DefeatResult R = sdv::ResolvePlayerDefeat(W, C);
+			Check(R.Outcome == sdv::EDefeatOutcome::Gefangen, "Sieger nimmt Gefangene -> Gefangenschaft");
+			Check(W.Player.Status == sdv::EPlayerStatus::Gefangen && W.Player.CaptorFactionId == "f01", "Gefangenschaft bei f01");
+			Check(W.Player.Health > 0 && W.Player.bWounded, "kein Game Over: Spieler lebt, ist verwundet");
+			Check(W.Player.Inventory == Inv, "Inventar unveraendert (Verlustregeln offen)");
+			Check(W.Tick == R.TicksPassed && R.TicksPassed > 0, "Welt laeuft waehrend der Niederlage weiter");
+			const sdv::NpcRecord* N = W.FindNpc("npc.f01.stadtwache.0001");
+			Check(N != nullptr && !N->Memories.empty() && N->Memories.back().Kind == "SPIELER_BESIEGT", "Sieger erinnert sich an den Sieg");
+			Check(!sdv::StartSkirmish(W, "proto.stadtzone", {MakeSquad("s1", "f17", "f17.milizsoldat", 3, true)}), "kein Gefecht in Gefangenschaft");
+
+			sdv::WorldState Loaded = SaveLoad(W);
+			Check(Loaded == W, "Gefangenschaft uebersteht Save/Load");
+			Check(sdv::ReleasePlayer(Loaded, "proto.umland") && Loaded.Player.Status == sdv::EPlayerStatus::Frei &&
+				Loaded.Player.CaptorFactionId.empty() && Loaded.Player.RegionId == "proto.umland", "Freilassung fuehrt in gueltigen Zustand");
+			Check(!sdv::ReleasePlayer(Loaded, "proto.umland"), "Freilassung nur aus Gefangenschaft");
+		}
+		{
+			sdv::WorldState W = MakeSliceWorld();
+			sdv::DefeatContext C;
+			C.VictorFactionId = "f19";
+			C.bVictorTakesPrisoners = true;
+			C.AllyFactionId = "f17";
+			C.SafeRegionId = "proto.umland";
+			Check(sdv::ResolvePlayerDefeat(W, C).Outcome == sdv::EDefeatOutcome::Gerettet && W.Player.RegionId == "proto.umland" &&
+				W.Player.Status == sdv::EPlayerStatus::Frei, "Verbuendete in der Naehe -> Rettung in sicheres Gebiet");
+		}
+		{
+			sdv::WorldState W = MakeSliceWorld();
+			sdv::DefeatContext C;
+			C.VictorFactionId = "f19";
+			Check(sdv::ResolvePlayerDefeat(W, C).Outcome == sdv::EDefeatOutcome::Verletzt && W.Player.RegionId == "proto.stadtzone" &&
+				W.Player.Status == sdv::EPlayerStatus::Frei && W.Player.bWounded, "keine Gefangennahme, keine Hilfe -> verletzt zurueckgelassen");
+		}
+	}
+
+	std::vector<sdv::SquadState> SliceSquads()
+	{
+		sdv::SquadState Own = MakeSquad("trupp.miliz", "f17", "f17.milizsoldat", 4, true);
+		sdv::SquadState Foe = MakeSquad("trupp.untote", "f19", "f19.zombie", 6, false);
+		Foe.Order = sdv::ESquadOrder::Angreifen;
+		Foe.TargetSquadId = "trupp.miliz";
+		return {Own, Foe};
+	}
+
+	void TestTacticalSkirmish()
+	{
+		sdv::WorldState W = MakeSliceWorld();
+		Check(!sdv::OpenTacticalView(W), "Uebersicht ohne Gefecht nicht moeglich");
+		Check(sdv::StartSkirmish(W, "proto.stadtzone", SliceSquads()), "Gefecht beginnt");
+		Check(!sdv::StartSkirmish(W, "proto.stadtzone", SliceSquads()), "kein zweites gleichzeitiges Gefecht");
+
+		Check(!sdv::IssueOrder(W, "trupp.miliz", sdv::ESquadOrder::Angreifen, "trupp.untote"), "Befehl nur bei geoeffneter Uebersicht");
+		Check(sdv::OpenTacticalView(W), "taktische Uebersicht oeffnet");
+		Check(!sdv::IssueOrder(W, "trupp.untote", sdv::ESquadOrder::Rueckzug), "gegnerische Trupps nehmen keine Befehle an");
+		Check(!sdv::IssueOrder(W, "trupp.miliz", sdv::ESquadOrder::Angreifen, "trupp.miliz"), "kein Angriff auf eigene Trupps");
+		Check(sdv::IssueOrder(W, "trupp.miliz", sdv::ESquadOrder::Angreifen, "trupp.untote"), "Angriffsbefehl erteilt");
+		Check(!sdv::PlayerStrike(W, "trupp.untote"), "persoenlicher Kampf erst nach Schliessen der Uebersicht");
+
+		sdv::WorldState Mid = SaveLoad(W);
+		Check(Mid == W, "laufendes Gefecht mit Befehl uebersteht Save/Load");
+
+		Check(sdv::CloseTacticalView(W), "zurueck in den persoenlichen Kampf");
+		Check(sdv::PlayerStrike(W, "trupp.untote") && W.Battle.FindSquad("trupp.untote")->Members == 5, "Spieler kaempft persoenlich weiter");
+
+		int Steps = 0;
+		while (sdv::StepSkirmish(W) && Steps < 50) { ++Steps; }
+		Check(Steps < 50, "Gefecht endet");
+		Check(W.Battle.SkirmishId.empty(), "Gefechtszustand aufgeraeumt");
+		Check(!W.EventLog.empty() && W.EventLog.back().Source == "LOKAL", "Gefechtsausgang protokolliert");
+		Check(!W.Journal.empty() && W.Journal.back().Channel == "BEOBACHTUNG", "selbst erlebtes Gefecht steht im Journal");
+	}
+
+	void TestRetreatOrder()
+	{
+		sdv::WorldState W = MakeSliceWorld();
+		sdv::StartSkirmish(W, "proto.stadtzone", SliceSquads());
+		sdv::OpenTacticalView(W);
+		Check(sdv::IssueOrder(W, "trupp.miliz", sdv::ESquadOrder::Rueckzug), "Rueckzugsbefehl");
+		Check(!sdv::StepSkirmish(W), "Gefecht endet nach Rueckzug");
+		Check(W.EventLog.back().Type == "GEFECHT_BEENDET", "Ausgang ohne Sieg protokolliert");
+	}
+
+	void TestSaveMigrationV1()
+	{
+		const std::string V1 = "SDVSAVE\t1\nTICK\t7\nSEQ\t3\nPLAYER\tproto.stadtzone\t55\tFP\nINV\titem.proto.waffe\nEND\n";
+		sdv::WorldState W;
+		std::string Err;
+		Check(sdv::LoadWorld(V1, W, Err), "v1-Savegame wird migriert: " + Err);
+		Check(W.Tick == 7 && W.Player.Health == 55 && W.Player.Perspective == sdv::EPerspective::FirstPerson &&
+			W.Player.Status == sdv::EPlayerStatus::Frei && !W.Player.bWounded && W.Battle.SkirmishId.empty(), "v1-Werte uebernommen, neue Felder mit Standardwerten");
+		Check(sdv::SaveWorld(W).rfind("SDVSAVE\t2\n", 0) == 0, "erneutes Speichern schreibt v2");
+		Check(!sdv::LoadWorld("SDVSAVE\t1\nSKIRMISH\tg\tr\t0\nEND\n", W, Err), "v2-Datensaetze in v1-Datei abgelehnt");
+		Check(!sdv::LoadWorld("SDVSAVE\t2\nPLAYER\tr\t5\tTP\tGEFANGEN\t\t0\nEND\n", W, Err), "Gefangenschaft ohne Fraktion abgelehnt");
 	}
 }
 
@@ -464,6 +579,10 @@ int main()
 		{"Lokale Region", TestLocalRegionNotRemoteSimulated},
 		{"Savegame-Robustheit", TestSaveRejectsCorruptData},
 		{"Welt gegen Register", TestWorldReferencesRegistry},
+		{"Niederlage ohne Game Over", TestDefeatOutcomes},
+		{"Taktische Uebersicht + Gefecht", TestTacticalSkirmish},
+		{"Rueckzugsbefehl", TestRetreatOrder},
+		{"Savegame-Migration v1->v2", TestSaveMigrationV1},
 	};
 	for (const auto& T : Tests)
 	{

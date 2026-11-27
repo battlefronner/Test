@@ -1,6 +1,6 @@
 # Stadt der Verlorenen: Asche und Blut – Vertical Slice
 
-> **Buildstatus:** Der Datenkern ist **getestet** (514 automatische Prüfungen, GCC 13 und Clang 18, zusätzlich GCC mit Address-/UB-Sanitizer).
+> **Buildstatus:** Der Datenkern ist **getestet** (552 automatische Prüfungen, GCC 13 und Clang 18, zusätzlich GCC mit Address-/UB-Sanitizer).
 > Das **UE5-Projekt ist UNGETESTET**: In der Entwicklungsumgebung gibt es weder Unreal Engine noch Windows.
 > Details: [`Docs/BUILD_STATUS.md`](Docs/BUILD_STATUS.md)
 
@@ -58,6 +58,7 @@ Wenn sich die Daten ändern, muss `entity_ids.lock.csv` **bewusst** neu geschrie
 4. Editor starten, neues leeres Level anlegen, *Play*. Erwartet:
    - Platzhalter-Zylinder, Steuerung mit WASD und Maus, Leertaste springt
    - **V** wechselt zwischen First und Third Person
+   - **T** öffnet bzw. schließt die taktische Übersicht. Das wirkt nur in einem laufenden Gefecht; ein Gefecht lässt sich in UE bisher noch nicht starten
    - **F5**/**F9** speichern bzw. laden nach `Unreal/Saved/SdVSaves/Schnellspeicher.sdvsave`
    - Im Output-Log (Kategorie `LogSdV`): `Register: 279 Positionen, 0 Fehler`
 5. Optional DataTable: `Data/Generated/DT_SdVEntities.csv` in den Content Browser ziehen, Zeilenstruktur **SdVEntityRow** wählen.

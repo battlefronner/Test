@@ -122,6 +122,21 @@ bool USdVWorldSubsystem::LoadFromSlot(const FString& SlotName)
 	return true;
 }
 
+bool USdVWorldSubsystem::IsPlayerCaptive() const
+{
+	return World.Player.Status == sdv::EPlayerStatus::Gefangen;
+}
+
+bool USdVWorldSubsystem::IsTacticalViewOpen() const
+{
+	return World.Battle.bTacticalViewOpen;
+}
+
+bool USdVWorldSubsystem::ToggleTacticalView()
+{
+	return World.Battle.bTacticalViewOpen ? sdv::CloseTacticalView(World) : sdv::OpenTacticalView(World);
+}
+
 int32 USdVWorldSubsystem::GetJournalCount() const
 {
 	return static_cast<int32>(World.Journal.size());

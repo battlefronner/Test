@@ -37,6 +37,7 @@ private:
 	void Look(const FInputActionValue& Value);
 	void QuickSave();
 	void QuickLoad();
+	void ToggleTacticalView();
 
 	UPROPERTY(VisibleAnywhere) TObjectPtr<USpringArmComponent> ThirdPersonBoom;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UCameraComponent> ThirdPersonCamera;
@@ -51,6 +52,7 @@ private:
 	UPROPERTY() TObjectPtr<UInputAction> PerspectiveAction;
 	UPROPERTY() TObjectPtr<UInputAction> QuickSaveAction;
 	UPROPERTY() TObjectPtr<UInputAction> QuickLoadAction;
+	UPROPERTY() TObjectPtr<UInputAction> TacticalAction;
 };
 
 UCLASS()

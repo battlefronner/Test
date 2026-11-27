@@ -24,6 +24,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "SdV") bool SaveToSlot(const FString& SlotName);
 	UFUNCTION(BlueprintCallable, Category = "SdV") bool LoadFromSlot(const FString& SlotName);
 	UFUNCTION(BlueprintCallable, Category = "SdV") int32 GetJournalCount() const;
+	UFUNCTION(BlueprintCallable, Category = "SdV") bool IsPlayerCaptive() const;
+	UFUNCTION(BlueprintCallable, Category = "SdV") bool IsTacticalViewOpen() const;
+	// Oeffnet/schliesst die taktische Uebersicht; nur waehrend eines Gefechts moeglich.
+	UFUNCTION(BlueprintCallable, Category = "SdV") bool ToggleTacticalView();
 
 	const sdv::Registry& GetRegistry() const { return Registry; }
 	sdv::WorldState& GetWorldState() { return World; }
