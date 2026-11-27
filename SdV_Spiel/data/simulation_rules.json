@@ -1,0 +1,182 @@
+{
+  "clock": {
+    "real_to_game_ratio": 12,
+    "pause_on_menus": true,
+    "dialogue_factor": 0.25,
+    "closed_game_sim": false,
+    "far_tick_game_minutes": 10,
+    "economy_tick_game_minutes": 60,
+    "diplomacy_tick_game_minutes": 360,
+    "career_tick_game_minutes": 1440
+  },
+  "lod": {
+    "near_enter_m": 180,
+    "near_leave_m": 230,
+    "leave_delay_real_s": 10,
+    "mid_radius_m": 800,
+    "near_actor_budget": 80,
+    "mid_actor_budget": 250,
+    "stress_near_budget": 160
+  },
+  "world_events": {
+    "plague_active_at_start": true,
+    "normal_max_new_undead_per_region_per_day": 8,
+    "rare_horde_min_days_between": 7,
+    "rare_horde_max_per_week": 1,
+    "rare_horde_size": 30,
+    "max_active_plague_entities": 220,
+    "after_main_spawn_budget": 0,
+    "paid_invasion_cost_copper": 100000,
+    "paid_invasion_cooldown_days": 7,
+    "paid_invasion_initial_budget": 145,
+    "max_simultaneous_paid_invasions": 1,
+    "initial_plague": {
+      "regular_spread_max_per_region_day": 8,
+      "rare_horde_max_active": 1,
+      "horde_size": 30,
+      "min_horde_interval_game_days": 7,
+      "eligibility": "active_plague AND regional safety<45 AND global active plague entities+spawn count<=220"
+    },
+    "on_plague_end": {
+      "spawn_queue": "clear",
+      "active_undead": "set defeated/inactive",
+      "living_necromancers": "retain",
+      "world_politics": "retain",
+      "main_completed": "retain true"
+    }
+  },
+  "wasted": {
+    "rescued_hours": 2,
+    "wounded_hours": 6,
+    "captured_hours": 12,
+    "recovery_hp_pct": 0.35,
+    "recovery_stamina_pct": 0.5,
+    "recovery_mana_pct": 0.3,
+    "currency_loss_min_pct": 0.1,
+    "currency_loss_max_pct": 0.3,
+    "max_looted_items": 1,
+    "max_capture_hours": 48
+  },
+  "law": {
+    "fine_copper": {
+      "trespass": 10,
+      "theft": 40,
+      "assault": 80,
+      "kill": 250,
+      "breach": 50
+    },
+    "reputation_loss": {
+      "trespass": 5,
+      "theft": 10,
+      "assault": 15,
+      "kill": 30,
+      "breach": 10
+    }
+  },
+  "economy": {
+    "civilian_food_day": 1,
+    "civilian_water_day": 1,
+    "soldier_food_day": 1.5,
+    "soldier_water_day": 1,
+    "target_food_days": 3,
+    "target_material_days": 2,
+    "merchant_sell_multiplier": 1.15,
+    "merchant_buy_multiplier": 0.85,
+    "market_price_clamp": [
+      0.65,
+      2.5
+    ],
+    "caravan_max_per_route_day": 2,
+    "trade_min_route_safety": 30,
+    "trade_min_destination_pct": 0.6,
+    "trade_min_source_pct": 1.2
+  },
+  "politics": {
+    "declare_war_threshold": -70,
+    "minimum_ceasefire_game_hours": 48,
+    "trade_treaty_days": 7,
+    "alliance_days": 14,
+    "action_utility_threshold": 0.45,
+    "support_q07": {
+      "min_faction_reputation": 0,
+      "min_player_proof_count": 2,
+      "min_available_reserve": 5,
+      "max_factions_supported": 18,
+      "reject_if_at_war_with_player": true,
+      "support_contract_days": 7,
+      "reserved_unit_size": 5
+    }
+  },
+  "career": {
+    "recruit_rep": 15,
+    "retainer_relation": 20,
+    "rival_relation": -40,
+    "rival_min_events": 2,
+    "promotion_cd_days": 7,
+    "named_event_tail": 256,
+    "retainer_unpaid_loyalty_loss_day": 5,
+    "retainer_departure_loyalty": 15
+  },
+  "military": {
+    "group_size": [
+      6,
+      8
+    ],
+    "squad_size": [
+      12,
+      24
+    ],
+    "unit_size": [
+      40,
+      80
+    ],
+    "army_size": [
+      80,
+      300
+    ],
+    "morale_start": 65,
+    "cohesion_start": 60,
+    "retreat_morale": 25,
+    "flee_morale": 10,
+    "gate_hp": 600,
+    "wall_segment_hp": 1200,
+    "capture_hold_s": 60
+  },
+  "weather": {
+    "transition_hours": 6,
+    "remain_chance": 0.65,
+    "weights": {
+      "clear": 50,
+      "cloud": 25,
+      "rain": 20,
+      "fog": 5
+    },
+    "rain_sight_factor": 0.8,
+    "fog_sight_factor": 0.45,
+    "rain_travel_cost_multiplier": 1.2,
+    "fog_travel_cost_multiplier": 1.1
+  },
+  "journal": {
+    "direct_observation_confidence": 1,
+    "official_report_confidence": 0.85,
+    "rumor_confidence": 0.4,
+    "local_report_hours": [
+      1,
+      3
+    ],
+    "travel_rumor_hours": [
+      6,
+      24
+    ],
+    "max_pinned_objectives": 2
+  },
+  "test_budgets": {
+    "target_fps": 60,
+    "target_resolution": [
+      1920,
+      1080
+    ],
+    "far_tick_ms_budget": 2,
+    "save_s_budget": 2
+  }
+}

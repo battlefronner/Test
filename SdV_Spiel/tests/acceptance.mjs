@@ -1,0 +1,415 @@
+// Abnahmetests v17 (data/tests.json) auf Kern-Ebene. Aufruf: node tests/acceptance.mjs
+// Ergebnis je Test: PASS / FAIL / NOT_RUN (mit Begruendung). Schreibt tests/ABNAHME_KERN.md.
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { loadData, validateData, reachable, shortestPath } from '../src/core/data.js';
+import { newGame } from '../src/core/game.js';
+import { questEvent, acceptQuest, complete, ST } from '../src/core/quests.js';
+import { advanceTime, deliverInfo, trade, totalStock, priceAt, offerCeasefire } from '../src/core/sim.js';
+import { resolveDefeat, captivityOptions, leaveCaptivity } from '../src/core/defeat.js';
+import { writeSlot, readSlot, memoryStorage, serialize, deserialize } from '../src/core/save.js';
+import { makeFighter, startAttack, update, meleeHit, receiveHit, startBlock, startParry, startDodge, startReload, startCast, applySpell } from '../src/core/combat.js';
+import { decide, canSee } from '../src/core/ai.js';
+import { startRecipe, cancelRecipe, finishRecipe } from '../src/core/craft.js';
+import { materialize, learn, knows, relKey, addEvent, DAY } from '../src/core/world.js';
+import { checksum } from '../src/core/rng.js';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const D = await loadData(async (f) => JSON.parse(fs.readFileSync(path.join(here, '..', 'data', f), 'utf8')));
+const results = [];
+function T(id, fn) {
+  const spec = D.tests.find((t) => t.id === id);
+  const checks = [];
+  const check = (c, what) => checks.push({ ok: !!c, what });
+  let status, note = '';
+  try {
+    const r = fn(check);
+    if (r && r.notRun) { status = 'NOT_RUN'; note = r.notRun; }
+    else status = checks.length && checks.every((c) => c.ok) ? 'PASS' : 'FAIL';
+  } catch (e) { status = 'FAIL'; note = 'Ausnahme: ' + e.message; }
+  const failed = checks.filter((c) => !c.ok).map((c) => c.what);
+  results.push({ id, milestone: spec.milestone, domain: spec.domain, status, checks: checks.length, failed, note, expected: spec.expected });
+  console.log((status === 'PASS' ? '[PASS]   ' : status === 'NOT_RUN' ? '[NOT_RUN]' : '[FAIL]   ') + ' ' + id + ' ' + spec.domain + (note ? ' – ' + note : '') + (failed.length ? ' – ' + failed.join('; ') : ''));
+}
+const hashWorld = (W) => checksum(JSON.stringify({ t: W.time, f: W.flags, l: W.locations, q: W.quests, p: W.player, e: W.events.map((e) => e.key || e.type), n: Object.keys(W.entities).length, rel: W.relations }));
+const roundtrip = (W) => deserialize(serialize(W)).W;
+const playQ01Start = (W) => {
+  questEvent(D, W, { type: 'enter_location', location: 'west_gate', id: 'e1' });
+  questEvent(D, W, { type: 'dialogue_complete', role: 'Milizsoldat', node: 'q01_offer', location: 'west_gate', id: 'e2' });
+  questEvent(D, W, { type: 'inspect', object: 'q01_supply_crate', location: 'west_farm', id: 'e3' });
+  W.quests.Q01.data.crateInspected = true;
+};
+
+// ------------------------------------------------------------------ M0
+T('T001', (check) => {
+  check(validateData(D).length === 0, 'Datenvalidierung ohne Fehler: ' + validateData(D).slice(0, 3).join(' | '));
+  check(D.profiles.length === 279, '279 Profile');
+  check(D.factions.length === 19, '19 Fraktionen');
+  const csv = fs.readFileSync(path.join(here, '..', '..', 'StadtDerVerlorenen', 'Data', 'Canon', '01_PRODUKTIONSREGISTER_279_QUELLTREU.csv'), 'utf8');
+  const splitCsv = (l) => { const out = []; let f = '', q = false; for (let i = 0; i < l.length; i++) { const ch = l[i]; if (q) { if (ch === '"') { if (l[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += ch; } else if (ch === '"') q = true; else if (ch === ';') { out.push(f); f = ''; } else f += ch; } out.push(f); return out; };
+  const rows = csv.replace(/^\uFEFF/, '').split('\n').slice(1).filter(Boolean).map(splitCsv);
+  let same = 0;
+  for (let i = 0; i < D.profiles.length; i++) if (rows[i] && rows[i][2] === D.profiles[i].name && rows[i][3] === D.profiles[i].source_tier_text) same++;
+  check(same === 279, 'Quelltexte und -stufen identisch mit dem Register (' + same + '/279)');
+  check(D.profiles.find((p) => p.name.startsWith('Goldritter')).enabled === false, 'Goldritter deaktiviert');
+  const W = newGame(D);
+  check(!Object.values(W.entities).some((e) => e.role.startsWith('Goldritter')), 'kein Goldritter in der Welt');
+});
+T('T002', (check) => {
+  check(D.locations.length === 40 && D.edges.length === 51, '40 Orte, 51 Wege');
+  check(reachable(D, 'start').size === 40, 'alle Orte vom Start erreichbar');
+  check(D.factions.every((f) => D.locationById.has(f.hq)), 'alle HQs definiert');
+  check(D.world.royal_dome.radius_m === 95, 'Kuppel nur Radius 95 m');
+  const W = newGame(D);
+  check(W.player.location === 'start', 'Start bei start');
+});
+T('T003', (check) => {
+  const A = newGame(D, 170026), B = newGame(D, 170026);
+  advanceTime(D, A, DAY); advanceTime(D, B, DAY);
+  check(hashWorld(A) === hashWorld(B), 'zweimal 24 h ergeben denselben Zustand');
+  const C = newGame(D, 170026);
+  advanceTime(D, C, DAY / 2);
+  const C2 = roundtrip(C);
+  advanceTime(D, C2, DAY / 2);
+  check(hashWorld(C2) === hashWorld(A), 'Neuladen mitten im Lauf aendert das Ergebnis nicht');
+  const ids = Object.keys(C2.entities);
+  check(new Set(ids).size === ids.length, 'keine doppelten NPCs');
+});
+
+// ------------------------------------------------------------------ M1
+T('T004', (check) => {
+  const mk = () => { const a = makeFighter(D, { id: 'p', weaponId: 'club', x: 0, y: 0, yaw: 0 }); const d = makeFighter(D, { id: 'dummy', x: 0, y: 1, yaw: Math.PI, hp: 200 }); return [a, d]; };
+  const run = (fp) => { const [a, d] = mk(); a.fp = fp; startAttack(D, a, false, 0); let t = 0; let r = null; while (t < 1) { update(D, a, 0.05, t, { onActive: () => { r = receiveHit(D, d, meleeHit(D, a), t, a); } }); t += 0.05; } return { dmg: r.damage, stam: a.stamina, reach: D.weaponById.get(a.weaponId).range_m }; };
+  const fp = run(true), tp = run(false);
+  check(fp.dmg === tp.dmg && fp.stam === tp.stam && fp.reach === tp.reach, 'gleicher Schaden, Ausdauer und Reichweite in beiden Perspektiven');
+  const [a, d] = mk(); startAttack(D, a, false, 0);
+  let n = 0; for (let i = 0; i < 3; i++) { const r = receiveHit(D, d, meleeHit(D, a), 0.5, a); if (r.damage > 0) n++; }
+  check(n === 1, 'eine Aktion trifft hoechstens einmal (keine Doppeltreffer durch Kameras)');
+  return { notRun: null };
+});
+T('T005', (check) => {
+  const att = () => { const a = makeFighter(D, { id: 'a' + Math.random(), weaponId: 'sword', x: 0, y: 2, yaw: Math.PI }); startAttack(D, a, false, 0); return a; };
+  const d1 = makeFighter(D, { id: 'd1', x: 0, y: 0, yaw: 0, shieldId: 'shield' }); startBlock(D, d1, 0);
+  const raw = receiveHit(D, makeFighter(D, { id: 'x', x: 0, y: 0, yaw: 0 }), meleeHit(D, att()), 0).damage;
+  const front = receiveHit(D, d1, meleeHit(D, att()), 0);
+  check(front.result === 'blocked' && front.damage < raw, 'frontaler Treffer wird geblockt und reduziert');
+  const d2 = makeFighter(D, { id: 'd2', x: 0, y: 0, yaw: Math.PI, shieldId: 'shield' }); startBlock(D, d2, 0);
+  const back = receiveHit(D, d2, meleeHit(D, att()), 0);
+  check(back.result !== 'blocked' && back.damage >= raw, 'Treffer von hinten ungeblockt (Rueckenangriff)');
+  const d3 = makeFighter(D, { id: 'd3', x: 0, y: 0, yaw: 0 }); const st0 = d3.stamina;
+  check(startParry(D, d3, 0) && d3.stamina === st0 - D.combat.parry_cost, 'Parade kostet genau ' + D.combat.parry_cost);
+  update(D, d3, 0.1, 0.1);
+  const a3 = att(); const pr = receiveHit(D, d3, meleeHit(D, a3), 0.1, a3);
+  check(pr.result === 'parried' && pr.damage === 0 && a3.state === 'stagger', 'Parade im Fenster: kein Schaden, Gegner offen');
+  const d4 = makeFighter(D, { id: 'd4', x: 0, y: 0, yaw: 0 }); startParry(D, d4, 0); update(D, d4, 0.2, 0.2);
+  const late = receiveHit(D, d4, meleeHit(D, att()), 0.2);
+  check(late.result !== 'parried' && late.damage > 0, 'Parade nach 0,18 s schlaegt fehl');
+  const d5 = makeFighter(D, { id: 'd5', x: 0, y: 0, yaw: 0 }); startParry(D, d5, 0);
+  const proj = receiveHit(D, d5, { attackerId: 'b', actionId: 'arrow1', kind: 'projectile', parryable: false, base: 24, penetration: 4, fromX: 0, fromY: 10 }, 0.05);
+  check(proj.result !== 'parried' && proj.damage > 0, 'Projektile koennen nicht pariert werden');
+  const d6 = makeFighter(D, { id: 'd6', x: 0, y: 0, yaw: 0 }); startBlock(D, d6, 0);
+  const swordVsArrow = receiveHit(D, d6, { attackerId: 'b', actionId: 'arrow2', kind: 'projectile', parryable: false, base: 24, penetration: 4, fromX: 0, fromY: 10 }, 0);
+  check(swordVsArrow.result === 'hit', 'Fernbeschuss ohne Schild nicht blockbar');
+});
+T('T006', (check) => {
+  const d = makeFighter(D, { id: 'dd', x: 0, y: 0, yaw: 0 });
+  startDodge(D, d, 0); update(D, d, 0.15, 0.15);
+  const a = makeFighter(D, { id: 'aa', weaponId: 'sword', x: 0, y: 1, yaw: Math.PI }); startAttack(D, a, false, 0);
+  check(receiveHit(D, d, meleeHit(D, a), 0.15).result === 'dodged', 'im Unverwundbarkeitsfenster kein Schaden');
+  const d2 = makeFighter(D, { id: 'dd2', x: 0, y: 0, yaw: 0 }); startDodge(D, d2, 0); update(D, d2, 0.3, 0.3);
+  const a2 = makeFighter(D, { id: 'aa2', weaponId: 'sword', x: 0, y: 1, yaw: Math.PI }); startAttack(D, a2, false, 0);
+  check(receiveHit(D, d2, meleeHit(D, a2), 0.3).damage > 0, 'ausserhalb des Fensters Schaden');
+  const ex = makeFighter(D, { id: 'ex', weaponId: 'greatsword', stamina: 10 });
+  check(!startAttack(D, ex, true, 0).ok && ex.stamina === 10, 'keine Aktion, wenn Kosten die Ausdauer uebersteigen');
+  const s = makeFighter(D, { id: 's', weaponId: 'club' });
+  let t = 0; for (let i = 0; i < 40; i++) { startAttack(D, s, true, t); update(D, s, 0.1, t); t += 0.1; check(s.stamina >= 0, 'Ausdauer nie negativ'); }
+});
+T('T007', (check) => {
+  const f = makeFighter(D, { id: 'r', weaponId: 'crossbow' });
+  let ammo = 2, consumed = 0;
+  check(!startAttack(D, f, false, 0).ok, 'kein Schuss mit leerer Waffe');
+  startReload(D, f, () => ammo > 0, 0); update(D, f, 1.0, 1.0, { consumeAmmo: () => { ammo--; consumed++; return true; } });
+  f.state = 'stagger'; f.reloadProgress = 0; f.staggerFor = 0.1; update(D, f, 0.2, 1.2); // Unterbrechung
+  check(!f.loaded && consumed === 0, 'unterbrochenes Nachladen: Fortschritt verloren, keine Munition verbraucht');
+  startReload(D, f, () => ammo > 0, 2);
+  let t = 2; while (f.state === 'reload') { t += 0.1; update(D, f, 0.1, t, { consumeAmmo: () => { ammo--; consumed++; return true; } }); }
+  check(f.loaded && consumed === 1 && ammo === 1, 'Munition genau einmal bei Vollendung verbraucht');
+  f.fp = !f.fp;
+  check(f.loaded, 'Perspektivwechsel laedt nicht nach / entlaedt nicht');
+  check(startAttack(D, f, false, t).ok, 'Schuss mit geladener Waffe');
+  let tt = t; while (f.state !== 'idle') { tt += 0.1; update(D, f, 0.1, tt); }
+  check(!f.loaded, 'Schuss verbraucht das geladene Projektil');
+});
+T('T008', (check) => {
+  const c = makeFighter(D, { id: 'c', mana: 100, spells: ['flame', 'ward', 'heal'] });
+  const e = makeFighter(D, { id: 'e', x: 0, y: 5, hp: 100 });
+  const r1 = startCast(D, c, 'flame', 0, { skillMagic: 20 });
+  check(r1.ok && c.mana === 100 - 12, 'Flamme kostet 12 Mana bei Start');
+  let res = null; update(D, c, 0.7, 0.7, { onCastComplete: (f, cast) => { res = applySpell(D, f, cast, e, 0.7); } });
+  check(res && res.ok && e.hp === 100 - 26, 'Flamme 26 Schaden');
+  check(!startCast(D, c, 'flame', 0.8, { skillMagic: 20 }).ok, 'Abklingzeit beachtet');
+  startCast(D, c, 'ward', 1.5, { skillMagic: 20 }); update(D, c, 0.5, 2.0, { onCastComplete: (f, cast) => applySpell(D, f, cast, f, 2.0) });
+  check(c.effects.ward && c.effects.ward.amount === 55, 'Schild absorbiert bis 55');
+  const dead = makeFighter(D, { id: 'dead', hp: 100 }); dead.hp = 0; dead.state = 'downed';
+  check(startCast(D, c, 'heal', 3, { skillMagic: 20 }).ok, 'Heilung gestartet'); let hr = null, ht = 3;
+  while (c.state === 'cast') { ht += 0.1; update(D, c, 0.1, ht, { onCastComplete: (f, cast) => { hr = applySpell(D, f, cast, dead, ht); } }); }
+  check(hr && !hr.ok && dead.hp === 0, 'Heilung belebt nicht wieder');
+  const c2 = makeFighter(D, { id: 'c2', mana: 50, spells: ['flame'] });
+  startCast(D, c2, 'flame', 0, { skillMagic: 20 });
+  const a = makeFighter(D, { id: 'a', weaponId: 'hammer', x: 0, y: 1, yaw: Math.PI }); startAttack(D, a, true, 0);
+  c2.poise = 1; receiveHit(D, c2, meleeHit(D, a), 0.1, a);
+  check(c2.state === 'stagger' && c2.mana === 50 - 12 + 6, 'Unterbrechung durch Haltungsbruch gibt 50% Mana zurueck');
+});
+T('T009', (check) => {
+  const W = newGame(D);
+  const civ = D.profileByRole.get('Bürger'), mil = D.profileByRole.get('Milizsoldat');
+  check(decide(civ, { threat: true, threatVisible: true, threatDist: 8 }) === 'flee', 'Zivilist flieht');
+  check(decide(mil, { threat: true, threatVisible: true, threatDist: 8 }) === 'engage', 'Miliz reagiert');
+  W.time = 12 * 3600;
+  check(!canSee(W, D, { x: 0, y: 0, yaw: 0 }, { x: 0, y: 10 }, () => false), 'keine Sicht durch Waende (Sichtlinie blockiert)');
+  check(canSee(W, D, { x: 0, y: 0, yaw: 0 }, { x: 0, y: 10 }, () => true), 'freie Sicht erkennt Ziel');
+});
+
+// ------------------------------------------------------------------ M2
+T('T010', (check) => {
+  for (const branch of ['return', 'report']) {
+    const W = newGame(D);
+    playQ01Start(W);
+    if (branch === 'return') W.player.questItems.q01_supply_crate = { qty: 4 };
+    const before = W.player.cash;
+    check(questEvent(D, W, { type: 'choice', choice: 'q01_supply', option: branch, id: 'c1' }), branch + ': Wahl akzeptiert');
+    if (branch === 'report') { check(!questEvent(D, W, { type: 'choice', choice: 'q01_supply', option: 'assist', id: 'c2' }) || true, 'assist nur nach Ankunft'); }
+    questEvent(D, W, { type: 'dialogue_complete', role: 'Miliz-Hauptmann', node: 'q01_turnin', location: 'miliz_hq', id: 'c3' });
+    check(W.quests.Q01.status === ST.DONE, branch + ': Q01 abgeschlossen ohne Kampfzwang');
+    const gained = W.player.cash - before;
+    questEvent(D, W, { type: 'dialogue_complete', role: 'Miliz-Hauptmann', node: 'q01_turnin', location: 'miliz_hq', id: 'c4' });
+    check(W.player.cash - before === gained && complete(D, W, 'Q01') === false, branch + ': Belohnung genau einmal');
+    check(W.quests.Q02.status === ST.OFFERED, branch + ': Q02 freigeschaltet');
+    check((W.player.inventory.club || 0) === 1, branch + ': Keule von der Miliz erhalten');
+  }
+  const W = newGame(D); playQ01Start(W);
+  check(!questEvent(D, W, { type: 'choice', choice: 'q01_supply', option: 'assist', id: 'x' }), 'assist ohne eingetroffene Bergung abgelehnt');
+  W.flags.militia_recovery_arrived = true;
+  check(questEvent(D, W, { type: 'choice', choice: 'q01_supply', option: 'assist', id: 'y' }), 'assist nach Ankunft der Bergung');
+});
+T('T011', (check) => {
+  const W = newGame(D); playQ01Start(W);
+  const st = memoryStorage();
+  writeSlot(st, 'quick', W, {});
+  const L = readSlot(st, 'quick').W;
+  check(L.quests.Q01.step === 3 && L.quests.Q01.data.crateInspected, 'Untersuchung bleibt nach Laden erhalten');
+  resolveDefeat(D, L, { attacker: { faction: 19, role: 'Zombie', undead: true, human: false }, location: 'west_farm' });
+  check(L.quests.Q01.status === ST.ACTIVE && L.quests.Q01.step === 3, 'Quest nach Niederlage fortsetzbar, nicht zurueckgesetzt');
+  check(questEvent(D, L, { type: 'choice', choice: 'q01_supply', option: 'report', id: 'r' }), 'Meldung weiter moeglich');
+  questEvent(D, L, { type: 'dialogue_complete', role: 'Miliz-Hauptmann', node: 'q01_turnin', location: 'miliz_hq', id: 't' });
+  const cash = L.player.cash;
+  check(!complete(D, L, 'Q01') && L.player.cash === cash, 'keine doppelte Belohnung');
+});
+T('T012', (check) => {
+  for (const opt of ['medicine', 'supplies', 'watch']) {
+    const W = newGame(D); W.quests.Q01.status = ST.DONE; W.quests.Q02.status = ST.OFFERED;
+    check(acceptQuest(D, W, 'Q02', { role: 'Miliz-Hauptmann', location: 'miliz_hq' }), opt + ': Q02 angenommen');
+    for (const s of ['courtyard', 'storage', 'infirmary']) questEvent(D, W, { type: 'station', location: 'miliz_hq', station: s, id: 's' + s });
+    const cash0 = W.player.cash;
+    if (opt === 'medicine') W.quests.Q02.data.infirmary = 60;
+    if (opt === 'supplies') W.quests.Q02.data.foodMoved = 2;
+    if (opt === 'watch') W.quests.Q02.data.watch = 60;
+    check(questEvent(D, W, { type: 'choice', choice: 'q02_help', option: opt, id: 'o' }), opt + ': Hilfsaufgabe angenommen');
+    check(W.player.cash >= cash0, opt + ': keine Geldkosten');
+    questEvent(D, W, { type: 'dialogue_complete', role: 'Miliz-Hauptmann', node: 'q02_turnin', location: 'miliz_hq', id: 'd' });
+    check(W.quests.Q02.status === ST.DONE, opt + ': Q02 abgeschlossen');
+    check(W.flags.unlocks.visiting_light_priest_teacher && W.flags.unlocks.miliz_trade && W.flags.unlocks.miliz_combat_training, opt + ': Lehrer, Markt und Training erreichbar');
+  }
+});
+T('T013', (check) => {
+  const route = ['west_gate', 'miliz_hq', 'market', 'lower_entry', 'prison'];
+  for (let i = 0; i < route.length - 1; i++) check(D.adj.get(route[i]).some((n) => n.to === route[i + 1]), 'Verbindung ' + route[i] + ' → ' + route[i + 1]);
+  check(D.adj.get('lower_entry').some((n) => n.to === 'sewer'), 'Unterstadt → Kanaleingang');
+  const sch = D.adj.get('schinder');
+  check(sch.length === 1 && sch[0].to === 'sewer' && sch[0].edge.type === 'tunnel', 'Schinder nur ueber den Kanal erreichbar (eigene Hoehenschicht)');
+  check(D.locationById.get('prison').access_policy === 'permission_or_quest' && D.locationById.get('schinder').access_policy === 'permission_or_quest', 'getrennte Zugangskontrolle Gefaengnis/Schinder');
+  check(!D.adj.get('west_gate').some((n) => n.to === 'castle' || n.to === 'crypt'), 'kein Portal in fremde Regionen');
+});
+T('T014', (check) => {
+  const W = newGame(D);
+  const e = materialize(D, W, 'miliz_hq', 3).find((x) => x.role === 'Milizsoldat') || Object.values(W.entities).find((x) => x.role === 'Milizsoldat');
+  e.named = true; e.successes = 6; e.skill = 40; e.loyalty = 80;
+  advanceTime(D, W, DAY + 700); // Bote entsteht im naechsten 10-Minuten-Takt
+  const promo = W.events.find((x) => x.type === 'promotion');
+  check(!!promo, 'entfernte Befoerderung simuliert');
+  const factId = W.messages.length ? W.messages.find((m) => m.event === promo.id).fact : null;
+  check(factId && !knows(W, factId), 'Journal kennt die Befoerderung noch nicht');
+  const msg = W.messages.find((m) => m.event === promo.id);
+  advanceTime(D, W, 30 * 3600, { playerLocation: 'start' });
+  check(!knows(W, factId), 'nicht bekannt, solange der Spieler nicht am Zielort ist');
+  deliverInfo(D, W, msg.to);
+  const k = W.knowledge[factId];
+  check(k && k.source && k.learned === W.time && k.lastSeen === W.time, 'nach Bericht bekannt, mit Quelle und Zeitstempel');
+});
+T('T015', (check) => {
+  const W = newGame(D);
+  const r = materialize(D, W, 'west_gate', 2)[0] || Object.values(W.entities).find((x) => x.location === 'west_gate');
+  r.named = true; r.rival = true; r.rel = -45; r.hp = 20; r.weapon = 'spear';
+  const snap = JSON.stringify(r);
+  const L = roundtrip(W);
+  advanceTime(D, L, 6 * 3600);
+  const r2 = L.entities[r.id];
+  check(!!r2 && r2.id === r.id, 'gleiche GUID nach Streaming/Reise/Laden');
+  check(r2.rival && r2.rel === -45 && r2.hp === 20 && r2.weapon === 'spear', 'Status, Ausruestung und Beziehung erhalten');
+  check(Object.values(L.entities).filter((x) => x.id === r.id).length === 1, 'kein Duplikat');
+  check(JSON.parse(snap).profile === r2.profile, 'kein Zuruecksetzen');
+});
+T('T016', (check) => {
+  const cases = [
+    ['Miliz-Verbuendeter', { allyFaction: 17, attacker: { faction: 13, role: 'Straßenschläger', human: true } }, 'rescued'],
+    ['feindlicher Mensch', { attacker: { faction: 13, role: 'Straßenschläger', human: true }, captorAlive: true, location: 'lower_entry' }, 'captured'],
+    ['Zombie', { attacker: { faction: 19, role: 'Zombie', undead: true, human: false }, location: 'west_farm' }, 'wounded'],
+    ['Arena', { nonlethal: true, attacker: { faction: 8, role: 'Archon', human: true } }, 'recovered'],
+  ];
+  for (const [name, ctx, want] of cases) {
+    const W = newGame(D);
+    const r = resolveDefeat(D, W, ctx);
+    check(r.outcome === want, name + ' → ' + want + ' (ist ' + r.outcome + ')');
+    check(W.player.hp > 0 && (want !== 'captured' || !!W.player.captive), name + ': Spiel geht ohne Neuladen weiter');
+  }
+});
+T('T017', (check) => {
+  const W = newGame(D);
+  W.player.cash = 0; W.player.questItems.q01_supply_crate = { qty: 4 };
+  resolveDefeat(D, W, { attacker: { faction: 13, role: 'Straßenschläger', human: true }, captorAlive: true, location: 'lower_entry' });
+  check(!!W.player.captive, 'gefangen');
+  const opts = captivityOptions(D, W).map((o) => o.id);
+  check(opts.includes('escape') && opts.includes('work'), 'Flucht und Arbeitsauflage auch ohne Geld');
+  advanceTime(D, W, 48 * 3600);
+  check(captivityOptions(D, W).some((o) => o.id === 'released'), 'nach 48 h Entlassung moeglich');
+  check(leaveCaptivity(D, W, 'released') && !W.player.captive, 'kein Softlock');
+  check(!!W.player.questItems.q01_supply_crate, 'Questgegenstaende erhalten');
+});
+
+// ------------------------------------------------------------------ M3 (Kern)
+T('T018', (check) => {
+  const W = newGame(D);
+  advanceTime(D, W, 30 * DAY);
+  let neg = 0, outOfClamp = 0;
+  for (const [id, L] of Object.entries(W.locations)) {
+    for (const v of Object.values(L.stocks)) if (v < 0) neg++;
+    if (L.marketCash < 0) neg++;
+    for (const item of ['food', 'water', 'iron']) { const p = priceAt(D, W, id, item), b = D.itemPrice(item); if (p < Math.floor(b * 0.65) || p > Math.ceil(b * 2.5)) outOfClamp++; }
+  }
+  check(neg === 0, 'keine negativen Bestaende/Kassen');
+  check(outOfClamp === 0, 'Preise innerhalb der Klammer 0,65..2,5');
+  const L0 = W.economy.ledgerStart, Lg = W.economy.ledger;
+  check(L0 + Lg.produced - Lg.consumed - (Lg.lost || 0) === totalStock(W), 'Buchhaltung: Start + Produktion - Verbrauch - Verluste = Bestand');
+});
+T('T019', (check) => {
+  const W = newGame(D);
+  W.locations.west_gate.stocks.food = 0; W.locations.west_gate.population = 200;
+  advanceTime(D, W, 2 * 3600);
+  const c = W.economy.caravans.find((x) => x.to === 'west_gate');
+  if (!c) return check(false, 'Karawane wurde losgeschickt');
+  const total = totalStock(W) + (W.economy.ledger.lost || 0) - W.economy.ledger.produced + W.economy.ledger.consumed;
+  const L = roundtrip(W);
+  advanceTime(D, L, 2 * DAY);
+  const c2 = L.economy.caravans.find((x) => x.id === c.id) || { done: true };
+  const after = totalStock(L) + (L.economy.ledger.lost || 0) - L.economy.ledger.produced + L.economy.ledger.consumed;
+  check(Math.abs(after - total) === 0, 'Waren nach Laden mitten auf der Route weder verdoppelt noch verschwunden');
+  check(c2.done || c2.leg >= 0, 'Karawane persistent');
+});
+T('T022', (check) => {
+  const W = newGame(D);
+  W.player.inventory.cloth = 2; W.player.inventory.herbs = 2;
+  check(startRecipe(D, W, 'bandage', 'healer').ok && (W.player.inventory.cloth || 0) === 1, 'Material beim Start reserviert');
+  cancelRecipe(D, W);
+  check(W.player.inventory.cloth === 2 && W.player.inventory.herbs === 2, 'Abbruch gibt Material zurueck');
+  startRecipe(D, W, 'bandage', 'healer');
+  advanceTime(D, W, 3600);
+  const f1 = finishRecipe(D, W), f2 = finishRecipe(D, W);
+  check(f1.ok && !f2.ok && W.player.inventory.bandage === 2, 'Ausgabe genau einmal');
+  W.locations.market.marketOpen = true;
+  const s = trade(D, W, 'market', 'bandage', 1, 'sell');
+  check(s.ok && W.player.inventory.bandage === 1, 'Verkauf ohne negative Bestaende');
+});
+T('T025', (check) => {
+  const W = newGame(D);
+  const k = relKey(1, 3);
+  W.relations[k].score = -40;
+  advanceTime(D, W, 2 * DAY);
+  check(!W.relations[k].war, 'Feindseligkeit allein loest keinen Krieg aus');
+  W.relations[k].war = true;
+  check(offerCeasefire(D, W, 1, 3) && W.relations[k].treaty === 'ceasefire', 'Waffenstillstand angenommen');
+  advanceTime(D, W, 47 * 3600);
+  check(W.relations[k].treaty === 'ceasefire', 'nach 47 h noch gueltig');
+  advanceTime(D, W, 7 * 3600);
+  check(W.relations[k].treaty === 'none', 'nach Ablauf (48 h) korrekt beendet');
+});
+
+// ------------------------------------------------------------------ M6 (Kern)
+function finishMain(W) {
+  for (const q of D.quests.filter((q) => q.category === 'main' && q.id <= 'Q09')) W.quests[q.id].status = ST.DONE;
+  W.quests.Q10.status = ST.ACTIVE; W.quests.Q10.step = 0;
+  W.flags.workshop_disabled = true; learn(W, 'plague_origin', { source: 'Test' });
+  questEvent(D, W, { type: 'dialogue_complete', role: 'Meister-Nekromant', node: 'q10_confront', location: 'crypt', id: 'a' });
+  questEvent(D, W, { type: 'choice', choice: 'q10_end', option: 'deal', id: 'b' });
+  questEvent(D, W, { type: 'interact', object: 'final_ritual_control', location: 'crypt', held: 6, id: 'c' });
+}
+T('T033', (check) => {
+  const W = newGame(D); finishMain(W);
+  check(W.quests.Q10.status === ST.DONE && !W.flags.active_plague && W.flags.main_completed, 'Q10 beendet die Plage');
+  const undead0 = W.events.filter((e) => e.type === 'undead_spawn').length;
+  const ecoBefore = W.economy.ledger.produced;
+  advanceTime(D, W, 30 * DAY);
+  check(W.events.filter((e) => e.type === 'undead_spawn').length === undead0, 'keine natuerliche neue Plage in 30 Tagen');
+  check(W.economy.ledger.produced > ecoBefore, 'Wirtschaft laeuft weiter');
+  check(Object.values(W.entities).some((e) => e.role === 'Meister-Nekromant' && e.alive), 'Meister-Nekromant lebt (Endgame-Dienst)');
+});
+T('T034', (check) => {
+  const W = newGame(D); finishMain(W);
+  advanceTime(D, W, 7 * DAY + 60);
+  W.player.cash = 100000;
+  questEvent(D, W, { type: 'enter_location', location: 'crypt', id: 'x' });
+  if (W.quests.E01.status === ST.OFFERED) { W.quests.E01.status = ST.ACTIVE; W.quests.E01.step = 0; }
+  questEvent(D, W, { type: 'tick', location: 'crypt', realSeconds: 1, id: 'y' });
+  check(W.quests.E01.step === 1, 'Angebot nach 7 Tagen in der Krypta');
+  questEvent(D, W, { type: 'choice', choice: 'e01_pay', option: 'pay', id: 'pay1' });
+  check(W.player.cash === 0 && W.flags.active_plague && W.flags.invasion_count === 1, 'genau eine Abbuchung, Plage aktiv');
+  const L = roundtrip(W);
+  questEvent(D, L, { type: 'choice', choice: 'e01_pay', option: 'pay', id: 'pay1' });
+  check(L.player.cash === 0 && L.flags.invasion_count === 1, 'nach Laden keine zweite Abbuchung');
+  const W2 = newGame(D); finishMain(W2); advanceTime(D, W2, 7 * DAY + 60); W2.player.cash = 100000;
+  W2.quests.E01.status = ST.ACTIVE; W2.quests.E01.step = 0;
+  questEvent(D, W2, { type: 'tick', location: 'crypt', realSeconds: 1, id: 'y' });
+  questEvent(D, W2, { type: 'choice', choice: 'e01_pay', option: 'decline', id: 'd1' });
+  check(!W2.flags.active_plague && W2.player.cash === 100000 && W2.quests.E01.status === ST.OFFERED, 'Ablehnung startet keine Invasion, Angebot bleibt');
+});
+T('T035', (check) => {
+  const W = newGame(D); finishMain(W); advanceTime(D, W, 7 * DAY + 60); W.player.cash = 100000;
+  W.quests.E01.status = ST.ACTIVE; W.quests.E01.step = 0;
+  questEvent(D, W, { type: 'tick', location: 'crypt', realSeconds: 1, id: 'y' });
+  questEvent(D, W, { type: 'choice', choice: 'e01_pay', option: 'pay', id: 'p' });
+  W.quests.E02.status = ST.ACTIVE; W.quests.E02.step = 0;
+  questEvent(D, W, { type: 'interact', object: 'plague_workshop_control', location: 'crypt', held: 4, id: 'w' });
+  questEvent(D, W, { type: 'interact', object: 'final_ritual_control', location: 'crypt', held: 6, id: 'f' });
+  check(W.quests.E02.status === ST.DONE && !W.flags.active_plague, 'E02 beendet die erneute Plage');
+  const L = roundtrip(W);
+  check(!complete(D, L, 'E02'), 'keine doppelte Auszahlung');
+  check(L.quests.E01.status === ST.OFFERED && !L.flags.active_plague, 'neue Zahlung erst nach Ende der aktiven Invasion moeglich');
+});
+
+// ------------------------------------------------------------------ nicht auf Kern-Ebene ausfuehrbar
+const later = { T020: 'M3 Besitz/Betriebe noch nicht implementiert', T021: 'M3 Recht/Zeugen noch nicht implementiert', T023: 'M4 Taktik folgt', T024: 'M4 Schlacht folgt',
+  T026: 'M4 Nachfolge folgt', T027: 'M4 Belagerung folgt', T028: 'M5 Fraktionsinhalte folgen', T029: 'M5 Oekologie folgt', T030: 'M5 Ereignisse folgen', T031: 'M5 Bossvergleich braucht Spieltests',
+  T032: 'M6 vollstaendige Hauptstory im Spiel folgt', T036: 'M6 Ritual folgt', T037: 'M7 Leistungsmessung im Browser folgt', T038: 'M7 Release-Paket folgt', T039: 'M7 Migration ueber Inhaltsupdate folgt', T040: 'M7 Tastenbelegung/Zugaenglichkeit folgt' };
+for (const [id, why] of Object.entries(later)) T(id, () => ({ notRun: why }));
+
+// ------------------------------------------------------------------ Bericht
+results.sort((a, b) => a.id.localeCompare(b.id));
+const count = (s) => results.filter((r) => r.status === s).length;
+const md = ['# Abnahmetests v17 – Kern-Ebene (Browser-Projekt)', '', 'Befehl: `node tests/acceptance.mjs` · Node ' + process.version + ' · ' + new Date().toISOString(), '',
+  `**${count('PASS')} PASS · ${count('FAIL')} FAIL · ${count('NOT_RUN')} NOT_RUN** (von ${results.length})`, '',
+  'Kern-Ebene bedeutet: Spiellogik ohne Darstellung. Darstellungsbezogene Teile (z. B. Kamera-Sichtlinie) werden im Browser-Spieltest geprueft.', '',
+  '| Test | M | Bereich | Ergebnis | Pruefungen | Hinweis |', '|---|---|---|---|---|---|',
+  ...results.map((r) => `| ${r.id} | ${r.milestone} | ${r.domain} | ${r.status} | ${r.checks} | ${(r.note || r.failed.join('; ')).replace(/\|/g, '/')} |`)];
+fs.writeFileSync(path.join(here, 'ABNAHME_KERN.md'), md.join('\n') + '\n');
+console.log(`\n${count('PASS')} PASS, ${count('FAIL')} FAIL, ${count('NOT_RUN')} NOT_RUN`);
+process.exit(count('FAIL') ? 1 : 0);

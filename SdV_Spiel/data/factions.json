@@ -1,0 +1,1918 @@
+{
+  "factions": [
+    {
+      "id": 1,
+      "name": "Königreich Draevenmark",
+      "hq": "castle",
+      "leader": "Der König",
+      "goal": "Herrschaft, Sicherheit im Kern, Abgaben",
+      "doctrine": "Schutz der Festung; schwächere Kontrolle außen",
+      "roster_note": "Hof, Ritter, Stadtwache, Musketen",
+      "region": "royal",
+      "preferred_roles": [
+        "Wache",
+        "Musketenschütze",
+        "Ritter"
+      ],
+      "active_military_budget": 450,
+      "reserve_budget": 110,
+      "civilian_population_budget": 2200,
+      "treasury_copper": 80000,
+      "initial_public_trust": 50,
+      "law_strictness_0_10": 5,
+      "recruit_threshold": 15,
+      "officer_threshold": 50,
+      "source_status": "mixed canon identity; delegated operational defaults",
+      "initial_roster_profile_ids": [
+        "sdv_entity_0001",
+        "sdv_entity_0002",
+        "sdv_entity_0003",
+        "sdv_entity_0004",
+        "sdv_entity_0006",
+        "sdv_entity_0007",
+        "sdv_entity_0085",
+        "sdv_entity_0086",
+        "sdv_entity_0087",
+        "sdv_entity_0088",
+        "sdv_entity_0089",
+        "sdv_entity_0090",
+        "sdv_entity_0091",
+        "sdv_entity_0092",
+        "sdv_entity_0093",
+        "sdv_entity_0094",
+        "sdv_entity_0095",
+        "sdv_entity_0096",
+        "sdv_entity_0097"
+      ],
+      "preferred_roles_note": "Descriptive summary only; operational selection uses initial_roster_profile_ids and initial_world population_seed."
+    },
+    {
+      "id": 2,
+      "name": "Orden",
+      "hq": "order",
+      "leader": "Hoher Abt / Ordensführer",
+      "goal": "Untote bannen, Gläubige schützen",
+      "doctrine": "Heilung, Schutz und Bannung",
+      "roster_note": "Novizen, Priester, Kreuzritter",
+      "region": "royal",
+      "preferred_roles": [
+        "Ordenskrieger",
+        "Lichtpriester",
+        "Kreuzritter"
+      ],
+      "active_military_budget": 135,
+      "reserve_budget": 40,
+      "civilian_population_budget": 500,
+      "treasury_copper": 26000,
+      "initial_public_trust": 65,
+      "law_strictness_0_10": 8,
+      "recruit_threshold": 15,
+      "officer_threshold": 50,
+      "source_status": "mixed canon identity; delegated operational defaults",
+      "initial_roster_profile_ids": [
+        "sdv_entity_0008",
+        "sdv_entity_0009",
+        "sdv_entity_0010",
+        "sdv_entity_0011",
+        "sdv_entity_0012",
+        "sdv_entity_0013",
+        "sdv_entity_0098",
+        "sdv_entity_0099",
+        "sdv_entity_0100",
+        "sdv_entity_0101",
+        "sdv_entity_0102",
+        "sdv_entity_0103"
+      ],
+      "preferred_roles_note": "Descriptive summary only; operational selection uses initial_roster_profile_ids and initial_world population_seed."
+    },
+    {
+      "id": 3,
+      "name": "Der Graf",
+      "hq": "graf",
+      "leader": "Der Graf",
+      "goal": "Bevölkerung schützen, König ablösen",
+      "doctrine": "Handel offenhalten; Schwarzer Hauptmann als Feldkommandant",
+      "roster_note": "Stoßtrupp, Armbrust, Veteran",
+      "region": "west",
+      "preferred_roles": [
+        "Stoßtrupp-Krieger",
+        "Armbrustschütze",
+        "Schwarzer Hauptmann"
+      ],
+      "active_military_budget": 190,
+      "reserve_budget": 60,
+      "civilian_population_budget": 900,
+      "treasury_copper": 37000,
+      "initial_public_trust": 65,
+      "law_strictness_0_10": 6,
+      "recruit_threshold": 15,
+      "officer_threshold": 50,
+      "source_status": "mixed canon identity; delegated operational defaults",
+      "initial_roster_profile_ids": [
+        "sdv_entity_0014",
+        "sdv_entity_0015",
+        "sdv_entity_0016",
+        "sdv_entity_0017",
+        "sdv_entity_0104",
+        "sdv_entity_0105",
+        "sdv_entity_0106",
+        "sdv_entity_0107",
+        "sdv_entity_0108",
+        "sdv_entity_0109",
+        "sdv_entity_0110",
+        "sdv_entity_0111",
+        "sdv_entity_0112"
+      ],
+      "preferred_roles_note": "Descriptive summary only; operational selection uses initial_roster_profile_ids and initial_world population_seed."
+    },
+    {
+      "id": 4,
+      "name": "Graue Legion",
+      "hq": "court",
+      "leader": "Grauer Richter",
+      "goal": "Ordnung durch harte Rechtsprechung und Kontrolle",
+      "doctrine": "Gerichtsbezirk halten; Verstöße ahnden",
+      "roster_note": "Legionäre, Ritter, Sturmhauptmann",
+      "region": "court",
+      "preferred_roles": [
+        "Legionär",
+        "Ritter der Grauen Legion",
+        "Sturmhauptmann"
+      ],
+      "active_military_budget": 190,
+      "reserve_budget": 50,
+      "civilian_population_budget": 500,
+      "treasury_copper": 35000,
+      "initial_public_trust": 35,
+      "law_strictness_0_10": 8,
+      "recruit_threshold": 15,
+      "officer_threshold": 50,
+      "source_status": "mixed canon identity; delegated operational defaults",
+      "initial_roster_profile_ids": [
+        "sdv_entity_0018",
+        "sdv_entity_0019",
+        "sdv_entity_0020",
+        "sdv_entity_0021",
+        "sdv_entity_0022",
+        "sdv_entity_0113",
+        "sdv_entity_0114",
+        "sdv_entity_0115",
+        "sdv_entity_0116",
+        "sdv_entity_0117",
+        "sdv_entity_0118",
+        "sdv_entity_0119",
+        "sdv_entity_0120",
+        "sdv_entity_0121",
+        "sdv_entity_0122",
+        "sdv_entity_0123",
+        "sdv_entity_0124"
+      ],
+      "preferred_roles_note": "Descriptive summary only; operational selection uses initial_roster_profile_ids and initial_world population_seed."
+    },
+    {
+      "id": 5,
+      "name": "Eiserne Garde",
+      "hq": "guard",
+      "leader": "Präfekt der Eisenwacht",
+      "goal": "Disziplin, militärische Professionalität, Selbstständigkeit",
+      "doctrine": "Eigene Ordnung und Verträge wahren",
+      "roster_note": "Gardisten, Kommandanten, Präfekt",
+      "region": "court",
+      "preferred_roles": [
+        "Gardist",
+        "Kommandant der Garde"
+      ],
+      "active_military_budget": 65,
+      "reserve_budget": 15,
+      "civilian_population_budget": 160,
+      "treasury_copper": 24000,
+      "initial_public_trust": 70,
+      "law_strictness_0_10": 10,
+      "recruit_threshold": 15,
+      "officer_threshold": 50,
+      "source_status": "mixed canon identity; delegated operational defaults",
+      "initial_roster_profile_ids": [
+        "sdv_entity_0023",
+        "sdv_entity_0024",
+        "sdv_entity_0025"
+      ],
+      "preferred_roles_note": "Descriptive summary only; operational selection uses initial_roster_profile_ids and initial_world population_seed."
+    },
+    {
+      "id": 6,
+      "name": "Maschinen-Clan",
+      "hq": "machine",
+      "leader": "Erz-Ingenieur / Maschinenfürst",
+      "goal": "Maschinen erhalten, Rohstoffe und Handel sichern",
+      "doctrine": "Reparatur vor unnötigen Verlusten",
+      "roster_note": "Blechmännchen, Skorpion, Känguru-Balliste, Ramme, Mech",
+      "region": "port",
+      "preferred_roles": [
+        "Blechmännchen",
+        "Mechanik-Lehrling",
+        "Känguru-Balliste"
+      ],
+      "active_military_budget": 110,
+      "reserve_budget": 35,
+      "civilian_population_budget": 350,
+      "treasury_copper": 45000,
+      "initial_public_trust": 55,
+      "law_strictness_0_10": 7,
+      "recruit_threshold": 15,
+      "officer_threshold": 50,
+      "source_status": "mixed canon identity; delegated operational defaults",
+      "initial_roster_profile_ids": [
+        "sdv_entity_0026",
+        "sdv_entity_0029",
+        "sdv_entity_0030",
+        "sdv_entity_0031",
+        "sdv_entity_0032",
+        "sdv_entity_0033",
+        "sdv_entity_0129",
+        "sdv_entity_0130",
+        "sdv_entity_0131"
+      ],
+      "preferred_roles_note": "Descriptive summary only; operational selection uses initial_roster_profile_ids and initial_world population_seed."
+    },
+    {
+      "id": 7,
+      "name": "Arkanisten",
+      "hq": "arkaneum",
+      "leader": "Erzmagier / Runenmeister",
+      "goal": "Wissen, Arkaneum und Forschung im bestehenden Rahmen schützen",
+      "doctrine": "Zugang zum Wissen regulieren; Golem schützt Tor",
+      "roster_note": "Lehrlinge, Runenmagier, Golems",
+      "region": "learn",
+      "preferred_roles": [
+        "Lehrling",
+        "Runenmagier",
+        "Golem"
+      ],
+      "active_military_budget": 85,
+      "reserve_budget": 25,
+      "civilian_population_budget": 220,
+      "treasury_copper": 26000,
+      "initial_public_trust": 60,
+      "law_strictness_0_10": 7,
+      "recruit_threshold": 15,
+      "officer_threshold": 50,
+      "source_status": "mixed canon identity; delegated operational defaults",
+      "initial_roster_profile_ids": [
+        "sdv_entity_0034",
+        "sdv_entity_0035",
+        "sdv_entity_0036",
+        "sdv_entity_0037",
+        "sdv_entity_0038",
+        "sdv_entity_0132",
+        "sdv_entity_0138"
+      ],
+      "preferred_roles_note": "Descriptive summary only; operational selection uses initial_roster_profile_ids and initial_world population_seed."
+    },
+    {
+      "id": 8,
+      "name": "Archonen",
+      "hq": "aetherdom",
+      "leader": "Archon-Lord",
+      "goal": "Gleichgewicht und Konfliktlösung",
+      "doctrine": "Arena und Säle vermitteln; Eskalation vermeiden",
+      "roster_note": "Sentinel, Glevenwächter, Protektor; überwiegend magisch-mechanisch",
+      "region": "learn",
+      "preferred_roles": [
+        "Sentinel",
+        "Glevenwächter",
+        "Protektor"
+      ],
+      "active_military_budget": 95,
+      "reserve_budget": 25,
+      "civilian_population_budget": 200,
+      "treasury_copper": 30000,
+      "initial_public_trust": 65,
+      "law_strictness_0_10": 7,
+      "recruit_threshold": 15,
+      "officer_threshold": 50,
+      "source_status": "mixed canon identity; delegated operational defaults",
+      "initial_roster_profile_ids": [
+        "sdv_entity_0039",
+        "sdv_entity_0040",
+        "sdv_entity_0041",
+        "sdv_entity_0042",
+        "sdv_entity_0145"
+      ],
+      "preferred_roles_note": "Descriptive summary only; operational selection uses initial_roster_profile_ids and initial_world population_seed."
+    },
+    {
+      "id": 9,
+      "name": "Nachtschatten",
+      "hq": "shadow",
+      "leader": "Führung aus bestehenden Blut-/Schattenchampions",
+      "goal": "Überleben, eigene Riten, Autonomie",
+      "doctrine": "Versteck schützen; mächtige Riten selten",
+      "roster_note": "Schattenkrieger, Blutmagier, Champions, Blut-Berserker",
+      "region": "ruins",
+      "preferred_roles": [
+        "Schattenkrieger",
+        "Blutmagier"
+      ],
+      "active_military_budget": 65,
+      "reserve_budget": 20,
+      "civilian_population_budget": 110,
+      "treasury_copper": 16000,
+      "initial_public_trust": 35,
+      "law_strictness_0_10": 8,
+      "recruit_threshold": 15,
+      "officer_threshold": 50,
+      "source_status": "mixed canon identity; delegated operational defaults",
+      "initial_roster_profile_ids": [
+        "sdv_entity_0043",
+        "sdv_entity_0044",
+        "sdv_entity_0045",
+        "sdv_entity_0046"
+      ],
+      "preferred_roles_note": "Descriptive summary only; operational selection uses initial_roster_profile_ids and initial_world population_seed."
+    },
+    {
+      "id": 10,
+      "name": "Barbaren / Blutstämme",
+      "hq": "barbaren",
+      "leader": "Führung aus bestehenden Stammeskriegern",
+      "goal": "Stammesautonomie, Jagd, Hochland",
+      "doctrine": "Hochland verteidigen; keine erzwungene Zentralisierung",
+      "roster_note": "Krieger, Huskarle, Berserker",
+      "region": "north",
+      "preferred_roles": [
+        "Barbarischer Krieger",
+        "Huskarle",
+        "Berserker"
+      ],
+      "active_military_budget": 120,
+      "reserve_budget": 40,
+      "civilian_population_budget": 450,
+      "treasury_copper": 15000,
+      "initial_public_trust": 55,
+      "law_strictness_0_10": 5,
+      "recruit_threshold": 15,
+      "officer_threshold": 50,
+      "source_status": "mixed canon identity; delegated operational defaults",
+      "initial_roster_profile_ids": [
+        "sdv_entity_0047",
+        "sdv_entity_0048",
+        "sdv_entity_0049",
+        "sdv_entity_0148",
+        "sdv_entity_0149",
+        "sdv_entity_0153",
+        "sdv_entity_0154",
+        "sdv_entity_0155",
+        "sdv_entity_0156",
+        "sdv_entity_0157",
+        "sdv_entity_0158"
+      ],
+      "preferred_roles_note": "Descriptive summary only; operational selection uses initial_roster_profile_ids and initial_world population_seed."
+    },
+    {
+      "id": 11,
+      "name": "Falken von Durnach",
+      "hq": "durnach",
+      "leader": "Führung aus Veteranen / Goldfedern",
+      "goal": "Handelswege, Basar, Sicherheit",
+      "doctrine": "Karawanen schützen, Verträge einhalten",
+      "roster_note": "Basarwachen, Bogenschützen, Säbelkämpfer, Reiter",
+      "region": "south",
+      "preferred_roles": [
+        "Basarwache",
+        "Bogenschütze der Falken",
+        "Säbelkämpfer"
+      ],
+      "active_military_budget": 140,
+      "reserve_budget": 45,
+      "civilian_population_budget": 700,
+      "treasury_copper": 40000,
+      "initial_public_trust": 60,
+      "law_strictness_0_10": 5,
+      "recruit_threshold": 15,
+      "officer_threshold": 50,
+      "source_status": "mixed canon identity; delegated operational defaults",
+      "initial_roster_profile_ids": [
+        "sdv_entity_0050",
+        "sdv_entity_0051",
+        "sdv_entity_0052",
+        "sdv_entity_0053",
+        "sdv_entity_0159",
+        "sdv_entity_0160",
+        "sdv_entity_0161",
+        "sdv_entity_0162",
+        "sdv_entity_0163",
+        "sdv_entity_0164",
+        "sdv_entity_0165",
+        "sdv_entity_0166",
+        "sdv_entity_0167",
+        "sdv_entity_0168",
+        "sdv_entity_0169",
+        "sdv_entity_0170",
+        "sdv_entity_0171"
+      ],
+      "preferred_roles_note": "Descriptive summary only; operational selection uses initial_roster_profile_ids and initial_world population_seed."
+    },
+    {
+      "id": 12,
+      "name": "Söldner und Kopfgeldjäger",
+      "hq": "merc_hq",
+      "leader": "Söldner-Anführer",
+      "goal": "Verträge, Einkommen, Ruf",
+      "doctrine": "Aufträge erfüllen; Unabhängigkeit erhalten",
+      "roster_note": "Söldner, Kopfgeldjäger, Landsknechte",
+      "region": "outer_w",
+      "preferred_roles": [
+        "Söldner (Standard)",
+        "Kopfgeldjäger",
+        "Landsknecht"
+      ],
+      "active_military_budget": 90,
+      "reserve_budget": 35,
+      "civilian_population_budget": 240,
+      "treasury_copper": 20000,
+      "initial_public_trust": 45,
+      "law_strictness_0_10": 4,
+      "recruit_threshold": 15,
+      "officer_threshold": 50,
+      "source_status": "mixed canon identity; delegated operational defaults",
+      "initial_roster_profile_ids": [
+        "sdv_entity_0054",
+        "sdv_entity_0055",
+        "sdv_entity_0056",
+        "sdv_entity_0057",
+        "sdv_entity_0058",
+        "sdv_entity_0172",
+        "sdv_entity_0173",
+        "sdv_entity_0174",
+        "sdv_entity_0175",
+        "sdv_entity_0176",
+        "sdv_entity_0177",
+        "sdv_entity_0178",
+        "sdv_entity_0179",
+        "sdv_entity_0180",
+        "sdv_entity_0279"
+      ],
+      "preferred_roles_note": "Descriptive summary only; operational selection uses initial_roster_profile_ids and initial_world population_seed."
+    },
+    {
+      "id": 13,
+      "name": "Unterstadt",
+      "hq": "prison",
+      "leader": "Schwarzhändler (lokale Gruppen bleiben eigenständig)",
+      "goal": "Deals, Überleben, Schutz durch Netz",
+      "doctrine": "Gefängnis und Kanäle kontrollieren, Geschäfte sichern",
+      "roster_note": "Schläger, Kredithaie, Blechmännchen-Eintreiber",
+      "region": "lower",
+      "preferred_roles": [
+        "Straßenschläger",
+        "Kredithai",
+        "Blechmännchen-Eintreiber"
+      ],
+      "active_military_budget": 120,
+      "reserve_budget": 30,
+      "civilian_population_budget": 1200,
+      "treasury_copper": 25000,
+      "initial_public_trust": 25,
+      "law_strictness_0_10": 3,
+      "recruit_threshold": 15,
+      "officer_threshold": 50,
+      "source_status": "mixed canon identity; delegated operational defaults",
+      "initial_roster_profile_ids": [
+        "sdv_entity_0059",
+        "sdv_entity_0060",
+        "sdv_entity_0061",
+        "sdv_entity_0062",
+        "sdv_entity_0063",
+        "sdv_entity_0064",
+        "sdv_entity_0181",
+        "sdv_entity_0182",
+        "sdv_entity_0183",
+        "sdv_entity_0184",
+        "sdv_entity_0185",
+        "sdv_entity_0186",
+        "sdv_entity_0187",
+        "sdv_entity_0188",
+        "sdv_entity_0191",
+        "sdv_entity_0192",
+        "sdv_entity_0193",
+        "sdv_entity_0194",
+        "sdv_entity_0195"
+      ],
+      "preferred_roles_note": "Descriptive summary only; operational selection uses initial_roster_profile_ids and initial_world population_seed."
+    },
+    {
+      "id": 14,
+      "name": "Goldene Konklave",
+      "hq": "conclave",
+      "leader": "Münzherr",
+      "goal": "Kredite, Rückzahlung, Handelsstabilität",
+      "doctrine": "Vermögen schützen, Schulden regulieren",
+      "roster_note": "Kreditwächter, Zinswächter, Inkasso-Golem",
+      "region": "trade",
+      "preferred_roles": [
+        "Kreditwächter",
+        "Zinswächter",
+        "Inkasso-Golem"
+      ],
+      "active_military_budget": 75,
+      "reserve_budget": 20,
+      "civilian_population_budget": 300,
+      "treasury_copper": 140000,
+      "initial_public_trust": 55,
+      "law_strictness_0_10": 6,
+      "recruit_threshold": 15,
+      "officer_threshold": 50,
+      "source_status": "mixed canon identity; delegated operational defaults",
+      "initial_roster_profile_ids": [
+        "sdv_entity_0065",
+        "sdv_entity_0066",
+        "sdv_entity_0067",
+        "sdv_entity_0068",
+        "sdv_entity_0196",
+        "sdv_entity_0197",
+        "sdv_entity_0200",
+        "sdv_entity_0201"
+      ],
+      "preferred_roles_note": "Descriptive summary only; operational selection uses initial_roster_profile_ids and initial_world population_seed."
+    },
+    {
+      "id": 15,
+      "name": "Stille Bruderschaft",
+      "hq": "library",
+      "leader": "Meisterduellant / Bibliothekar",
+      "goal": "Wissen und vertrauliche Informationen erhalten",
+      "doctrine": "Bibliothek schützen; Information statt offener Krieg",
+      "roster_note": "Gelehrte, Assassinen, Meisterduellant",
+      "region": "ruins",
+      "preferred_roles": [
+        "Gelehrter",
+        "Assassine der Bruderschaft"
+      ],
+      "active_military_budget": 40,
+      "reserve_budget": 10,
+      "civilian_population_budget": 90,
+      "treasury_copper": 12000,
+      "initial_public_trust": 60,
+      "law_strictness_0_10": 8,
+      "recruit_threshold": 15,
+      "officer_threshold": 50,
+      "source_status": "mixed canon identity; delegated operational defaults",
+      "initial_roster_profile_ids": [
+        "sdv_entity_0069",
+        "sdv_entity_0070",
+        "sdv_entity_0071",
+        "sdv_entity_0202",
+        "sdv_entity_0203",
+        "sdv_entity_0210",
+        "sdv_entity_0211"
+      ],
+      "preferred_roles_note": "Descriptive summary only; operational selection uses initial_roster_profile_ids and initial_world population_seed."
+    },
+    {
+      "id": 16,
+      "name": "Zyklopenschmiede",
+      "hq": "forge",
+      "leader": "Führung aus Zyklop-Schmied / Krieger",
+      "goal": "Handwerk und Rohstoffe sichern",
+      "doctrine": "Werkstätten und Handelsrouten erhalten",
+      "roster_note": "Zyklopenlehrlinge und Schmiedekrieger",
+      "region": "west",
+      "preferred_roles": [
+        "Zyklopen-Lehrling",
+        "Zyklop-Schmied / Krieger"
+      ],
+      "active_military_budget": 28,
+      "reserve_budget": 8,
+      "civilian_population_budget": 90,
+      "treasury_copper": 18000,
+      "initial_public_trust": 65,
+      "law_strictness_0_10": 5,
+      "recruit_threshold": 15,
+      "officer_threshold": 50,
+      "source_status": "mixed canon identity; delegated operational defaults",
+      "initial_roster_profile_ids": [
+        "sdv_entity_0072",
+        "sdv_entity_0073",
+        "sdv_entity_0212",
+        "sdv_entity_0213",
+        "sdv_entity_0214",
+        "sdv_entity_0215",
+        "sdv_entity_0218",
+        "sdv_entity_0219",
+        "sdv_entity_0220",
+        "sdv_entity_0221"
+      ],
+      "preferred_roles_note": "Descriptive summary only; operational selection uses initial_roster_profile_ids and initial_world population_seed."
+    },
+    {
+      "id": 17,
+      "name": "Miliz und Städter",
+      "hq": "miliz_hq",
+      "leader": "Rat der lokalen Milizen; operativer General",
+      "goal": "Zivilisten schützen, republikanische Selbstverwaltung",
+      "doctrine": "Rat beschließt Strategie; General führt aus",
+      "roster_note": "Milizsoldaten, Hauptleute, Bürger",
+      "region": "outer_w",
+      "preferred_roles": [
+        "Milizsoldat",
+        "Miliz-Hauptmann",
+        "Bürger"
+      ],
+      "active_military_budget": 220,
+      "reserve_budget": 70,
+      "civilian_population_budget": 1500,
+      "treasury_copper": 25000,
+      "initial_public_trust": 80,
+      "law_strictness_0_10": 4,
+      "recruit_threshold": 15,
+      "officer_threshold": 50,
+      "source_status": "mixed canon identity; delegated operational defaults",
+      "initial_roster_profile_ids": [
+        "sdv_entity_0074",
+        "sdv_entity_0075",
+        "sdv_entity_0076",
+        "sdv_entity_0222",
+        "sdv_entity_0223",
+        "sdv_entity_0224",
+        "sdv_entity_0225",
+        "sdv_entity_0226",
+        "sdv_entity_0227",
+        "sdv_entity_0228",
+        "sdv_entity_0229",
+        "sdv_entity_0230",
+        "sdv_entity_0231"
+      ],
+      "preferred_roles_note": "Descriptive summary only; operational selection uses initial_roster_profile_ids and initial_world population_seed."
+    },
+    {
+      "id": 18,
+      "name": "Dorfbewohner",
+      "hq": "village_w",
+      "leader": "Eigenständige Dorfveteranen und lokale Gemeinschaften",
+      "goal": "Ernten, Überleben, lokale Selbstverwaltung",
+      "doctrine": "Keine zentrale Herrschaft; Dorfentscheidungen lokal",
+      "roster_note": "Bauern, Dorfveteranen und Berufe",
+      "region": "west",
+      "preferred_roles": [
+        "Bauer",
+        "Dorfveteran",
+        "Dorf-Schmied"
+      ],
+      "active_military_budget": 75,
+      "reserve_budget": 25,
+      "civilian_population_budget": 1600,
+      "treasury_copper": 13000,
+      "initial_public_trust": 65,
+      "law_strictness_0_10": 2,
+      "recruit_threshold": 15,
+      "officer_threshold": 50,
+      "source_status": "mixed canon identity; delegated operational defaults",
+      "initial_roster_profile_ids": [
+        "sdv_entity_0077",
+        "sdv_entity_0078",
+        "sdv_entity_0232",
+        "sdv_entity_0233",
+        "sdv_entity_0234",
+        "sdv_entity_0235",
+        "sdv_entity_0236",
+        "sdv_entity_0237",
+        "sdv_entity_0238"
+      ],
+      "preferred_roles_note": "Descriptive summary only; operational selection uses initial_roster_profile_ids and initial_world population_seed."
+    },
+    {
+      "id": 19,
+      "name": "Nekromanten und Untote",
+      "hq": "crypt",
+      "leader": "Meister-Nekromant",
+      "goal": "Untotenplage unterhalten bis zum Sieg der Hauptquest",
+      "doctrine": "Werkstatt und Ritual; keine regelmäßige strategische Armeeoffensive",
+      "roster_note": "Zombies, Skelette, Ghule, selten Fleischmutanten",
+      "region": "east",
+      "preferred_roles": [
+        "Zombie",
+        "Skelettkrieger",
+        "Ghul",
+        "Fleischmutant"
+      ],
+      "active_military_budget": 145,
+      "reserve_budget": 0,
+      "civilian_population_budget": 0,
+      "treasury_copper": 10000,
+      "initial_public_trust": 0,
+      "law_strictness_0_10": 0,
+      "recruit_threshold": 15,
+      "officer_threshold": 50,
+      "source_status": "mixed canon identity; delegated operational defaults",
+      "initial_roster_profile_ids": [
+        "sdv_entity_0079",
+        "sdv_entity_0080",
+        "sdv_entity_0081",
+        "sdv_entity_0082",
+        "sdv_entity_0083",
+        "sdv_entity_0084"
+      ],
+      "preferred_roles_note": "Descriptive summary only; operational selection uses initial_roster_profile_ids and initial_world population_seed."
+    }
+  ],
+  "relations": [
+    {
+      "a": 1,
+      "b": 2,
+      "score": 35,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 1,
+      "b": 3,
+      "score": -65,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 1,
+      "b": 4,
+      "score": 20,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 1,
+      "b": 5,
+      "score": 20,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 1,
+      "b": 6,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 1,
+      "b": 7,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 1,
+      "b": 8,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 1,
+      "b": 9,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 1,
+      "b": 10,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 1,
+      "b": 11,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 1,
+      "b": 12,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 1,
+      "b": 13,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 1,
+      "b": 14,
+      "score": 30,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 1,
+      "b": 15,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 1,
+      "b": 16,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 1,
+      "b": 17,
+      "score": -20,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 1,
+      "b": 18,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 1,
+      "b": 19,
+      "score": -85,
+      "war": true,
+      "treaty": "hostile_undead"
+    },
+    {
+      "a": 2,
+      "b": 3,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 2,
+      "b": 4,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 2,
+      "b": 5,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 2,
+      "b": 6,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 2,
+      "b": 7,
+      "score": 10,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 2,
+      "b": 8,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 2,
+      "b": 9,
+      "score": -45,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 2,
+      "b": 10,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 2,
+      "b": 11,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 2,
+      "b": 12,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 2,
+      "b": 13,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 2,
+      "b": 14,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 2,
+      "b": 15,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 2,
+      "b": 16,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 2,
+      "b": 17,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 2,
+      "b": 18,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 2,
+      "b": 19,
+      "score": -85,
+      "war": true,
+      "treaty": "hostile_undead"
+    },
+    {
+      "a": 3,
+      "b": 4,
+      "score": -35,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 3,
+      "b": 5,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 3,
+      "b": 6,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 3,
+      "b": 7,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 3,
+      "b": 8,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 3,
+      "b": 9,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 3,
+      "b": 10,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 3,
+      "b": 11,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 3,
+      "b": 12,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 3,
+      "b": 13,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 3,
+      "b": 14,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 3,
+      "b": 15,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 3,
+      "b": 16,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 3,
+      "b": 17,
+      "score": 30,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 3,
+      "b": 18,
+      "score": 45,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 3,
+      "b": 19,
+      "score": -85,
+      "war": true,
+      "treaty": "hostile_undead"
+    },
+    {
+      "a": 4,
+      "b": 5,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 4,
+      "b": 6,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 4,
+      "b": 7,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 4,
+      "b": 8,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 4,
+      "b": 9,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 4,
+      "b": 10,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 4,
+      "b": 11,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 4,
+      "b": 12,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 4,
+      "b": 13,
+      "score": -55,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 4,
+      "b": 14,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 4,
+      "b": 15,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 4,
+      "b": 16,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 4,
+      "b": 17,
+      "score": -30,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 4,
+      "b": 18,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 4,
+      "b": 19,
+      "score": -85,
+      "war": true,
+      "treaty": "hostile_undead"
+    },
+    {
+      "a": 5,
+      "b": 6,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 5,
+      "b": 7,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 5,
+      "b": 8,
+      "score": 15,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 5,
+      "b": 9,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 5,
+      "b": 10,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 5,
+      "b": 11,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 5,
+      "b": 12,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 5,
+      "b": 13,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 5,
+      "b": 14,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 5,
+      "b": 15,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 5,
+      "b": 16,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 5,
+      "b": 17,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 5,
+      "b": 18,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 5,
+      "b": 19,
+      "score": -85,
+      "war": true,
+      "treaty": "hostile_undead"
+    },
+    {
+      "a": 6,
+      "b": 7,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 6,
+      "b": 8,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 6,
+      "b": 9,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 6,
+      "b": 10,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 6,
+      "b": 11,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 6,
+      "b": 12,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 6,
+      "b": 13,
+      "score": 25,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 6,
+      "b": 14,
+      "score": 25,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 6,
+      "b": 15,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 6,
+      "b": 16,
+      "score": 25,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 6,
+      "b": 17,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 6,
+      "b": 18,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 6,
+      "b": 19,
+      "score": -85,
+      "war": true,
+      "treaty": "hostile_undead"
+    },
+    {
+      "a": 7,
+      "b": 8,
+      "score": 15,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 7,
+      "b": 9,
+      "score": -25,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 7,
+      "b": 10,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 7,
+      "b": 11,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 7,
+      "b": 12,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 7,
+      "b": 13,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 7,
+      "b": 14,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 7,
+      "b": 15,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 7,
+      "b": 16,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 7,
+      "b": 17,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 7,
+      "b": 18,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 7,
+      "b": 19,
+      "score": -85,
+      "war": true,
+      "treaty": "hostile_undead"
+    },
+    {
+      "a": 8,
+      "b": 9,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 8,
+      "b": 10,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 8,
+      "b": 11,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 8,
+      "b": 12,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 8,
+      "b": 13,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 8,
+      "b": 14,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 8,
+      "b": 15,
+      "score": 20,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 8,
+      "b": 16,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 8,
+      "b": 17,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 8,
+      "b": 18,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 8,
+      "b": 19,
+      "score": -85,
+      "war": true,
+      "treaty": "hostile_undead"
+    },
+    {
+      "a": 9,
+      "b": 10,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 9,
+      "b": 11,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 9,
+      "b": 12,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 9,
+      "b": 13,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 9,
+      "b": 14,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 9,
+      "b": 15,
+      "score": -5,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 9,
+      "b": 16,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 9,
+      "b": 17,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 9,
+      "b": 18,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 9,
+      "b": 19,
+      "score": -85,
+      "war": true,
+      "treaty": "hostile_undead"
+    },
+    {
+      "a": 10,
+      "b": 11,
+      "score": -10,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 10,
+      "b": 12,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 10,
+      "b": 13,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 10,
+      "b": 14,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 10,
+      "b": 15,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 10,
+      "b": 16,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 10,
+      "b": 17,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 10,
+      "b": 18,
+      "score": -15,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 10,
+      "b": 19,
+      "score": -85,
+      "war": true,
+      "treaty": "hostile_undead"
+    },
+    {
+      "a": 11,
+      "b": 12,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 11,
+      "b": 13,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 11,
+      "b": 14,
+      "score": 30,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 11,
+      "b": 15,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 11,
+      "b": 16,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 11,
+      "b": 17,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 11,
+      "b": 18,
+      "score": 30,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 11,
+      "b": 19,
+      "score": -85,
+      "war": true,
+      "treaty": "hostile_undead"
+    },
+    {
+      "a": 12,
+      "b": 13,
+      "score": 20,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 12,
+      "b": 14,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 12,
+      "b": 15,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 12,
+      "b": 16,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 12,
+      "b": 17,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 12,
+      "b": 18,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 12,
+      "b": 19,
+      "score": -85,
+      "war": true,
+      "treaty": "hostile_undead"
+    },
+    {
+      "a": 13,
+      "b": 14,
+      "score": -20,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 13,
+      "b": 15,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 13,
+      "b": 16,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 13,
+      "b": 17,
+      "score": -15,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 13,
+      "b": 18,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 13,
+      "b": 19,
+      "score": -85,
+      "war": true,
+      "treaty": "hostile_undead"
+    },
+    {
+      "a": 14,
+      "b": 15,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 14,
+      "b": 16,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 14,
+      "b": 17,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 14,
+      "b": 18,
+      "score": 10,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 14,
+      "b": 19,
+      "score": -85,
+      "war": true,
+      "treaty": "hostile_undead"
+    },
+    {
+      "a": 15,
+      "b": 16,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 15,
+      "b": 17,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 15,
+      "b": 18,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 15,
+      "b": 19,
+      "score": -85,
+      "war": true,
+      "treaty": "hostile_undead"
+    },
+    {
+      "a": 16,
+      "b": 17,
+      "score": 0,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 16,
+      "b": 18,
+      "score": 30,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 16,
+      "b": 19,
+      "score": -85,
+      "war": true,
+      "treaty": "hostile_undead"
+    },
+    {
+      "a": 17,
+      "b": 18,
+      "score": 55,
+      "war": false,
+      "treaty": "none"
+    },
+    {
+      "a": 17,
+      "b": 19,
+      "score": -85,
+      "war": true,
+      "treaty": "hostile_undead"
+    },
+    {
+      "a": 18,
+      "b": 19,
+      "score": -85,
+      "war": true,
+      "treaty": "hostile_undead"
+    }
+  ],
+  "initial_wars_note": "Nur die aktive Untotenbedrohung ist zu Beginn feindlich; politische Feindschaft != automatischer Krieg. Einträge sind delegierte Startwerte, keine alte Lore."
+}

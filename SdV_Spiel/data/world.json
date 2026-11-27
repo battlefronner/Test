@@ -1,0 +1,1391 @@
+{
+  "units": "metres; Unreal coordinates = metres * 100; +X east, +Y north",
+  "bounds_m": [
+    0,
+    0,
+    8000,
+    8000
+  ],
+  "coast_polygon": [
+    [
+      350,
+      1000
+    ],
+    [
+      1300,
+      300
+    ],
+    [
+      4000,
+      300
+    ],
+    [
+      6300,
+      700
+    ],
+    [
+      7550,
+      2300
+    ],
+    [
+      7350,
+      3400
+    ],
+    [
+      5700,
+      3470
+    ],
+    [
+      5030,
+      3580
+    ],
+    [
+      5020,
+      3850
+    ],
+    [
+      5700,
+      4000
+    ],
+    [
+      7480,
+      4050
+    ],
+    [
+      7600,
+      5900
+    ],
+    [
+      6400,
+      7250
+    ],
+    [
+      4700,
+      7650
+    ],
+    [
+      2700,
+      7480
+    ],
+    [
+      900,
+      6650
+    ],
+    [
+      300,
+      4700
+    ],
+    [
+      500,
+      2900
+    ]
+  ],
+  "city_polygon": [
+    [
+      2250,
+      2520
+    ],
+    [
+      4700,
+      2520
+    ],
+    [
+      5600,
+      3000
+    ],
+    [
+      5600,
+      3470
+    ],
+    [
+      5020,
+      3580
+    ],
+    [
+      5020,
+      3850
+    ],
+    [
+      5600,
+      4000
+    ],
+    [
+      5600,
+      5300
+    ],
+    [
+      2250,
+      5300
+    ]
+  ],
+  "districts": [
+    {
+      "id": "west",
+      "name": "Westliches Umland",
+      "bounds": [
+        0,
+        0,
+        2250,
+        6000
+      ],
+      "classification": "descriptive working label; bounds indicate planning extents not ownership"
+    },
+    {
+      "id": "outer_w",
+      "name": "Äußerer Westbezirk",
+      "bounds": [
+        2250,
+        2520,
+        3000,
+        4200
+      ],
+      "classification": "descriptive working label; bounds indicate planning extents not ownership"
+    },
+    {
+      "id": "lower",
+      "name": "Unterstadt",
+      "bounds": [
+        3000,
+        2520,
+        4400,
+        3350
+      ],
+      "classification": "descriptive working label; bounds indicate planning extents not ownership"
+    },
+    {
+      "id": "port",
+      "name": "Hafen und Werkstätten",
+      "bounds": [
+        4400,
+        2520,
+        5600,
+        4300
+      ],
+      "classification": "descriptive working label; bounds indicate planning extents not ownership"
+    },
+    {
+      "id": "trade",
+      "name": "Handelsviertel",
+      "bounds": [
+        3300,
+        3350,
+        4800,
+        4300
+      ],
+      "classification": "descriptive working label; bounds indicate planning extents not ownership"
+    },
+    {
+      "id": "royal",
+      "name": "Königlicher Bezirk",
+      "bounds": [
+        3500,
+        4300,
+        4400,
+        5300
+      ],
+      "classification": "descriptive working label; bounds indicate planning extents not ownership"
+    },
+    {
+      "id": "court",
+      "name": "Gerichtsbezirk",
+      "bounds": [
+        4400,
+        4300,
+        4900,
+        5300
+      ],
+      "classification": "descriptive working label; bounds indicate planning extents not ownership"
+    },
+    {
+      "id": "learn",
+      "name": "Arkane Hallen",
+      "bounds": [
+        2250,
+        4200,
+        3500,
+        5300
+      ],
+      "classification": "descriptive working label; bounds indicate planning extents not ownership"
+    },
+    {
+      "id": "ruins",
+      "name": "Östliches Ruinenviertel",
+      "bounds": [
+        4900,
+        4300,
+        5600,
+        5300
+      ],
+      "classification": "descriptive working label; bounds indicate planning extents not ownership"
+    },
+    {
+      "id": "north",
+      "name": "Nördliches Hochland",
+      "bounds": [
+        0,
+        5300,
+        8000,
+        8000
+      ],
+      "classification": "descriptive working label; bounds indicate planning extents not ownership"
+    },
+    {
+      "id": "south",
+      "name": "Südliches Felsland",
+      "bounds": [
+        0,
+        0,
+        8000,
+        2520
+      ],
+      "classification": "descriptive working label; bounds indicate planning extents not ownership"
+    },
+    {
+      "id": "east",
+      "name": "Östliches Umland",
+      "bounds": [
+        5600,
+        2520,
+        8000,
+        6500
+      ],
+      "classification": "descriptive working label; bounds indicate planning extents not ownership"
+    }
+  ],
+  "locations": [
+    {
+      "id": "start",
+      "name": "Reiseweg vor der Metropole",
+      "region": "west",
+      "x_m": 1250,
+      "y_m": 3500,
+      "z_m": 40,
+      "initial_controller": 0,
+      "type": "road",
+      "layout": "Start des Reisenden; Raststelle, Weggabelung",
+      "source_status": "delegated_v17_coordinates_and_layout",
+      "initial_safety": 55,
+      "initial_condition": 90,
+      "access_policy": "public"
+    },
+    {
+      "id": "west_gate",
+      "name": "Westtor",
+      "region": "outer_w",
+      "x_m": 2250,
+      "y_m": 3500,
+      "z_m": 36,
+      "initial_controller": 17,
+      "type": "gate",
+      "layout": "Zoll und Zugang; Kontrollposten der Miliz",
+      "source_status": "delegated_v17_coordinates_and_layout",
+      "initial_safety": 70,
+      "initial_condition": 90,
+      "access_policy": "public"
+    },
+    {
+      "id": "miliz_hq",
+      "name": "Befestigter Handelskomplex der Miliz",
+      "region": "outer_w",
+      "x_m": 2520,
+      "y_m": 3660,
+      "z_m": 38,
+      "initial_controller": 17,
+      "type": "hq",
+      "layout": "Ehemaliger ziviler Markt, Galerien, Hallen, Lazarett, Rat, Lager",
+      "source_status": "delegated_v17_coordinates_and_layout",
+      "initial_safety": 70,
+      "initial_condition": 90,
+      "access_policy": "visitor_and_role_check"
+    },
+    {
+      "id": "market",
+      "name": "Äußerer Markt",
+      "region": "outer_w",
+      "x_m": 2760,
+      "y_m": 3500,
+      "z_m": 35,
+      "initial_controller": 17,
+      "type": "market",
+      "layout": "Waren, Handwerk, Tavernenzugang",
+      "source_status": "delegated_v17_coordinates_and_layout",
+      "initial_safety": 70,
+      "initial_condition": 90,
+      "access_policy": "public"
+    },
+    {
+      "id": "merc_hq",
+      "name": "Befestigte Söldnertaverne",
+      "region": "outer_w",
+      "x_m": 2740,
+      "y_m": 3060,
+      "z_m": 32,
+      "initial_controller": 12,
+      "type": "hq",
+      "layout": "Schankraum, Übungsplatz, Auftragsbrett, Schlafsaal",
+      "source_status": "delegated_v17_coordinates_and_layout",
+      "initial_safety": 70,
+      "initial_condition": 90,
+      "access_policy": "visitor_and_role_check"
+    },
+    {
+      "id": "lower_entry",
+      "name": "Unterstadtzugang",
+      "region": "lower",
+      "x_m": 3250,
+      "y_m": 3050,
+      "z_m": 30,
+      "initial_controller": 13,
+      "type": "gate",
+      "layout": "Oberirdische Gassen, Kellertreppen",
+      "source_status": "delegated_v17_coordinates_and_layout",
+      "initial_safety": 45,
+      "initial_condition": 90,
+      "access_policy": "public"
+    },
+    {
+      "id": "prison",
+      "name": "Altes Gefängnis des Schwarzhändlers",
+      "region": "lower",
+      "x_m": 3600,
+      "y_m": 2890,
+      "z_m": 28,
+      "initial_controller": 13,
+      "type": "hq",
+      "layout": "Hof, kontrollierter Zugang, Zellen, Handelszimmer",
+      "source_status": "delegated_v17_coordinates_and_layout",
+      "initial_safety": 45,
+      "initial_condition": 90,
+      "access_policy": "permission_or_quest"
+    },
+    {
+      "id": "sewer",
+      "name": "Kanaleingang",
+      "region": "lower",
+      "x_m": 3420,
+      "y_m": 2770,
+      "z_m": 26,
+      "initial_controller": 13,
+      "type": "entrance",
+      "layout": "Treppe zum separaten Kanalnetz",
+      "source_status": "delegated_v17_coordinates_and_layout",
+      "initial_safety": 45,
+      "initial_condition": 90,
+      "access_policy": "public"
+    },
+    {
+      "id": "schinder",
+      "name": "Arbeitsraum des Schinders",
+      "region": "lower",
+      "x_m": 3530,
+      "y_m": 2670,
+      "z_m": 18,
+      "initial_controller": 13,
+      "type": "interior",
+      "layout": "Unterirdischer Werkraum mit separatem Zugang",
+      "source_status": "delegated_v17_coordinates_and_layout",
+      "initial_safety": 45,
+      "initial_condition": 90,
+      "access_policy": "permission_or_quest"
+    },
+    {
+      "id": "harbor",
+      "name": "Hafenbecken und Kaianlagen",
+      "region": "port",
+      "x_m": 4970,
+      "y_m": 3720,
+      "z_m": 4,
+      "initial_controller": 1,
+      "type": "market",
+      "layout": "Kaimauer, Güterlager, Landhandel; kaum Seespiel",
+      "source_status": "delegated_v17_coordinates_and_layout",
+      "initial_safety": 70,
+      "initial_condition": 90,
+      "access_policy": "public"
+    },
+    {
+      "id": "conclave",
+      "name": "Palast der Münzen",
+      "region": "trade",
+      "x_m": 4350,
+      "y_m": 3840,
+      "z_m": 47,
+      "initial_controller": 14,
+      "type": "hq",
+      "layout": "Kassenhalle, Tresor, Archive, kontrollierter Hof",
+      "source_status": "delegated_v17_coordinates_and_layout",
+      "initial_safety": 70,
+      "initial_condition": 90,
+      "access_policy": "visitor_and_role_check"
+    },
+    {
+      "id": "royal_gate",
+      "name": "Äußeres Burgtor",
+      "region": "royal",
+      "x_m": 3980,
+      "y_m": 4490,
+      "z_m": 65,
+      "initial_controller": 1,
+      "type": "gate",
+      "layout": "Zugang zur königlichen Festung",
+      "source_status": "delegated_v17_coordinates_and_layout",
+      "initial_safety": 70,
+      "initial_condition": 90,
+      "access_policy": "public"
+    },
+    {
+      "id": "castle",
+      "name": "Königsburg",
+      "region": "royal",
+      "x_m": 4070,
+      "y_m": 4690,
+      "z_m": 78,
+      "initial_controller": 1,
+      "type": "hq",
+      "layout": "Turm, innerer Hof, Audienz, Kaserne; Kuppel nur innere Mauer",
+      "source_status": "delegated_v17_coordinates_and_layout",
+      "initial_safety": 70,
+      "initial_condition": 90,
+      "access_policy": "permission_or_quest"
+    },
+    {
+      "id": "order",
+      "name": "Ordenskathedrale",
+      "region": "royal",
+      "x_m": 3650,
+      "y_m": 4570,
+      "z_m": 59,
+      "initial_controller": 2,
+      "type": "hq",
+      "layout": "Halle, Behandlungsraum, Katakombenzugang",
+      "source_status": "delegated_v17_coordinates_and_layout",
+      "initial_safety": 70,
+      "initial_condition": 90,
+      "access_policy": "visitor_and_role_check"
+    },
+    {
+      "id": "court",
+      "name": "Altes Gerichtsgebäude",
+      "region": "court",
+      "x_m": 4640,
+      "y_m": 4420,
+      "z_m": 55,
+      "initial_controller": 4,
+      "type": "hq",
+      "layout": "Gerichtshalle, Kaserne, Zellen",
+      "source_status": "delegated_v17_coordinates_and_layout",
+      "initial_safety": 70,
+      "initial_condition": 90,
+      "access_policy": "visitor_and_role_check"
+    },
+    {
+      "id": "guard",
+      "name": "Halle der Eisernen Garde",
+      "region": "court",
+      "x_m": 4730,
+      "y_m": 4770,
+      "z_m": 67,
+      "initial_controller": 5,
+      "type": "hq",
+      "layout": "Übungshof, Kommando, Gardistenquartiere",
+      "source_status": "delegated_v17_coordinates_and_layout",
+      "initial_safety": 70,
+      "initial_condition": 90,
+      "access_policy": "permission_or_quest"
+    },
+    {
+      "id": "arkaneum",
+      "name": "Arkaneum",
+      "region": "learn",
+      "x_m": 3370,
+      "y_m": 4740,
+      "z_m": 64,
+      "initial_controller": 7,
+      "type": "hq",
+      "layout": "Steintor, Golem, Lehrsaal, Labor, Hof",
+      "source_status": "delegated_v17_coordinates_and_layout",
+      "initial_safety": 70,
+      "initial_condition": 90,
+      "access_policy": "visitor_and_role_check"
+    },
+    {
+      "id": "aetherdom",
+      "name": "Ätherdom",
+      "region": "learn",
+      "x_m": 3000,
+      "y_m": 4490,
+      "z_m": 57,
+      "initial_controller": 8,
+      "type": "hq",
+      "layout": "Öffentliche Halle, Arena, Nebenräume",
+      "source_status": "delegated_v17_coordinates_and_layout",
+      "initial_safety": 70,
+      "initial_condition": 90,
+      "access_policy": "visitor_and_role_check"
+    },
+    {
+      "id": "ruin_gate",
+      "name": "Ruinenzugang",
+      "region": "ruins",
+      "x_m": 5000,
+      "y_m": 4670,
+      "z_m": 43,
+      "initial_controller": 0,
+      "type": "gate",
+      "layout": "Überwachte Grenze zu zerstörten Gebäuden",
+      "source_status": "delegated_v17_coordinates_and_layout",
+      "initial_safety": 25,
+      "initial_condition": 45,
+      "access_policy": "public"
+    },
+    {
+      "id": "shadow",
+      "name": "Versteck der Nachtschatten",
+      "region": "ruins",
+      "x_m": 5310,
+      "y_m": 4970,
+      "z_m": 38,
+      "initial_controller": 9,
+      "type": "hq",
+      "layout": "Ruinenhof, versteckte Kammern, Blutbecken",
+      "source_status": "delegated_v17_coordinates_and_layout",
+      "initial_safety": 25,
+      "initial_condition": 45,
+      "access_policy": "permission_or_quest"
+    },
+    {
+      "id": "library",
+      "name": "Geheime Bibliothek",
+      "region": "ruins",
+      "x_m": 5120,
+      "y_m": 4900,
+      "z_m": 41,
+      "initial_controller": 15,
+      "type": "hq",
+      "layout": "Verborgener Eingang, Bücherhalle, Rückzugsgang",
+      "source_status": "delegated_v17_coordinates_and_layout",
+      "initial_safety": 25,
+      "initial_condition": 45,
+      "access_policy": "permission_or_quest"
+    },
+    {
+      "id": "machine",
+      "name": "Werkhallen des Maschinen-Clans",
+      "region": "port",
+      "x_m": 4790,
+      "y_m": 3220,
+      "z_m": 17,
+      "initial_controller": 6,
+      "type": "hq",
+      "layout": "Werkstatt, Kassettenlager, Maschinenhof",
+      "source_status": "delegated_v17_coordinates_and_layout",
+      "initial_safety": 70,
+      "initial_condition": 90,
+      "access_policy": "visitor_and_role_check"
+    },
+    {
+      "id": "east_gate",
+      "name": "Osttor",
+      "region": "port",
+      "x_m": 5570,
+      "y_m": 4210,
+      "z_m": 29,
+      "initial_controller": 1,
+      "type": "gate",
+      "layout": "Straßenanschluss nördlich der Hafenbucht",
+      "source_status": "delegated_v17_coordinates_and_layout",
+      "initial_safety": 70,
+      "initial_condition": 90,
+      "access_policy": "public"
+    },
+    {
+      "id": "north_gate",
+      "name": "Nordtor",
+      "region": "learn",
+      "x_m": 3200,
+      "y_m": 5250,
+      "z_m": 84,
+      "initial_controller": 1,
+      "type": "gate",
+      "layout": "Straße ins Hochland",
+      "source_status": "delegated_v17_coordinates_and_layout",
+      "initial_safety": 70,
+      "initial_condition": 90,
+      "access_policy": "public"
+    },
+    {
+      "id": "south_gate",
+      "name": "Südtor",
+      "region": "lower",
+      "x_m": 4000,
+      "y_m": 2520,
+      "z_m": 27,
+      "initial_controller": 1,
+      "type": "gate",
+      "layout": "Straße zu Durnachs Ruh",
+      "source_status": "delegated_v17_coordinates_and_layout",
+      "initial_safety": 45,
+      "initial_condition": 90,
+      "access_policy": "public"
+    },
+    {
+      "id": "graf",
+      "name": "Herrensitz des Grafen",
+      "region": "west",
+      "x_m": 1570,
+      "y_m": 4380,
+      "z_m": 73,
+      "initial_controller": 3,
+      "type": "hq",
+      "layout": "Hof, Wohntrakt, Kommandoraum, Stall, Befestigung",
+      "source_status": "delegated_v17_coordinates_and_layout",
+      "initial_safety": 70,
+      "initial_condition": 90,
+      "access_policy": "visitor_and_role_check"
+    },
+    {
+      "id": "village_w",
+      "name": "Westliches Dorf",
+      "region": "west",
+      "x_m": 1140,
+      "y_m": 3000,
+      "z_m": 32,
+      "initial_controller": 18,
+      "type": "village",
+      "layout": "Bauernhöfe, Schmiede, Vorrat, Dorfplatz",
+      "source_status": "delegated_v17_coordinates_and_layout",
+      "initial_safety": 70,
+      "initial_condition": 90,
+      "access_policy": "public"
+    },
+    {
+      "id": "village_n",
+      "name": "Nördliches Dorf",
+      "region": "north",
+      "x_m": 3050,
+      "y_m": 6050,
+      "z_m": 180,
+      "initial_controller": 18,
+      "type": "village",
+      "layout": "Hochlandrand, Holz und Vorräte",
+      "source_status": "delegated_v17_coordinates_and_layout",
+      "initial_safety": 70,
+      "initial_condition": 90,
+      "access_policy": "public"
+    },
+    {
+      "id": "village_s",
+      "name": "Südliches Dorf",
+      "region": "south",
+      "x_m": 3820,
+      "y_m": 1850,
+      "z_m": 46,
+      "initial_controller": 18,
+      "type": "village",
+      "layout": "Felder, Karawanenhalt",
+      "source_status": "delegated_v17_coordinates_and_layout",
+      "initial_safety": 70,
+      "initial_condition": 90,
+      "access_policy": "public"
+    },
+    {
+      "id": "village_e",
+      "name": "Östliches Dorf",
+      "region": "east",
+      "x_m": 6170,
+      "y_m": 4580,
+      "z_m": 48,
+      "initial_controller": 18,
+      "type": "village",
+      "layout": "Ackerland und Straßennetz",
+      "source_status": "delegated_v17_coordinates_and_layout",
+      "initial_safety": 70,
+      "initial_condition": 90,
+      "access_policy": "public"
+    },
+    {
+      "id": "barbaren",
+      "name": "Lager der Blutstämme",
+      "region": "north",
+      "x_m": 3910,
+      "y_m": 6800,
+      "z_m": 390,
+      "initial_controller": 10,
+      "type": "hq",
+      "layout": "Stammeslager, Übungsfläche, Jagdwege",
+      "source_status": "delegated_v17_coordinates_and_layout",
+      "initial_safety": 70,
+      "initial_condition": 90,
+      "access_policy": "visitor_and_role_check"
+    },
+    {
+      "id": "durnach",
+      "name": "Durnachs Ruh",
+      "region": "south",
+      "x_m": 4170,
+      "y_m": 1100,
+      "z_m": 72,
+      "initial_controller": 11,
+      "type": "hq",
+      "layout": "Karawanserei, Basar, Unterkunft, Pferdehof",
+      "source_status": "delegated_v17_coordinates_and_layout",
+      "initial_safety": 70,
+      "initial_condition": 90,
+      "access_policy": "visitor_and_role_check"
+    },
+    {
+      "id": "forge",
+      "name": "Zyklopenschmiede",
+      "region": "west",
+      "x_m": 1780,
+      "y_m": 2250,
+      "z_m": 80,
+      "initial_controller": 16,
+      "type": "hq",
+      "layout": "Große Tore, Esse, Erz- und Kohlelager, Hof",
+      "source_status": "delegated_v17_coordinates_and_layout",
+      "initial_safety": 70,
+      "initial_condition": 90,
+      "access_policy": "visitor_and_role_check"
+    },
+    {
+      "id": "crypt",
+      "name": "Krypta des Nekromanten",
+      "region": "east",
+      "x_m": 6450,
+      "y_m": 5690,
+      "z_m": 84,
+      "initial_controller": 19,
+      "type": "hq",
+      "layout": "Abgelegene Anlage, Werkstatt, Ritualkammer, Rückzugsraum",
+      "source_status": "delegated_v17_coordinates_and_layout",
+      "initial_safety": 20,
+      "initial_condition": 70,
+      "access_policy": "permission_or_quest"
+    },
+    {
+      "id": "marsh",
+      "name": "Feuchtgebiet",
+      "region": "east",
+      "x_m": 6400,
+      "y_m": 5000,
+      "z_m": 18,
+      "initial_controller": 0,
+      "type": "wild",
+      "layout": "Übergang zur Krypta; begrenzte Untotenpräsenz",
+      "source_status": "delegated_v17_coordinates_and_layout",
+      "initial_safety": 55,
+      "initial_condition": 90,
+      "access_policy": "public"
+    },
+    {
+      "id": "wood",
+      "name": "Westwald",
+      "region": "west",
+      "x_m": 850,
+      "y_m": 4070,
+      "z_m": 80,
+      "initial_controller": 0,
+      "type": "wild",
+      "layout": "Jagd, Holz, Nebenwege",
+      "source_status": "delegated_v17_coordinates_and_layout",
+      "initial_safety": 55,
+      "initial_condition": 90,
+      "access_policy": "public"
+    },
+    {
+      "id": "south_hills",
+      "name": "Südliche Felshänge",
+      "region": "south",
+      "x_m": 5130,
+      "y_m": 1700,
+      "z_m": 170,
+      "initial_controller": 0,
+      "type": "wild",
+      "layout": "Trockene Hänge und sichere Wege",
+      "source_status": "delegated_v17_coordinates_and_layout",
+      "initial_safety": 55,
+      "initial_condition": 90,
+      "access_policy": "public"
+    },
+    {
+      "id": "north_pass",
+      "name": "Hochlandpass",
+      "region": "north",
+      "x_m": 3340,
+      "y_m": 6500,
+      "z_m": 280,
+      "initial_controller": 0,
+      "type": "wild",
+      "layout": "Engpass, Jagd, Transport",
+      "source_status": "delegated_v17_coordinates_and_layout",
+      "initial_safety": 55,
+      "initial_condition": 90,
+      "access_policy": "public"
+    },
+    {
+      "id": "ruin_court",
+      "name": "Verlassener Ruinenhof",
+      "region": "ruins",
+      "x_m": 5010,
+      "y_m": 4790,
+      "z_m": 40,
+      "initial_controller": 0,
+      "type": "ruin",
+      "layout": "Kleiner handgestalteter Schauplatz, Gefahr",
+      "source_status": "delegated_v17_coordinates_and_layout",
+      "initial_safety": 25,
+      "initial_condition": 45,
+      "access_policy": "public"
+    },
+    {
+      "id": "west_farm",
+      "name": "Felder am Westweg",
+      "region": "west",
+      "x_m": 1740,
+      "y_m": 3240,
+      "z_m": 34,
+      "initial_controller": 18,
+      "type": "farm",
+      "layout": "Ernte, Hoflager, Wirtschaftsbezug",
+      "source_status": "delegated_v17_coordinates_and_layout",
+      "initial_safety": 55,
+      "initial_condition": 90,
+      "access_policy": "public"
+    }
+  ],
+  "connections": [
+    {
+      "a": "start",
+      "b": "west_gate",
+      "type": "road",
+      "length_m": 1150,
+      "id": "start:west_gate",
+      "initial_safety": 55,
+      "initial_condition": 90,
+      "access": "public"
+    },
+    {
+      "a": "start",
+      "b": "village_w",
+      "type": "road",
+      "length_m": 589,
+      "id": "start:village_w",
+      "initial_safety": 55,
+      "initial_condition": 90,
+      "access": "public"
+    },
+    {
+      "a": "village_w",
+      "b": "west_farm",
+      "type": "road",
+      "length_m": 743,
+      "id": "village_w:west_farm",
+      "initial_safety": 55,
+      "initial_condition": 90,
+      "access": "public"
+    },
+    {
+      "a": "west_farm",
+      "b": "west_gate",
+      "type": "road",
+      "length_m": 658,
+      "id": "west_farm:west_gate",
+      "initial_safety": 55,
+      "initial_condition": 90,
+      "access": "public"
+    },
+    {
+      "a": "village_w",
+      "b": "forge",
+      "type": "road",
+      "length_m": 1134,
+      "id": "village_w:forge",
+      "initial_safety": 70,
+      "initial_condition": 90,
+      "access": "public"
+    },
+    {
+      "a": "start",
+      "b": "graf",
+      "type": "road",
+      "length_m": 1077,
+      "id": "start:graf",
+      "initial_safety": 55,
+      "initial_condition": 90,
+      "access": "public"
+    },
+    {
+      "a": "graf",
+      "b": "wood",
+      "type": "trail",
+      "length_m": 823,
+      "id": "graf:wood",
+      "initial_safety": 55,
+      "initial_condition": 90,
+      "access": "public"
+    },
+    {
+      "a": "graf",
+      "b": "west_gate",
+      "type": "road",
+      "length_m": 1279,
+      "id": "graf:west_gate",
+      "initial_safety": 70,
+      "initial_condition": 90,
+      "access": "public"
+    },
+    {
+      "a": "west_gate",
+      "b": "miliz_hq",
+      "type": "street",
+      "length_m": 330,
+      "id": "west_gate:miliz_hq",
+      "initial_safety": 70,
+      "initial_condition": 90,
+      "access": "public"
+    },
+    {
+      "a": "miliz_hq",
+      "b": "market",
+      "type": "street",
+      "length_m": 303,
+      "id": "miliz_hq:market",
+      "initial_safety": 70,
+      "initial_condition": 90,
+      "access": "public"
+    },
+    {
+      "a": "market",
+      "b": "merc_hq",
+      "type": "street",
+      "length_m": 462,
+      "id": "market:merc_hq",
+      "initial_safety": 70,
+      "initial_condition": 90,
+      "access": "public"
+    },
+    {
+      "a": "market",
+      "b": "lower_entry",
+      "type": "street",
+      "length_m": 699,
+      "id": "market:lower_entry",
+      "initial_safety": 45,
+      "initial_condition": 90,
+      "access": "public"
+    },
+    {
+      "a": "merc_hq",
+      "b": "lower_entry",
+      "type": "street",
+      "length_m": 536,
+      "id": "merc_hq:lower_entry",
+      "initial_safety": 45,
+      "initial_condition": 90,
+      "access": "public"
+    },
+    {
+      "a": "lower_entry",
+      "b": "prison",
+      "type": "street",
+      "length_m": 404,
+      "id": "lower_entry:prison",
+      "initial_safety": 45,
+      "initial_condition": 90,
+      "access": "public"
+    },
+    {
+      "a": "lower_entry",
+      "b": "sewer",
+      "type": "street",
+      "length_m": 344,
+      "id": "lower_entry:sewer",
+      "initial_safety": 45,
+      "initial_condition": 90,
+      "access": "public"
+    },
+    {
+      "a": "sewer",
+      "b": "schinder",
+      "type": "tunnel",
+      "length_m": 156,
+      "id": "sewer:schinder",
+      "initial_safety": 45,
+      "initial_condition": 90,
+      "access": "public"
+    },
+    {
+      "a": "sewer",
+      "b": "prison",
+      "type": "tunnel",
+      "length_m": 227,
+      "id": "sewer:prison",
+      "initial_safety": 45,
+      "initial_condition": 90,
+      "access": "public"
+    },
+    {
+      "a": "lower_entry",
+      "b": "south_gate",
+      "type": "street",
+      "length_m": 964,
+      "id": "lower_entry:south_gate",
+      "initial_safety": 45,
+      "initial_condition": 90,
+      "access": "public"
+    },
+    {
+      "a": "market",
+      "b": "conclave",
+      "type": "street",
+      "length_m": 1707,
+      "id": "market:conclave",
+      "initial_safety": 70,
+      "initial_condition": 90,
+      "access": "public"
+    },
+    {
+      "a": "conclave",
+      "b": "royal_gate",
+      "type": "street",
+      "length_m": 785,
+      "id": "conclave:royal_gate",
+      "initial_safety": 70,
+      "initial_condition": 90,
+      "access": "public"
+    },
+    {
+      "a": "royal_gate",
+      "b": "castle",
+      "type": "restricted",
+      "length_m": 230,
+      "id": "royal_gate:castle",
+      "initial_safety": 70,
+      "initial_condition": 90,
+      "access": "permission_or_quest"
+    },
+    {
+      "a": "royal_gate",
+      "b": "order",
+      "type": "street",
+      "length_m": 357,
+      "id": "royal_gate:order",
+      "initial_safety": 70,
+      "initial_condition": 90,
+      "access": "public"
+    },
+    {
+      "a": "royal_gate",
+      "b": "court",
+      "type": "street",
+      "length_m": 697,
+      "id": "royal_gate:court",
+      "initial_safety": 70,
+      "initial_condition": 90,
+      "access": "public"
+    },
+    {
+      "a": "court",
+      "b": "guard",
+      "type": "street",
+      "length_m": 379,
+      "id": "court:guard",
+      "initial_safety": 70,
+      "initial_condition": 90,
+      "access": "public"
+    },
+    {
+      "a": "market",
+      "b": "aetherdom",
+      "type": "street",
+      "length_m": 1070,
+      "id": "market:aetherdom",
+      "initial_safety": 70,
+      "initial_condition": 90,
+      "access": "public"
+    },
+    {
+      "a": "aetherdom",
+      "b": "arkaneum",
+      "type": "street",
+      "length_m": 469,
+      "id": "aetherdom:arkaneum",
+      "initial_safety": 70,
+      "initial_condition": 90,
+      "access": "public"
+    },
+    {
+      "a": "arkaneum",
+      "b": "north_gate",
+      "type": "street",
+      "length_m": 564,
+      "id": "arkaneum:north_gate",
+      "initial_safety": 70,
+      "initial_condition": 90,
+      "access": "public"
+    },
+    {
+      "a": "arkaneum",
+      "b": "order",
+      "type": "street",
+      "length_m": 344,
+      "id": "arkaneum:order",
+      "initial_safety": 70,
+      "initial_condition": 90,
+      "access": "public"
+    },
+    {
+      "a": "order",
+      "b": "castle",
+      "type": "street_restricted",
+      "length_m": 459,
+      "id": "order:castle",
+      "initial_safety": 70,
+      "initial_condition": 90,
+      "access": "permission_or_quest"
+    },
+    {
+      "a": "court",
+      "b": "ruin_gate",
+      "type": "street",
+      "length_m": 460,
+      "id": "court:ruin_gate",
+      "initial_safety": 25,
+      "initial_condition": 45,
+      "access": "public"
+    },
+    {
+      "a": "guard",
+      "b": "ruin_gate",
+      "type": "street",
+      "length_m": 302,
+      "id": "guard:ruin_gate",
+      "initial_safety": 25,
+      "initial_condition": 45,
+      "access": "public"
+    },
+    {
+      "a": "ruin_gate",
+      "b": "ruin_court",
+      "type": "ruin",
+      "length_m": 126,
+      "id": "ruin_gate:ruin_court",
+      "initial_safety": 25,
+      "initial_condition": 45,
+      "access": "public"
+    },
+    {
+      "a": "ruin_court",
+      "b": "shadow",
+      "type": "restricted",
+      "length_m": 367,
+      "id": "ruin_court:shadow",
+      "initial_safety": 25,
+      "initial_condition": 45,
+      "access": "permission_or_quest"
+    },
+    {
+      "a": "ruin_court",
+      "b": "library",
+      "type": "secret",
+      "length_m": 163,
+      "id": "ruin_court:library",
+      "initial_safety": 25,
+      "initial_condition": 45,
+      "access": "permission_or_quest"
+    },
+    {
+      "a": "conclave",
+      "b": "harbor",
+      "type": "street",
+      "length_m": 663,
+      "id": "conclave:harbor",
+      "initial_safety": 70,
+      "initial_condition": 90,
+      "access": "public"
+    },
+    {
+      "a": "harbor",
+      "b": "machine",
+      "type": "street",
+      "length_m": 558,
+      "id": "harbor:machine",
+      "initial_safety": 70,
+      "initial_condition": 90,
+      "access": "public"
+    },
+    {
+      "a": "machine",
+      "b": "south_gate",
+      "type": "street",
+      "length_m": 1108,
+      "id": "machine:south_gate",
+      "initial_safety": 45,
+      "initial_condition": 90,
+      "access": "public"
+    },
+    {
+      "a": "court",
+      "b": "east_gate",
+      "type": "street",
+      "length_m": 1001,
+      "id": "court:east_gate",
+      "initial_safety": 70,
+      "initial_condition": 90,
+      "access": "public"
+    },
+    {
+      "a": "ruin_gate",
+      "b": "east_gate",
+      "type": "street",
+      "length_m": 769,
+      "id": "ruin_gate:east_gate",
+      "initial_safety": 25,
+      "initial_condition": 45,
+      "access": "public"
+    },
+    {
+      "a": "east_gate",
+      "b": "village_e",
+      "type": "road",
+      "length_m": 811,
+      "id": "east_gate:village_e",
+      "initial_safety": 70,
+      "initial_condition": 90,
+      "access": "public"
+    },
+    {
+      "a": "village_e",
+      "b": "marsh",
+      "type": "trail",
+      "length_m": 503,
+      "id": "village_e:marsh",
+      "initial_safety": 55,
+      "initial_condition": 90,
+      "access": "public"
+    },
+    {
+      "a": "marsh",
+      "b": "crypt",
+      "type": "trail",
+      "length_m": 726,
+      "id": "marsh:crypt",
+      "initial_safety": 20,
+      "initial_condition": 70,
+      "access": "public"
+    },
+    {
+      "a": "north_gate",
+      "b": "village_n",
+      "type": "road",
+      "length_m": 936,
+      "id": "north_gate:village_n",
+      "initial_safety": 70,
+      "initial_condition": 90,
+      "access": "public"
+    },
+    {
+      "a": "village_n",
+      "b": "north_pass",
+      "type": "trail",
+      "length_m": 562,
+      "id": "village_n:north_pass",
+      "initial_safety": 55,
+      "initial_condition": 90,
+      "access": "public"
+    },
+    {
+      "a": "north_pass",
+      "b": "barbaren",
+      "type": "trail",
+      "length_m": 676,
+      "id": "north_pass:barbaren",
+      "initial_safety": 55,
+      "initial_condition": 90,
+      "access": "public"
+    },
+    {
+      "a": "south_gate",
+      "b": "village_s",
+      "type": "road",
+      "length_m": 798,
+      "id": "south_gate:village_s",
+      "initial_safety": 45,
+      "initial_condition": 90,
+      "access": "public"
+    },
+    {
+      "a": "village_s",
+      "b": "durnach",
+      "type": "road",
+      "length_m": 952,
+      "id": "village_s:durnach",
+      "initial_safety": 70,
+      "initial_condition": 90,
+      "access": "public"
+    },
+    {
+      "a": "durnach",
+      "b": "south_hills",
+      "type": "trail",
+      "length_m": 1189,
+      "id": "durnach:south_hills",
+      "initial_safety": 55,
+      "initial_condition": 90,
+      "access": "public"
+    },
+    {
+      "a": "village_s",
+      "b": "forge",
+      "type": "road",
+      "length_m": 2391,
+      "id": "village_s:forge",
+      "initial_safety": 70,
+      "initial_condition": 90,
+      "access": "public"
+    },
+    {
+      "a": "village_e",
+      "b": "south_hills",
+      "type": "road",
+      "length_m": 3521,
+      "id": "village_e:south_hills",
+      "initial_safety": 55,
+      "initial_condition": 90,
+      "access": "public"
+    },
+    {
+      "a": "village_n",
+      "b": "graf",
+      "type": "road",
+      "length_m": 2566,
+      "id": "village_n:graf",
+      "initial_safety": 70,
+      "initial_condition": 90,
+      "access": "public"
+    }
+  ],
+  "royal_dome": {
+    "center": [
+      4070,
+      4690
+    ],
+    "radius_m": 95,
+    "base_z_m": 78,
+    "peak_z_m": 152,
+    "rule": "first inner wall; never entire city"
+  },
+  "slice_bounds": [
+    950,
+    2500,
+    3750,
+    4150
+  ],
+  "initial_spawn": {
+    "location": "start",
+    "facing": "east",
+    "world_day": 1,
+    "hour": 7
+  }
+}

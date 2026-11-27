@@ -1,0 +1,4898 @@
+{
+  "quest_machine_version": 1,
+  "quests": [
+    {
+      "id": "Q01",
+      "title": "Vor den Toren",
+      "category": "main",
+      "faction_id": 0,
+      "giver_role": "Milizsoldat",
+      "offer_location": "west_gate",
+      "requires": [],
+      "offer_dialogue": "„Halt. Wer in die Stadt will, muss wissen, dass wir hier nicht jeden schützen können. Auf dem Westweg liegt eine umgestürzte Lieferung. Sie fehlt uns im Lager. Bring sie zurück oder sag mir, wo sie liegt. Dann hast du dir einen Platz am Feuer verdient.“",
+      "steps": [
+        {
+          "id": "Q01_S01",
+          "objective": "Erreiche das Westtor",
+          "event": "enter_location",
+          "args": {
+            "location": "west_gate"
+          },
+          "journal": "Vor mir liegt die Metropole. Am Westtor kann ich nach Hilfe fragen."
+        },
+        {
+          "id": "Q01_S02",
+          "objective": "Sprich mit der Wache",
+          "event": "dialogue_complete",
+          "args": {
+            "role": "Milizsoldat",
+            "node": "q01_offer",
+            "resolve_rule": "available existing role at location/current HQ; temporary assignment from existing roster; fallback signed record or authorized replacement; never create unique duplicate"
+          },
+          "journal": "Die Miliz vermisst einen Vorratstransport auf dem Westweg."
+        },
+        {
+          "id": "Q01_S03",
+          "objective": "Untersuche die Lieferung am Westweg",
+          "event": "inspect",
+          "args": {
+            "location": "west_farm",
+            "object": "q01_supply_crate"
+          },
+          "journal": "Die Lieferung wurde zurückgelassen. In der Nähe können Untote sein."
+        },
+        {
+          "id": "Q01_S04",
+          "objective": "Bringe die Ware zurück oder melde den Fund",
+          "event": "choice_resolved",
+          "args": {
+            "choice": "q01_supply",
+            "allowed": [
+              "return",
+              "report",
+              "assist"
+            ]
+          },
+          "journal": "Ich kann die Lieferung selbst bergen oder den Fund melden."
+        },
+        {
+          "id": "Q01_S05",
+          "objective": "Melde dich im Miliz-Hauptquartier",
+          "event": "dialogue_complete",
+          "args": {
+            "role": "Miliz-Hauptmann",
+            "location": "miliz_hq",
+            "node": "q01_turnin",
+            "resolve_rule": "available existing role at location/current HQ; temporary assignment from existing roster; fallback signed record or authorized replacement; never create unique duplicate"
+          },
+          "journal": "Im Handelskomplex erfahre ich, wie es weitergeht."
+        }
+      ],
+      "choices": [
+        {
+          "id": "q01_supply",
+          "options": [
+            {
+              "id": "return",
+              "condition": "crate_in_inventory",
+              "effect": "deliver 4 food; +5 faction17 rep; reward bonus 15 copper"
+            },
+            {
+              "id": "report",
+              "condition": "crate_inspected",
+              "effect": "militia dispatch recovery; no loot needed; +2 rep"
+            },
+            {
+              "id": "assist",
+              "condition": "militia_recovery_arrived",
+              "effect": "escort recovery party; +4 rep; bonus 10 copper"
+            }
+          ]
+        }
+      ],
+      "completion_dialogue": "„Gut. Das war mehr Hilfe, als manche liefern, die seit Jahren hier wohnen. Hier ist ein kleiner Lohn. Du schuldest uns nichts. Wenn du bleiben willst, frag im Hof nach Arbeit.“",
+      "rewards": {
+        "xp": 150,
+        "copper": 35,
+        "items": {
+          "club": 1,
+          "bandage": 1
+        },
+        "rep": {
+          "17": 5
+        }
+      },
+      "fail_and_recovery": "Wache/Questgeber tot: nächster Milizsoldat am Tor, danach Hauptmann im HQ. Kiste zerstört: Fund melden. Bei Wasted bleibt crate_inspected gesetzt; Recovery-Trupp kann sie sichern. Kein Pflichtkampf.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored quest; existing canon roles and places",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "Q02",
+      "title": "Ein Platz am Feuer",
+      "category": "main",
+      "faction_id": 0,
+      "giver_role": "Miliz-Hauptmann",
+      "offer_location": "miliz_hq",
+      "requires": [
+        "Q01"
+      ],
+      "offer_dialogue": "„Wir haben Händler, Verwundete, Familien und Kämpfer unter einem Dach. Das funktioniert nur, wenn jeder seinen Teil beiträgt. Hilf dort, wo du kannst.“",
+      "steps": [
+        {
+          "id": "Q02_S01",
+          "objective": "Erkunde Hof, Lager und Lazarett",
+          "event": "visit_all",
+          "args": {
+            "locations": [
+              "miliz_hq"
+            ],
+            "stations": [
+              "courtyard",
+              "storage",
+              "infirmary"
+            ]
+          },
+          "journal": "Der alte Markt ist heute ein Zufluchtsort und Hauptquartier."
+        },
+        {
+          "id": "Q02_S02",
+          "objective": "Erledige eine freiwillige Hilfsaufgabe",
+          "event": "choice_resolved",
+          "args": {
+            "choice": "q02_help",
+            "allowed": [
+              "medicine",
+              "supplies",
+              "watch"
+            ]
+          },
+          "journal": "Ich kann im Lazarett, beim Lager oder bei der Wache helfen."
+        },
+        {
+          "id": "Q02_S03",
+          "objective": "Berichte dem Hauptmann",
+          "event": "dialogue_complete",
+          "args": {
+            "role": "Miliz-Hauptmann",
+            "node": "q02_turnin",
+            "resolve_rule": "available existing role at location/current HQ; temporary assignment from existing roster; fallback signed record or authorized replacement; never create unique duplicate"
+          },
+          "journal": "Ich habe einen ersten Beitrag geleistet."
+        }
+      ],
+      "choices": [
+        {
+          "id": "q02_help",
+          "options": [
+            {
+              "id": "medicine",
+              "condition": "deliver one bandage or assist infirmary 60s",
+              "effect": "infirmary stock +1 if delivered; common Q02 reward unlocks services"
+            },
+            {
+              "id": "supplies",
+              "condition": "move 2 food from allocated crate to storage",
+              "effect": "stock +2; common Q02 reward unlocks services"
+            },
+            {
+              "id": "watch",
+              "condition": "hold marked gate post for 60s; respond to any hostile",
+              "effect": "local safety +2; common Q02 reward unlocks services"
+            }
+          ]
+        }
+      ],
+      "completion_dialogue": "„Du bist hier willkommen. Mitgliedschaft ist eine andere Sache. Du kannst als freier Mensch bleiben.“",
+      "rewards": {
+        "xp": 200,
+        "copper": 55,
+        "rep": {
+          "17": 5
+        },
+        "unlock": [
+          "visiting_light_priest_teacher",
+          "miliz_trade",
+          "miliz_combat_training"
+        ]
+      },
+      "fail_and_recovery": "Keine Hilfsaufgabe erfordert eigene Ausgaben; Ersatzmaterial am Lager, Wache auch ohne Feindkontakt abschließbar. Lehrer nach Abschluss aller Varianten erreichbar.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored quest; existing canon roles and places",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "Q03",
+      "title": "Was die Stadt verschweigt",
+      "category": "main",
+      "faction_id": 0,
+      "giver_role": "Miliz-Hauptmann",
+      "offer_location": "miliz_hq",
+      "requires": [
+        "Q02"
+      ],
+      "offer_dialogue": "„Es fehlen Menschen und Waren. Nicht alles lässt sich mit Zombies erklären. Unten weiß man manchmal mehr als am Hof. Frag nach, aber versprich niemandem etwas in unserem Namen.“",
+      "steps": [
+        {
+          "id": "Q03_S01",
+          "objective": "Erreiche die Unterstadt",
+          "event": "enter_location",
+          "args": {
+            "location": "lower_entry"
+          },
+          "journal": "In der Unterstadt suche ich nach Hinweisen."
+        },
+        {
+          "id": "Q03_S02",
+          "objective": "Hole zwei unabhängige Aussagen ein",
+          "event": "known_facts_count",
+          "args": {
+            "facts": [
+              "q03_market_report",
+              "q03_prison_report",
+              "q03_schinder_report"
+            ],
+            "min": 2
+          },
+          "journal": "Händler, Schwarzhändler und Schinder können verschiedene Informationen haben."
+        },
+        {
+          "id": "Q03_S03",
+          "objective": "Entscheide, welche Aussagen du meldest",
+          "event": "choice_resolved",
+          "args": {
+            "choice": "q03_report",
+            "allowed": [
+              "full",
+              "limited",
+              "neutral"
+            ]
+          },
+          "journal": "Ich entscheide, was ich weitergebe."
+        }
+      ],
+      "choices": [
+        {
+          "id": "q03_report",
+          "options": [
+            {
+              "id": "full",
+              "condition": "two facts known",
+              "effect": "share known facts with militia; rep17+5"
+            },
+            {
+              "id": "limited",
+              "condition": "two facts known",
+              "effect": "share plague evidence only; rep13+3"
+            },
+            {
+              "id": "neutral",
+              "condition": "two facts known",
+              "effect": "retain notes; deliver general safety report"
+            }
+          ]
+        }
+      ],
+      "completion_dialogue": "„Also haben wir mehr als eine Gefahr. Ich werde den Rat informieren. Den Rest musst du selbst beurteilen.“",
+      "rewards": {
+        "xp": 250,
+        "copper": 60
+      },
+      "fail_and_recovery": "Gefängnis geschlossen: Aussage über öffentlichen Handelskontakt; Schinder nicht erreichbar: Markt und Gefängnis; falls nur ein Standort zugänglich, Milizbericht als Ersatzfakt nach 6h. Keine neue erfundene Schuldzuweisung.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored quest; existing canon roles and places",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "Q04",
+      "title": "Der Preis der Ordnung",
+      "category": "main",
+      "faction_id": 0,
+      "giver_role": "Miliz-Hauptmann",
+      "offer_location": "miliz_hq",
+      "requires": [
+        "Q03"
+      ],
+      "offer_dialogue": "„Der König will Gehorsam. Der Graf verlangt Veränderungen. Beide sagen, sie schützen die Menschen. Geh hin und hör ihnen zu. Wir werden keine Stadtviertel für ihre Eitelkeit opfern.“",
+      "steps": [
+        {
+          "id": "Q04_S01",
+          "objective": "Suche je eine offizielle Stimme von Königreich und Graf",
+          "event": "known_facts_count",
+          "args": {
+            "facts": [
+              "royal_position",
+              "graf_position"
+            ],
+            "min": 2
+          },
+          "journal": "Die Haltung beider Seiten muss bekannt sein."
+        },
+        {
+          "id": "Q04_S02",
+          "objective": "Kehre zum Rat oder einem anderen neutralen Vermittler zurück",
+          "event": "choice_resolved",
+          "args": {
+            "choice": "q04_position",
+            "allowed": [
+              "royal",
+              "graf",
+              "neutral"
+            ]
+          },
+          "journal": "Ich kann Partei ergreifen oder unabhängig bleiben."
+        }
+      ],
+      "choices": [
+        {
+          "id": "q04_position",
+          "options": [
+            {
+              "id": "royal",
+              "condition": "both positions known",
+              "effect": "rep1+10; rep3-5; no forced membership"
+            },
+            {
+              "id": "graf",
+              "condition": "both positions known",
+              "effect": "rep3+10; rep1-5; no forced membership"
+            },
+            {
+              "id": "neutral",
+              "condition": "both positions known",
+              "effect": "rep17+5; remain independent"
+            }
+          ]
+        }
+      ],
+      "completion_dialogue": "„Deine Haltung ist bekannt. Ob sie sich bewährt, werden die nächsten Wochen zeigen.“",
+      "rewards": {
+        "xp": 350,
+        "copper": 80
+      },
+      "fail_and_recovery": "König/Graf nicht zugänglich: vorhandene Offiziere, Nachfolger oder offizielle Schriftstücke; keine Zwangsaudienz. Kein neuer Krieg allein durch Antwort.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored quest; existing canon roles and places",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "Q05",
+      "title": "Die Quellen der Plage",
+      "category": "main",
+      "faction_id": 0,
+      "giver_role": "Lichtpriester",
+      "offer_location": "order",
+      "requires": [
+        "Q04"
+      ],
+      "offer_dialogue": "„Wir haben die Toten gebannt, doch sie kehren immer wieder. Das ist kein gewöhnlicher Friedhofsfluch. Untersuche die Spuren, bevor wir unsere Kräfte auf einen blinden Angriff verschwenden.“",
+      "steps": [
+        {
+          "id": "Q05_S01",
+          "objective": "Untersuche Spuren im Ruinenhof",
+          "event": "inspect",
+          "args": {
+            "location": "ruin_court",
+            "object": "plague_trace"
+          },
+          "journal": "Im Ruinenviertel muss es einen Hinweis auf die Plage geben."
+        },
+        {
+          "id": "Q05_S02",
+          "objective": "Untersuche den Rand des Feuchtgebiets",
+          "event": "inspect",
+          "args": {
+            "location": "marsh",
+            "object": "plague_trace_remote"
+          },
+          "journal": "Die Spuren führen aus der Metropole."
+        },
+        {
+          "id": "Q05_S03",
+          "objective": "Lass einen geeigneten Fachkundigen die Hinweise deuten",
+          "event": "dialogue_complete",
+          "args": {
+            "role_any": [
+              "Lichtpriester",
+              "Runenmagier",
+              "Meisterduellant / Bibliothekar"
+            ],
+            "node": "q05_interpret",
+            "resolve_rule": "available existing role at location/current HQ; temporary assignment from existing roster; fallback signed record or authorized replacement; never create unique duplicate"
+          },
+          "journal": "Der Zusammenhang muss geprüft werden."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Die Spuren weisen zu einer Krypta. Ein Nekromant hält die Plage aufrecht. Wir brauchen einen Weg hinein.“",
+      "rewards": {
+        "xp": 400,
+        "copper": 100,
+        "facts": [
+          "crypt_location",
+          "plague_origin"
+        ],
+        "rep": {
+          "2": 5
+        }
+      },
+      "fail_and_recovery": "Keine Pflicht, Ruinengegner zu töten; Beobachtung zählt. Fachkundiger überlebender Ersatz; notfalls Dokumentauswertung am Arkaneum durch vorhandenen Lehrling.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored quest; existing canon roles and places",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "Q06",
+      "title": "Wissen vor Gewalt",
+      "category": "main",
+      "faction_id": 0,
+      "giver_role": "Runenmagier",
+      "offer_location": "arkaneum",
+      "requires": [
+        "Q05"
+      ],
+      "offer_dialogue": "„Die Krypta ist mehr als ein Versteck. Solange ihre Arbeit fortgesetzt wird, wird ein Sieg auf der Straße nichts ändern. Wir brauchen Zugang und einen Plan.“",
+      "steps": [
+        {
+          "id": "Q06_S01",
+          "objective": "Sichere Zugangsinformationen",
+          "event": "choice_resolved",
+          "args": {
+            "choice": "q06_access",
+            "allowed": [
+              "study",
+              "scout",
+              "negotiate"
+            ]
+          },
+          "journal": "Ich kann Wissen sammeln, den Weg erkunden oder Zugang verhandeln."
+        },
+        {
+          "id": "Q06_S02",
+          "objective": "Bestätige die Lage der Werkstatt",
+          "event": "inspect",
+          "args": {
+            "location": "crypt",
+            "object": "crypt_entrance"
+          },
+          "journal": "Die Lage der Krypta ist nun greifbar."
+        }
+      ],
+      "choices": [
+        {
+          "id": "q06_access",
+          "options": [
+            {
+              "id": "study",
+              "condition": "interact archive at arkaneum or library",
+              "effect": "reveal crypt access clue"
+            },
+            {
+              "id": "scout",
+              "condition": "visit marsh and observe crypt entrance",
+              "effect": "reveal safe approach"
+            },
+            {
+              "id": "negotiate",
+              "condition": "dialogue with available faction8 or 13 contact",
+              "effect": "reveal trade route info"
+            }
+          ]
+        }
+      ],
+      "completion_dialogue": "„Jetzt kennen wir den Weg. Nicht jeder muss an vorderster Front kämpfen, aber niemand sollte glauben, der Krieg sei damit schon gewonnen.“",
+      "rewards": {
+        "xp": 450,
+        "copper": 100
+      },
+      "fail_and_recovery": "Kein notwendiger Beitritt; alle drei Wege führen zu gültigem Zugang, falls Standorte besetzt sind alternativ über Fernbericht eines vorhandenen Kundschafters.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored quest; existing canon roles and places",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "Q07",
+      "title": "Ein Tisch für Feinde",
+      "category": "main",
+      "faction_id": 0,
+      "giver_role": "Archon-Lord",
+      "offer_location": "aetherdom",
+      "requires": [
+        "Q06"
+      ],
+      "offer_dialogue": "„Wer den Frieden verlangt, muss ihn auch denen anbieten, die er verachtet. Der Ätherdom ist offen für Gespräche. Ein gemeinsamer Gegner macht uns nicht automatisch zu Freunden.“",
+      "steps": [
+        {
+          "id": "Q07_S01",
+          "objective": "Bitte mindestens drei bestehende Fraktionen um Unterstützung",
+          "event": "contact_count",
+          "args": {
+            "min": 3,
+            "exclude": [
+              19
+            ]
+          },
+          "journal": "Ich suche Hilfe gegen die Plage; kein Bündnis ist erzwungen."
+        },
+        {
+          "id": "Q07_S02",
+          "objective": "Lege vorhandene Beweise am Ätherdom vor",
+          "event": "dialogue_complete",
+          "args": {
+            "role_any": [
+              "Archon-Lord",
+              "Sentinel"
+            ],
+            "node": "q07_present",
+            "resolve_rule": "available existing role at location/current HQ; temporary assignment from existing roster; fallback signed record or authorized replacement; never create unique duplicate"
+          },
+          "journal": "Die Verhandlungen finden in einer neutraleren Halle statt."
+        },
+        {
+          "id": "Q07_S03",
+          "objective": "Entscheide über die Form der Unterstützung",
+          "event": "choice_resolved",
+          "args": {
+            "choice": "q07_cooperation",
+            "allowed": [
+              "coalition",
+              "limited",
+              "independent"
+            ]
+          },
+          "journal": "Bündnis, begrenzte Hilfe oder unabhängiges Vorgehen sind möglich."
+        }
+      ],
+      "choices": [
+        {
+          "id": "q07_cooperation",
+          "options": [
+            {
+              "id": "coalition",
+              "condition": ">=2 factions support",
+              "effect": "create temporary anti-plague joint operations contract"
+            },
+            {
+              "id": "limited",
+              "condition": ">=1 faction support",
+              "effect": "one support contract"
+            },
+            {
+              "id": "independent",
+              "condition": "three contacts attempted",
+              "effect": "allow independent progression; neutral supply contact"
+            }
+          ]
+        }
+      ],
+      "completion_dialogue": "„Die Vereinbarung steht, soweit die Beteiligten sie tragen. Du bist nicht ihr Herrscher. Geh mit dem, was dir freiwillig zugesagt wurde.“",
+      "rewards": {
+        "xp": 500,
+        "copper": 120
+      },
+      "fail_and_recovery": "Ablehnung zählt als Kontakt, damit Politik den Storykern nicht blockiert. Falls Ätherdom verloren: vorhandene Halle der Miliz als Ersatz nach Vermittlerbericht.",
+      "protected_roles": [
+        "Archon-Lord only while assigned q07 scene"
+      ],
+      "reward_once": true,
+      "source_status": "delegated v17 authored quest; existing canon roles and places",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "Q08",
+      "title": "Wege freihalten",
+      "category": "main",
+      "faction_id": 0,
+      "giver_role": "Miliz-Hauptmann",
+      "offer_location": "miliz_hq",
+      "requires": [
+        "Q07"
+      ],
+      "offer_dialogue": "„Bevor jemand in die Krypta marschiert, müssen die Dörfer und Straßen sicher sein. Eine Armee ohne Vorräte ist ein Leichenzug. Hilf, wo die Lage es verlangt.“",
+      "steps": [
+        {
+          "id": "Q08_S01",
+          "objective": "Stabilisiere zwei der bestehenden Verbindungen",
+          "event": "route_stabilized_count",
+          "args": {
+            "routes": [
+              "west_farm:west_gate",
+              "east_gate:village_e",
+              "village_e:marsh"
+            ],
+            "min": 2,
+            "safety_min": 55
+          },
+          "journal": "Zwei Wege müssen für Helfer passierbar sein."
+        },
+        {
+          "id": "Q08_S02",
+          "objective": "Melde die Versorgungslage",
+          "event": "dialogue_complete",
+          "args": {
+            "role_any": [
+              "Miliz-Hauptmann",
+              "Königlicher Quartiermeister",
+              "Legions-Quartiermeister"
+            ],
+            "node": "q08_report",
+            "resolve_rule": "available existing role at location/current HQ; temporary assignment from existing roster; fallback signed record or authorized replacement; never create unique duplicate"
+          },
+          "journal": "Die Wege sind gesichert oder ausreichend organisiert."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Das genügt für den nächsten Schritt. Wir werden die Wege nicht völlig gefahrlos machen können.“",
+      "rewards": {
+        "xp": 550,
+        "copper": 160
+      },
+      "fail_and_recovery": "Routen bereits sicher zählen. Spieler kann Eskorte, Versorgung oder Delegation wählen; fehlende Händlerlieferung durch vorhandene Vorräte ersetzen. Kein Zwang zur Armee.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored quest; existing canon roles and places",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "Q09",
+      "title": "Unter der Oberfläche",
+      "category": "main",
+      "faction_id": 0,
+      "giver_role": "Runenmagier",
+      "offer_location": "marsh",
+      "requires": [
+        "Q08"
+      ],
+      "offer_dialogue": "„Dort unten liegt die Werkstatt. Die Toten werden nicht von selbst aufhören. Du kannst angreifen, dich durchschlagen oder die Wachen umgehen. Wir brauchen die Kontrolle über den Arbeitsraum.“",
+      "steps": [
+        {
+          "id": "Q09_S01",
+          "objective": "Betritt die Krypta",
+          "event": "enter_location",
+          "args": {
+            "location": "crypt",
+            "subzone": "entry"
+          },
+          "journal": "Ich stehe vor der Krypta des Nekromanten."
+        },
+        {
+          "id": "Q09_S02",
+          "objective": "Erreiche die Werkstatt",
+          "event": "enter_location",
+          "args": {
+            "location": "crypt",
+            "subzone": "workshop"
+          },
+          "journal": "Der Arbeitsraum muss erreicht werden."
+        },
+        {
+          "id": "Q09_S03",
+          "objective": "Stoppe die laufende Erhebung",
+          "event": "interact",
+          "args": {
+            "location": "crypt",
+            "object": "plague_workshop_control",
+            "duration_s": 4
+          },
+          "journal": "Die laufende Erhebung ist unterbrochen; der Ursprung bleibt noch aktiv."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Die Werkstatt ist still. Aber der Meister-Nekromant muss die Plage endgültig beenden.“",
+      "rewards": {
+        "xp": 650,
+        "copper": 180,
+        "flags": {
+          "workshop_disabled": true
+        }
+      },
+      "fail_and_recovery": "Stealth, Kampf oder Begleitunterstützung gültig. Bei Wasted bleibt eroberte Werkstatt für 6h gesichert; wenn wieder verloren, objective wiederholbar ohne doppelte Belohnung.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored quest; existing canon roles and places",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "Q10",
+      "title": "Asche und Blut",
+      "category": "main",
+      "faction_id": 0,
+      "giver_role": "Meister-Nekromant",
+      "offer_location": "crypt",
+      "requires": [
+        "Q09"
+      ],
+      "offer_dialogue": "„Du willst, dass die Toten ruhen. Glaubst du wirklich, damit endet der Streit der Lebenden? Wenn du die Arbeit dieser Krypta beendest, wirst du sehen, was sie ohne gemeinsamen Feind tun.“",
+      "steps": [
+        {
+          "id": "Q10_S01",
+          "objective": "Stelle den Meister-Nekromanten",
+          "event": "dialogue_complete",
+          "args": {
+            "role": "Meister-Nekromant",
+            "node": "q10_confront",
+            "resolve_rule": "available existing role at location/current HQ; temporary assignment from existing roster; fallback signed record or authorized replacement; never create unique duplicate"
+          },
+          "journal": "Der Urheber der Plage ist in der Krypta."
+        },
+        {
+          "id": "Q10_S02",
+          "objective": "Erzwinge oder verhandle das Ende der Plage",
+          "event": "choice_resolved",
+          "args": {
+            "choice": "q10_end",
+            "allowed": [
+              "defeat",
+              "deal",
+              "coalition"
+            ]
+          },
+          "journal": "Jeder gültige Weg muss die Plage wirklich beenden."
+        },
+        {
+          "id": "Q10_S03",
+          "objective": "Sichere das Ende der Erhebung",
+          "event": "interact",
+          "args": {
+            "location": "crypt",
+            "object": "final_ritual_control",
+            "duration_s": 6
+          },
+          "journal": "Die letzte Quelle der Zombieplage ist stillgelegt."
+        }
+      ],
+      "choices": [
+        {
+          "id": "q10_end",
+          "options": [
+            {
+              "id": "defeat",
+              "condition": "boss HP<=0; resolve as subdued",
+              "effect": "necromancer retreats; end ritual permitted"
+            },
+            {
+              "id": "deal",
+              "condition": "q05 evidence and q09 disabled and persuasion via 2 proofs; no fee required",
+              "effect": "necromancer agrees to end; retreats"
+            },
+            {
+              "id": "coalition",
+              "condition": ">=2 active support contracts and workshop disabled",
+              "effect": "allied pressure; boss subdued or agrees"
+            }
+          ]
+        }
+      ],
+      "completion_dialogue": "„Die Toten schweigen. Geh. Die Lebenden werden ihre eigenen Kriege führen.“",
+      "rewards": {
+        "xp": 1200,
+        "copper": 400,
+        "flags": {
+          "main_completed": true,
+          "active_plague": false,
+          "endgame": true
+        }
+      },
+      "fail_and_recovery": "Nekromant bleibt erreichbar. Keine falsche alternative Endlage mit laufender Zombieplage. Bei Niederlage Wasted, Rückkehr erlaubt, der Boss kann sich bis zur nächsten Begegnung erholen.",
+      "protected_roles": [
+        "Meister-Nekromant"
+      ],
+      "reward_once": true,
+      "source_status": "delegated v17 authored quest; existing canon roles and places",
+      "completion_handler": "finish_main_end_plague"
+    },
+    {
+      "id": "Q11",
+      "title": "Die Lebenden",
+      "category": "main",
+      "faction_id": 0,
+      "giver_role": "Miliz-Hauptmann",
+      "offer_location": "miliz_hq",
+      "requires": [
+        "Q10"
+      ],
+      "offer_dialogue": "„Die Straßen sind ruhiger. Aber der König ist noch König, der Graf noch Graf, und jeder wird sich erinnern, wer ihm geholfen hat. Jetzt beginnt das, wofür wir überlebt haben.“",
+      "steps": [
+        {
+          "id": "Q11_S01",
+          "objective": "Erfahre vom Ende der Plage",
+          "event": "known_fact",
+          "args": {
+            "fact": "plague_ended"
+          },
+          "journal": "Die Zombieplage ist besiegt."
+        },
+        {
+          "id": "Q11_S02",
+          "objective": "Schließe deinen Bericht ab",
+          "event": "dialogue_complete",
+          "args": {
+            "role_any": [
+              "Miliz-Hauptmann",
+              "Archon-Lord",
+              "Der Graf",
+              "Der König"
+            ],
+            "node": "q11_epilogue",
+            "resolve_rule": "available existing role at location/current HQ; temporary assignment from existing roster; fallback signed record or authorized replacement; never create unique duplicate"
+          },
+          "journal": "Die Zukunft der Insel bleibt offen."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Du bist frei. Niemand schreibt dir vor, wem du dienen sollst.“",
+      "rewards": {
+        "xp": 350,
+        "copper": 120
+      },
+      "fail_and_recovery": "Wenn alle ursprünglichen Sprecher tot: vorhandener Nachfolger oder Rat. Endgame auch ohne Abgabe bereits aktiv.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored quest; existing canon roles and places",
+      "automatic_fact_source": "Upon Q10 final control, add plague_ended to PlayerKnowledge as direct observation; journal can show that fact immediately.",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "E01",
+      "title": "Ein neuer Preis",
+      "category": "endgame",
+      "faction_id": 0,
+      "giver_role": "Meister-Nekromant",
+      "offer_location": "crypt",
+      "requires": [
+        "Q10"
+      ],
+      "offer_dialogue": "„Du hast die Stille erzwungen. Willst du sie nun selbst brechen? Es kostet dich ein Vermögen. Und danach wirst du die Folgen tragen.“",
+      "steps": [
+        {
+          "id": "E01_S01",
+          "objective": "Kehre frühestens sieben Tage später zur Krypta zurück",
+          "event": "time_and_location",
+          "args": {
+            "location": "crypt",
+            "days_since_main": 7
+          },
+          "journal": "Eine neue Invasion wäre meine Entscheidung, nicht ein unvermeidlicher Weltzyklus."
+        },
+        {
+          "id": "E01_S02",
+          "objective": "Bestätige oder lehne das Angebot ab",
+          "event": "choice_resolved",
+          "args": {
+            "choice": "e01_pay",
+            "allowed": [
+              "pay",
+              "decline"
+            ]
+          },
+          "journal": "Die Zahlung löst eine neue Invasion aus."
+        }
+      ],
+      "choices": [
+        {
+          "id": "e01_pay",
+          "options": [
+            {
+              "id": "pay",
+              "condition": "copper>=100000 and active_plague=false",
+              "effect": "atomic debit100000; active_plague=true; spawn budget reset; invasion_count+1; repeatable E02 available"
+            },
+            {
+              "id": "decline",
+              "condition": "always",
+              "effect": "no change; offer remains available later"
+            }
+          ]
+        }
+      ],
+      "completion_dialogue": "„Dann soll es so sein.“",
+      "rewards": {},
+      "fail_and_recovery": "Zahlung einmal je Invasion-ID, nie doppelt durch Save/Load. Keine erzwungene Invasion.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored quest; existing canon roles and places",
+      "activation_conditions": {
+        "main_completed": true,
+        "active_plague": false,
+        "min_days_since_main": 7
+      },
+      "repeatable": true,
+      "instance_key": "next_invasion_id",
+      "completion_handler": "paid_invasion_choice_idempotent"
+    },
+    {
+      "id": "E02",
+      "title": "Die erneute Stille",
+      "category": "endgame",
+      "faction_id": 0,
+      "giver_role": "Meister-Nekromant",
+      "offer_location": "crypt",
+      "requires": [
+        "Q10"
+      ],
+      "offer_dialogue": "„Du hast sie zurückgerufen. Willst du, dass sie wieder ruhen, musst du die Quelle erneut stilllegen.“",
+      "steps": [
+        {
+          "id": "E02_S01",
+          "objective": "Schalte die Werkstatt ab",
+          "event": "interact",
+          "args": {
+            "location": "crypt",
+            "object": "plague_workshop_control",
+            "duration_s": 4
+          },
+          "journal": "Die neue Erhebung muss gestoppt werden."
+        },
+        {
+          "id": "E02_S02",
+          "objective": "Beende die erneute Invasion",
+          "event": "interact",
+          "args": {
+            "location": "crypt",
+            "object": "final_ritual_control",
+            "duration_s": 6
+          },
+          "journal": "Die wiedererweckte Plage endet."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Die Stille gehört wieder den Lebenden.“",
+      "rewards": {
+        "flags": {
+          "active_plague": false
+        }
+      },
+      "fail_and_recovery": "Wasted setzt Invasion nicht zurück. Nur während aktiver bezahlter Invasion verfügbar. Repeatable per invasion ID, kein XP-Farming.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored quest; existing canon roles and places",
+      "activation_conditions": {
+        "main_completed": true,
+        "active_plague": true,
+        "invasion_count_min": 1
+      },
+      "repeatable": true,
+      "instance_key": "invasion_id",
+      "completion_handler": "end_paid_invasion"
+    },
+    {
+      "id": "F01",
+      "title": "Dienst am Tor",
+      "category": "faction",
+      "faction_id": 1,
+      "giver_role": "Stadtwache",
+      "offer_location": "royal_gate",
+      "requires": [
+        "Q01"
+      ],
+      "offer_dialogue": "„Wer Zugang zur Burg will, muss zeigen, dass er die Ordnung respektiert. Begleite den nächsten Vorratstransport.“",
+      "steps": [
+        {
+          "id": "F01_S01",
+          "objective": "Begleite den vorhandenen Transport bis zum Ziel",
+          "event": "escort_complete",
+          "args": {
+            "origin": "royal_gate",
+            "destination": "conclave",
+            "min_survivors": 1,
+            "spawn_from_existing_role": true
+          },
+          "journal": "Begleite den vorhandenen Transport bis zum Ziel."
+        },
+        {
+          "id": "F01_S02",
+          "objective": "Berichte dem Auftraggeber",
+          "event": "dialogue_complete",
+          "args": {
+            "location": "royal_gate",
+            "role": "Stadtwache",
+            "node": "F01_turnin",
+            "resolve_rule": "available existing role at location/current HQ; temporary assignment from existing roster; fallback signed record or authorized replacement; never create unique duplicate"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Du hast die Lieferung geschützt. Die Burg ist noch kein Ort für jeden, aber du hast dir Zutritt zum Vorhof verdient.“",
+      "rewards": {
+        "xp": 185,
+        "copper": 42,
+        "rep": {
+          "1": 12
+        },
+        "unlock": [
+          "court_access"
+        ]
+      },
+      "fail_and_recovery": "Auftraggeber tot/versetzt: geeigneter bestehender Rolleninhaber am aktuellen HQ. Niederlage: Quest bleibt aktiv, beschädigte Ware ersetzen durch reservierte Ersatzlieferung; keine doppelte Belohnung. Fraktionswechsel bleibt freiwillig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored quest; existing canon roles and places",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F02",
+      "title": "Die Ruhe der Toten",
+      "category": "faction",
+      "faction_id": 2,
+      "giver_role": "Lichtpriester",
+      "offer_location": "order",
+      "requires": [
+        "Q01"
+      ],
+      "offer_dialogue": "„Im Ruinenhof sind die Menschen in Gefahr. Prüfe, ob die Toten dort noch umgehen.“",
+      "steps": [
+        {
+          "id": "F02_S01",
+          "objective": "Beobachte den Zielort und dokumentiere die Gefahr",
+          "event": "inspect",
+          "args": {
+            "location": "ruin_court",
+            "object": "F02_threat"
+          },
+          "journal": "Beobachte den Zielort und dokumentiere die Gefahr."
+        },
+        {
+          "id": "F02_S02",
+          "objective": "Berichte dem Auftraggeber",
+          "event": "dialogue_complete",
+          "args": {
+            "location": "order",
+            "role": "Lichtpriester",
+            "node": "F02_turnin",
+            "resolve_rule": "available existing role at location/current HQ; temporary assignment from existing roster; fallback signed record or authorized replacement; never create unique duplicate"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Du hast nicht blind gehandelt. Das ist der erste Schritt zur Bannung.“",
+      "rewards": {
+        "xp": 190,
+        "copper": 44,
+        "rep": {
+          "2": 12
+        },
+        "unlock": [
+          "order_teacher"
+        ]
+      },
+      "fail_and_recovery": "Auftraggeber tot/versetzt: geeigneter bestehender Rolleninhaber am aktuellen HQ. Niederlage: Quest bleibt aktiv, beschädigte Ware ersetzen durch reservierte Ersatzlieferung; keine doppelte Belohnung. Fraktionswechsel bleibt freiwillig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored quest; existing canon roles and places",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F03",
+      "title": "Der Weg zum Grafen",
+      "category": "faction",
+      "faction_id": 3,
+      "giver_role": "Stoßtrupp-Krieger",
+      "offer_location": "graf",
+      "requires": [
+        "Q01"
+      ],
+      "offer_dialogue": "„Die Bauern brauchen keinen weiteren Herrn, der ihre Vorräte nimmt. Bring die versprochene Lieferung sicher an.“",
+      "steps": [
+        {
+          "id": "F03_S01",
+          "objective": "Begleite den vorhandenen Transport bis zum Ziel",
+          "event": "escort_complete",
+          "args": {
+            "origin": "graf",
+            "destination": "west_farm",
+            "min_survivors": 1,
+            "spawn_from_existing_role": true
+          },
+          "journal": "Begleite den vorhandenen Transport bis zum Ziel."
+        },
+        {
+          "id": "F03_S02",
+          "objective": "Berichte dem Auftraggeber",
+          "event": "dialogue_complete",
+          "args": {
+            "location": "graf",
+            "role": "Stoßtrupp-Krieger",
+            "node": "F03_turnin",
+            "resolve_rule": "available existing role at location/current HQ; temporary assignment from existing roster; fallback signed record or authorized replacement; never create unique duplicate"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Wer sein Wort hält, ist im Dienst des Grafen willkommen.“",
+      "rewards": {
+        "xp": 195,
+        "copper": 46,
+        "rep": {
+          "3": 12
+        },
+        "unlock": [
+          "graf_training"
+        ]
+      },
+      "fail_and_recovery": "Auftraggeber tot/versetzt: geeigneter bestehender Rolleninhaber am aktuellen HQ. Niederlage: Quest bleibt aktiv, beschädigte Ware ersetzen durch reservierte Ersatzlieferung; keine doppelte Belohnung. Fraktionswechsel bleibt freiwillig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored quest; existing canon roles and places",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F04",
+      "title": "Beweise vor Urteil",
+      "category": "faction",
+      "faction_id": 4,
+      "giver_role": "Gerichtswache",
+      "offer_location": "court",
+      "requires": [
+        "Q01"
+      ],
+      "offer_dialogue": "„Ein Auftrag ist nicht erfüllt, nur weil jemand beschuldigt wird. Bring die bestätigten Aussagen zurück.“",
+      "steps": [
+        {
+          "id": "F04_S01",
+          "objective": "Hole zwei unabhängige Aussagen am Markt ein",
+          "event": "known_facts_count",
+          "args": {
+            "facts": [
+              "F04_witness_1",
+              "F04_witness_2"
+            ],
+            "min": 2,
+            "location": "market"
+          },
+          "journal": "Hole zwei unabhängige Aussagen am Markt ein."
+        },
+        {
+          "id": "F04_S02",
+          "objective": "Berichte dem Auftraggeber",
+          "event": "dialogue_complete",
+          "args": {
+            "location": "court",
+            "role": "Gerichtswache",
+            "node": "F04_turnin",
+            "resolve_rule": "available existing role at location/current HQ; temporary assignment from existing roster; fallback signed record or authorized replacement; never create unique duplicate"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Die Aussagen liegen vor. Über das Urteil entscheidet das Gericht.“",
+      "rewards": {
+        "xp": 200,
+        "copper": 48,
+        "rep": {
+          "4": 12
+        },
+        "unlock": [
+          "legion_training"
+        ]
+      },
+      "fail_and_recovery": "Auftraggeber tot/versetzt: geeigneter bestehender Rolleninhaber am aktuellen HQ. Niederlage: Quest bleibt aktiv, beschädigte Ware ersetzen durch reservierte Ersatzlieferung; keine doppelte Belohnung. Fraktionswechsel bleibt freiwillig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored quest; existing canon roles and places",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F05",
+      "title": "Disziplin vor Ruhm",
+      "category": "faction",
+      "faction_id": 5,
+      "giver_role": "Kommandant der Garde",
+      "offer_location": "guard",
+      "requires": [
+        "Q01"
+      ],
+      "offer_dialogue": "„Wir brauchen keine Maulhelden. Beweise Kontrolle über deine Waffe. Nicht jeder Angriff ist ein guter Angriff.“",
+      "steps": [
+        {
+          "id": "F05_S01",
+          "objective": "Führe drei Blocks, eine Parade und einen Treffer im Übungsduell aus",
+          "event": "training_complete",
+          "args": {
+            "location": "guard",
+            "block": 3,
+            "parry": 1,
+            "hit": 1,
+            "nonlethal": true
+          },
+          "journal": "Führe drei Blocks, eine Parade und einen Treffer im Übungsduell aus."
+        },
+        {
+          "id": "F05_S02",
+          "objective": "Berichte dem Auftraggeber",
+          "event": "dialogue_complete",
+          "args": {
+            "location": "guard",
+            "role": "Kommandant der Garde",
+            "node": "F05_turnin",
+            "resolve_rule": "available existing role at location/current HQ; temporary assignment from existing roster; fallback signed record or authorized replacement; never create unique duplicate"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Du hast die Übung beendet. Für den eigentlichen Eintritt gelten unsere Anforderungen weiterhin.“",
+      "rewards": {
+        "xp": 205,
+        "copper": 50,
+        "rep": {
+          "5": 12
+        },
+        "unlock": [
+          "garde_trial"
+        ]
+      },
+      "fail_and_recovery": "Auftraggeber tot/versetzt: geeigneter bestehender Rolleninhaber am aktuellen HQ. Niederlage: Quest bleibt aktiv, beschädigte Ware ersetzen durch reservierte Ersatzlieferung; keine doppelte Belohnung. Fraktionswechsel bleibt freiwillig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored quest; existing canon roles and places",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F06",
+      "title": "Eine Kassette für die Wache",
+      "category": "faction",
+      "faction_id": 6,
+      "giver_role": "Mechanik-Lehrling",
+      "offer_location": "machine",
+      "requires": [
+        "Q01"
+      ],
+      "offer_dialogue": "„Diese Teile fehlen am Wachtposten. Beschaffe die vorhandene Lieferung, wir erfinden heute keine neue Maschine.“",
+      "steps": [
+        {
+          "id": "F06_S01",
+          "objective": "Hole die zugewiesene Warenkiste und liefere sie ab",
+          "event": "delivery_complete",
+          "args": {
+            "origin": "market",
+            "destination": "machine",
+            "quest_item": "F06_crate",
+            "qty": 1
+          },
+          "journal": "Hole die zugewiesene Warenkiste und liefere sie ab."
+        },
+        {
+          "id": "F06_S02",
+          "objective": "Berichte dem Auftraggeber",
+          "event": "dialogue_complete",
+          "args": {
+            "location": "machine",
+            "role": "Mechanik-Lehrling",
+            "node": "F06_turnin",
+            "resolve_rule": "available existing role at location/current HQ; temporary assignment from existing roster; fallback signed record or authorized replacement; never create unique duplicate"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Gut. Die Wache arbeitet wieder. Verschwendung können wir uns nicht leisten.“",
+      "rewards": {
+        "xp": 210,
+        "copper": 52,
+        "rep": {
+          "6": 12
+        },
+        "unlock": [
+          "machine_service"
+        ]
+      },
+      "fail_and_recovery": "Auftraggeber tot/versetzt: geeigneter bestehender Rolleninhaber am aktuellen HQ. Niederlage: Quest bleibt aktiv, beschädigte Ware ersetzen durch reservierte Ersatzlieferung; keine doppelte Belohnung. Fraktionswechsel bleibt freiwillig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored quest; existing canon roles and places",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F07",
+      "title": "Am steinernen Tor",
+      "category": "faction",
+      "faction_id": 7,
+      "giver_role": "Runenmagier",
+      "offer_location": "arkaneum",
+      "requires": [
+        "Q01"
+      ],
+      "offer_dialogue": "„Das Tor öffnet sich nicht für jeden. Lerne zuerst, wie man in unserem Hof die Kontrolle behält.“",
+      "steps": [
+        {
+          "id": "F07_S01",
+          "objective": "Wirke einen Leih-Schutzschild im Übungshof",
+          "event": "training_complete",
+          "args": {
+            "location": "arkaneum",
+            "spell": "ward",
+            "cast": 1,
+            "loaned_spell": true,
+            "no_permanent_unlock": true
+          },
+          "journal": "Wirke einen Leih-Schutzschild im Übungshof."
+        },
+        {
+          "id": "F07_S02",
+          "objective": "Berichte dem Auftraggeber",
+          "event": "dialogue_complete",
+          "args": {
+            "location": "arkaneum",
+            "role": "Runenmagier",
+            "node": "F07_turnin",
+            "resolve_rule": "available existing role at location/current HQ; temporary assignment from existing roster; fallback signed record or authorized replacement; never create unique duplicate"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Du hast das Wissen respektiert. Weiteres Training kostet Zeit und Arbeit.“",
+      "rewards": {
+        "xp": 215,
+        "copper": 54,
+        "rep": {
+          "7": 12
+        },
+        "unlock": [
+          "arcaneum_or_court_teacher"
+        ]
+      },
+      "fail_and_recovery": "Auftraggeber tot/versetzt: geeigneter bestehender Rolleninhaber am aktuellen HQ. Niederlage: Quest bleibt aktiv, beschädigte Ware ersetzen durch reservierte Ersatzlieferung; keine doppelte Belohnung. Fraktionswechsel bleibt freiwillig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored quest; existing canon roles and places",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F08",
+      "title": "Eine Sache der Ehre",
+      "category": "faction",
+      "faction_id": 8,
+      "giver_role": "Sentinel",
+      "offer_location": "aetherdom",
+      "requires": [
+        "Q01"
+      ],
+      "offer_dialogue": "„Ein Streit muss kein Krieg werden. Tritt in der Arena an oder vermittle zwischen den Beteiligten.“",
+      "steps": [
+        {
+          "id": "F08_S01",
+          "objective": "Beende ein freiwilliges Übungsduell oder vermittle",
+          "event": "choice_resolved",
+          "args": {
+            "choice": "F08_arena",
+            "allowed": [
+              "duel",
+              "mediation"
+            ]
+          },
+          "journal": "Beende ein freiwilliges Übungsduell oder vermittle."
+        },
+        {
+          "id": "F08_S02",
+          "objective": "Berichte dem Auftraggeber",
+          "event": "dialogue_complete",
+          "args": {
+            "location": "aetherdom",
+            "role": "Sentinel",
+            "node": "F08_turnin",
+            "resolve_rule": "available existing role at location/current HQ; temporary assignment from existing roster; fallback signed record or authorized replacement; never create unique duplicate"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [
+        {
+          "id": "F08_arena",
+          "options": [
+            {
+              "id": "duel",
+              "condition": "nonlethal arena duel complete",
+              "effect": "honor +3"
+            },
+            {
+              "id": "mediation",
+              "condition": "both parties consulted; dialogue agree",
+              "effect": "reputation8 +3"
+            }
+          ]
+        }
+      ],
+      "completion_dialogue": "„Der Streit ist für heute beigelegt. Wir halten die Hallen offen.“",
+      "rewards": {
+        "xp": 220,
+        "copper": 56,
+        "rep": {
+          "8": 12
+        },
+        "unlock": [
+          "archon_teacher"
+        ]
+      },
+      "fail_and_recovery": "Auftraggeber tot/versetzt: geeigneter bestehender Rolleninhaber am aktuellen HQ. Niederlage: Quest bleibt aktiv, beschädigte Ware ersetzen durch reservierte Ersatzlieferung; keine doppelte Belohnung. Fraktionswechsel bleibt freiwillig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored quest; existing canon roles and places",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F09",
+      "title": "Verborgene Wege",
+      "category": "faction",
+      "faction_id": 9,
+      "giver_role": "Schattenkrieger",
+      "offer_location": "shadow",
+      "requires": [
+        "Q01"
+      ],
+      "offer_dialogue": "„Wer laut durch die Ruinen marschiert, bringt Gefahr zu uns. Beobachte den Zugang und kehre unbemerkt zurück.“",
+      "steps": [
+        {
+          "id": "F09_S01",
+          "objective": "Beobachte den Ruinenzugang, ohne einen Alarm auszulösen",
+          "event": "stealth_observe",
+          "args": {
+            "location": "ruin_gate",
+            "seconds": 15,
+            "alarm_max": 0
+          },
+          "journal": "Beobachte den Ruinenzugang, ohne einen Alarm auszulösen."
+        },
+        {
+          "id": "F09_S02",
+          "objective": "Berichte dem Auftraggeber",
+          "event": "dialogue_complete",
+          "args": {
+            "location": "shadow",
+            "role": "Schattenkrieger",
+            "node": "F09_turnin",
+            "resolve_rule": "available existing role at location/current HQ; temporary assignment from existing roster; fallback signed record or authorized replacement; never create unique duplicate"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Du hast die Aufmerksamkeit nicht hierher gelenkt. Die nächste Prüfung ist nicht für jeden bestimmt.“",
+      "rewards": {
+        "xp": 225,
+        "copper": 58,
+        "rep": {
+          "9": 12
+        },
+        "unlock": [
+          "shadow_teacher"
+        ]
+      },
+      "fail_and_recovery": "Auftraggeber tot/versetzt: geeigneter bestehender Rolleninhaber am aktuellen HQ. Niederlage: Quest bleibt aktiv, beschädigte Ware ersetzen durch reservierte Ersatzlieferung; keine doppelte Belohnung. Fraktionswechsel bleibt freiwillig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored quest; existing canon roles and places",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F10",
+      "title": "Jenseits des Passes",
+      "category": "faction",
+      "faction_id": 10,
+      "giver_role": "Barbarischer Krieger",
+      "offer_location": "barbaren",
+      "requires": [
+        "Q01"
+      ],
+      "offer_dialogue": "„Der Pass gehört niemandem, der ihn nicht halten kann. Geh hin und sieh, ob der Weg offen ist.“",
+      "steps": [
+        {
+          "id": "F10_S01",
+          "objective": "Beobachte den Zielort und dokumentiere die Gefahr",
+          "event": "inspect",
+          "args": {
+            "location": "north_pass",
+            "object": "F10_threat"
+          },
+          "journal": "Beobachte den Zielort und dokumentiere die Gefahr."
+        },
+        {
+          "id": "F10_S02",
+          "objective": "Berichte dem Auftraggeber",
+          "event": "dialogue_complete",
+          "args": {
+            "location": "barbaren",
+            "role": "Barbarischer Krieger",
+            "node": "F10_turnin",
+            "resolve_rule": "available existing role at location/current HQ; temporary assignment from existing roster; fallback signed record or authorized replacement; never create unique duplicate"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Du kennst nun unseren Weg. Dein Wort zählt, wenn deine Taten dazu passen.“",
+      "rewards": {
+        "xp": 230,
+        "copper": 60,
+        "rep": {
+          "10": 12
+        },
+        "unlock": [
+          "tribal_training"
+        ]
+      },
+      "fail_and_recovery": "Auftraggeber tot/versetzt: geeigneter bestehender Rolleninhaber am aktuellen HQ. Niederlage: Quest bleibt aktiv, beschädigte Ware ersetzen durch reservierte Ersatzlieferung; keine doppelte Belohnung. Fraktionswechsel bleibt freiwillig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored quest; existing canon roles and places",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F11",
+      "title": "Die nächste Karawane",
+      "category": "faction",
+      "faction_id": 11,
+      "giver_role": "Basarwache",
+      "offer_location": "durnach",
+      "requires": [
+        "Q01"
+      ],
+      "offer_dialogue": "„Eine Karawane ohne sichere Straße bringt weder Ware noch Gewinn. Begleite sie bis zum Dorf.“",
+      "steps": [
+        {
+          "id": "F11_S01",
+          "objective": "Begleite den vorhandenen Transport bis zum Ziel",
+          "event": "escort_complete",
+          "args": {
+            "origin": "durnach",
+            "destination": "village_s",
+            "min_survivors": 1,
+            "spawn_from_existing_role": true
+          },
+          "journal": "Begleite den vorhandenen Transport bis zum Ziel."
+        },
+        {
+          "id": "F11_S02",
+          "objective": "Berichte dem Auftraggeber",
+          "event": "dialogue_complete",
+          "args": {
+            "location": "durnach",
+            "role": "Basarwache",
+            "node": "F11_turnin",
+            "resolve_rule": "available existing role at location/current HQ; temporary assignment from existing roster; fallback signed record or authorized replacement; never create unique duplicate"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Das Geschäft kann weitergehen. Du bekommst deinen Lohn.“",
+      "rewards": {
+        "xp": 235,
+        "copper": 62,
+        "rep": {
+          "11": 12
+        },
+        "unlock": [
+          "durnach_trade"
+        ]
+      },
+      "fail_and_recovery": "Auftraggeber tot/versetzt: geeigneter bestehender Rolleninhaber am aktuellen HQ. Niederlage: Quest bleibt aktiv, beschädigte Ware ersetzen durch reservierte Ersatzlieferung; keine doppelte Belohnung. Fraktionswechsel bleibt freiwillig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored quest; existing canon roles and places",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F12",
+      "title": "Ein Auftrag, ein Wort",
+      "category": "faction",
+      "faction_id": 12,
+      "giver_role": "Söldner-Anführer",
+      "offer_location": "merc_hq",
+      "requires": [
+        "Q01"
+      ],
+      "offer_dialogue": "„Ein Vertrag ist ein Vertrag. Bringe den markierten Auftrag zurück oder melde ehrlich, weshalb du ihn nicht erfüllen konntest.“",
+      "steps": [
+        {
+          "id": "F12_S01",
+          "objective": "Klär den Lieferauftrag am Markt",
+          "event": "inspect",
+          "args": {
+            "location": "market",
+            "object": "F12_contract"
+          },
+          "journal": "Klär den Lieferauftrag am Markt."
+        },
+        {
+          "id": "F12_S02",
+          "objective": "Berichte dem Auftraggeber",
+          "event": "dialogue_complete",
+          "args": {
+            "location": "merc_hq",
+            "role": "Söldner-Anführer",
+            "node": "F12_turnin",
+            "resolve_rule": "available existing role at location/current HQ; temporary assignment from existing roster; fallback signed record or authorized replacement; never create unique duplicate"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Du hast geliefert. Hier wird Leistung bezahlt, nicht Herkunft.“",
+      "rewards": {
+        "xp": 240,
+        "copper": 64,
+        "rep": {
+          "12": 12
+        },
+        "unlock": [
+          "merc_contracts"
+        ]
+      },
+      "fail_and_recovery": "Auftraggeber tot/versetzt: geeigneter bestehender Rolleninhaber am aktuellen HQ. Niederlage: Quest bleibt aktiv, beschädigte Ware ersetzen durch reservierte Ersatzlieferung; keine doppelte Belohnung. Fraktionswechsel bleibt freiwillig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored quest; existing canon roles and places",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F13",
+      "title": "Ein Geschäft im Schatten",
+      "category": "faction",
+      "faction_id": 13,
+      "giver_role": "Schwarzmarkt-Bote",
+      "offer_location": "prison",
+      "requires": [
+        "Q01"
+      ],
+      "offer_dialogue": "„Der Schwarzhändler braucht eine Nachricht. Trag sie zum vereinbarten Ort und bring die Antwort zurück.“",
+      "steps": [
+        {
+          "id": "F13_S01",
+          "objective": "Übergib die Nachricht am Kanaleingang",
+          "event": "dialogue_complete",
+          "args": {
+            "location": "sewer",
+            "role": "Kanallotse",
+            "node": "F13_message",
+            "resolve_rule": "available existing role at location/current HQ; temporary assignment from existing roster; fallback signed record or authorized replacement; never create unique duplicate"
+          },
+          "journal": "Übergib die Nachricht am Kanaleingang."
+        },
+        {
+          "id": "F13_S02",
+          "objective": "Berichte dem Auftraggeber",
+          "event": "dialogue_complete",
+          "args": {
+            "location": "prison",
+            "role": "Schwarzmarkt-Bote",
+            "node": "F13_turnin",
+            "resolve_rule": "available existing role at location/current HQ; temporary assignment from existing roster; fallback signed record or authorized replacement; never create unique duplicate"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Die Nachricht ist angekommen. Misch dich nicht in Dinge ein, die dich nichts angehen.“",
+      "rewards": {
+        "xp": 245,
+        "copper": 66,
+        "rep": {
+          "13": 12
+        },
+        "unlock": [
+          "lower_trade"
+        ]
+      },
+      "fail_and_recovery": "Auftraggeber tot/versetzt: geeigneter bestehender Rolleninhaber am aktuellen HQ. Niederlage: Quest bleibt aktiv, beschädigte Ware ersetzen durch reservierte Ersatzlieferung; keine doppelte Belohnung. Fraktionswechsel bleibt freiwillig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored quest; existing canon roles and places",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F14",
+      "title": "Was im Buch steht",
+      "category": "faction",
+      "faction_id": 14,
+      "giver_role": "Kreditwächter",
+      "offer_location": "conclave",
+      "requires": [
+        "Q01"
+      ],
+      "offer_dialogue": "„Eine fällige Lieferung steht im Buch, aber nicht im Lager. Kläre den Unterschied.“",
+      "steps": [
+        {
+          "id": "F14_S01",
+          "objective": "Vergleiche das Lager mit dem Schuldbuch",
+          "event": "inspect",
+          "args": {
+            "location": "market",
+            "object": "F14_ledger"
+          },
+          "journal": "Vergleiche das Lager mit dem Schuldbuch."
+        },
+        {
+          "id": "F14_S02",
+          "objective": "Berichte dem Auftraggeber",
+          "event": "dialogue_complete",
+          "args": {
+            "location": "conclave",
+            "role": "Kreditwächter",
+            "node": "F14_turnin",
+            "resolve_rule": "available existing role at location/current HQ; temporary assignment from existing roster; fallback signed record or authorized replacement; never create unique duplicate"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Jetzt stimmt der Bestand. Ohne verlässliche Bücher gibt es keinen Handel.“",
+      "rewards": {
+        "xp": 250,
+        "copper": 68,
+        "rep": {
+          "14": 12
+        },
+        "unlock": [
+          "bank_service"
+        ]
+      },
+      "fail_and_recovery": "Auftraggeber tot/versetzt: geeigneter bestehender Rolleninhaber am aktuellen HQ. Niederlage: Quest bleibt aktiv, beschädigte Ware ersetzen durch reservierte Ersatzlieferung; keine doppelte Belohnung. Fraktionswechsel bleibt freiwillig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored quest; existing canon roles and places",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F15",
+      "title": "Wissen bleibt",
+      "category": "faction",
+      "faction_id": 15,
+      "giver_role": "Gelehrter",
+      "offer_location": "library",
+      "requires": [
+        "Q01"
+      ],
+      "offer_dialogue": "„Ein Schriftstück liegt außerhalb unserer Halle. Bring es zurück, bevor es verloren geht.“",
+      "steps": [
+        {
+          "id": "F15_S01",
+          "objective": "Berge das Schriftstück im Ruinenhof",
+          "event": "retrieve",
+          "args": {
+            "location": "ruin_court",
+            "object": "F15_manuscript"
+          },
+          "journal": "Berge das Schriftstück im Ruinenhof."
+        },
+        {
+          "id": "F15_S02",
+          "objective": "Berichte dem Auftraggeber",
+          "event": "dialogue_complete",
+          "args": {
+            "location": "library",
+            "role": "Gelehrter",
+            "node": "F15_turnin",
+            "resolve_rule": "available existing role at location/current HQ; temporary assignment from existing roster; fallback signed record or authorized replacement; never create unique duplicate"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Du hast Wissen bewahrt. Mehr wird dir erst gezeigt, wenn wir dir vertrauen.“",
+      "rewards": {
+        "xp": 255,
+        "copper": 70,
+        "rep": {
+          "15": 12
+        },
+        "unlock": [
+          "library_access"
+        ]
+      },
+      "fail_and_recovery": "Auftraggeber tot/versetzt: geeigneter bestehender Rolleninhaber am aktuellen HQ. Niederlage: Quest bleibt aktiv, beschädigte Ware ersetzen durch reservierte Ersatzlieferung; keine doppelte Belohnung. Fraktionswechsel bleibt freiwillig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored quest; existing canon roles and places",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F16",
+      "title": "Erz und Feuer",
+      "category": "faction",
+      "faction_id": 16,
+      "giver_role": "Zyklopen-Lehrling",
+      "offer_location": "forge",
+      "requires": [
+        "Q01"
+      ],
+      "offer_dialogue": "„Ohne Material kein Hammer. Hilf, den Vorrat zu unserem Hof zu bringen.“",
+      "steps": [
+        {
+          "id": "F16_S01",
+          "objective": "Hole die zugewiesene Warenkiste und liefere sie ab",
+          "event": "delivery_complete",
+          "args": {
+            "origin": "village_w",
+            "destination": "forge",
+            "quest_item": "F16_crate",
+            "qty": 1
+          },
+          "journal": "Hole die zugewiesene Warenkiste und liefere sie ab."
+        },
+        {
+          "id": "F16_S02",
+          "objective": "Berichte dem Auftraggeber",
+          "event": "dialogue_complete",
+          "args": {
+            "location": "forge",
+            "role": "Zyklopen-Lehrling",
+            "node": "F16_turnin",
+            "resolve_rule": "available existing role at location/current HQ; temporary assignment from existing roster; fallback signed record or authorized replacement; never create unique duplicate"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Gut. Die Esse muss nicht kalt werden. Bring deine Ausrüstung, wenn du Arbeit brauchst.“",
+      "rewards": {
+        "xp": 260,
+        "copper": 72,
+        "rep": {
+          "16": 12
+        },
+        "unlock": [
+          "forge_service"
+        ]
+      },
+      "fail_and_recovery": "Auftraggeber tot/versetzt: geeigneter bestehender Rolleninhaber am aktuellen HQ. Niederlage: Quest bleibt aktiv, beschädigte Ware ersetzen durch reservierte Ersatzlieferung; keine doppelte Belohnung. Fraktionswechsel bleibt freiwillig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored quest; existing canon roles and places",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F17",
+      "title": "Für die Menschen",
+      "category": "faction",
+      "faction_id": 17,
+      "giver_role": "Miliz-Hauptmann",
+      "offer_location": "miliz_hq",
+      "requires": [
+        "Q01"
+      ],
+      "offer_dialogue": "„Eine Straße ist nur sicher, wenn die Menschen sie benutzen können. Hilf uns am Westtor.“",
+      "steps": [
+        {
+          "id": "F17_S01",
+          "objective": "Halte den Wachposten und hilf bei auftretenden Gefahren",
+          "event": "guard_duration",
+          "args": {
+            "location": "west_gate",
+            "seconds": 90
+          },
+          "journal": "Halte den Wachposten und hilf bei auftretenden Gefahren."
+        },
+        {
+          "id": "F17_S02",
+          "objective": "Berichte dem Auftraggeber",
+          "event": "dialogue_complete",
+          "args": {
+            "location": "miliz_hq",
+            "role": "Miliz-Hauptmann",
+            "node": "F17_turnin",
+            "resolve_rule": "available existing role at location/current HQ; temporary assignment from existing roster; fallback signed record or authorized replacement; never create unique duplicate"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Der Rat weiß von deiner Hilfe. Wenn du dienen willst, entscheidet die Miliz nach ihren Regeln.“",
+      "rewards": {
+        "xp": 265,
+        "copper": 74,
+        "rep": {
+          "17": 12
+        },
+        "unlock": [
+          "militia_recruit"
+        ]
+      },
+      "fail_and_recovery": "Auftraggeber tot/versetzt: geeigneter bestehender Rolleninhaber am aktuellen HQ. Niederlage: Quest bleibt aktiv, beschädigte Ware ersetzen durch reservierte Ersatzlieferung; keine doppelte Belohnung. Fraktionswechsel bleibt freiwillig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored quest; existing canon roles and places",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F18",
+      "title": "Ein voller Speicher",
+      "category": "faction",
+      "faction_id": 18,
+      "giver_role": "Dorfveteran",
+      "offer_location": "village_w",
+      "requires": [
+        "Q01"
+      ],
+      "offer_dialogue": "„Der Winter ist nicht unser einziges Problem. Wir brauchen Vorräte und einen sicheren Weg zum Markt.“",
+      "steps": [
+        {
+          "id": "F18_S01",
+          "objective": "Hole die zugewiesene Warenkiste und liefere sie ab",
+          "event": "delivery_complete",
+          "args": {
+            "origin": "west_farm",
+            "destination": "village_w",
+            "quest_item": "F18_crate",
+            "qty": 1
+          },
+          "journal": "Hole die zugewiesene Warenkiste und liefere sie ab."
+        },
+        {
+          "id": "F18_S02",
+          "objective": "Berichte dem Auftraggeber",
+          "event": "dialogue_complete",
+          "args": {
+            "location": "village_w",
+            "role": "Dorfveteran",
+            "node": "F18_turnin",
+            "resolve_rule": "available existing role at location/current HQ; temporary assignment from existing roster; fallback signed record or authorized replacement; never create unique duplicate"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Das Dorf dankt dir. Das macht dich nicht zu unserem Herrn.“",
+      "rewards": {
+        "xp": 270,
+        "copper": 76,
+        "rep": {
+          "18": 12
+        },
+        "unlock": [
+          "village_trade"
+        ]
+      },
+      "fail_and_recovery": "Auftraggeber tot/versetzt: geeigneter bestehender Rolleninhaber am aktuellen HQ. Niederlage: Quest bleibt aktiv, beschädigte Ware ersetzen durch reservierte Ersatzlieferung; keine doppelte Belohnung. Fraktionswechsel bleibt freiwillig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored quest; existing canon roles and places",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F19",
+      "title": "Die Werkstatt",
+      "category": "faction",
+      "faction_id": 19,
+      "giver_role": "Nekromant",
+      "offer_location": "crypt",
+      "requires": [
+        "Q06"
+      ],
+      "offer_dialogue": "„Wer wissen will, was hier geschieht, soll zuerst sehen, was die Werkstatt braucht. Du bist nicht verpflichtet, mir zu dienen.“",
+      "steps": [
+        {
+          "id": "F19_S01",
+          "objective": "Beobachte die Werkstatt, ohne eine Erhebung auszulösen",
+          "event": "inspect",
+          "args": {
+            "location": "crypt",
+            "subzone": "workshop",
+            "object": "F19_workshop"
+          },
+          "journal": "Beobachte die Werkstatt, ohne eine Erhebung auszulösen."
+        },
+        {
+          "id": "F19_S02",
+          "objective": "Berichte dem Auftraggeber",
+          "event": "dialogue_complete",
+          "args": {
+            "location": "crypt",
+            "role": "Nekromant",
+            "node": "F19_turnin",
+            "resolve_rule": "available existing role at location/current HQ; temporary assignment from existing roster; fallback signed record or authorized replacement; never create unique duplicate"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Du hast gesehen, was hier geschieht. Der Rest ist deine Entscheidung.“",
+      "rewards": {
+        "xp": 275,
+        "copper": 78,
+        "rep": {
+          "19": 12
+        },
+        "unlock": [
+          "crypt_information"
+        ]
+      },
+      "fail_and_recovery": "Auftraggeber tot/versetzt: geeigneter bestehender Rolleninhaber am aktuellen HQ. Niederlage: Quest bleibt aktiv, beschädigte Ware ersetzen durch reservierte Ersatzlieferung; keine doppelte Belohnung. Fraktionswechsel bleibt freiwillig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored quest; existing canon roles and places",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F01_2",
+      "title": "Ein Wort des Hofes",
+      "category": "faction",
+      "faction_id": 1,
+      "giver_role": "Hofmagier",
+      "offer_location": "royal_gate",
+      "requires": [
+        "F01"
+      ],
+      "offer_dialogue": "„Das Reich kann die äußeren Bezirke nicht einfach vergessen. Prüfe, welche Lieferungen am Westtor ankommen.“",
+      "steps": [
+        {
+          "id": "F01_2_S01",
+          "objective": "Untersuche den vorgesehenen Ort und bring einen Bericht zurück.",
+          "event": "inspect",
+          "args": {
+            "location": "west_gate",
+            "object": "royal_supply_report"
+          },
+          "journal": "Untersuche den vorgesehenen Ort und bring einen Bericht zurück."
+        },
+        {
+          "id": "F01_2_S02",
+          "objective": "Berichte dem Auftraggeber.",
+          "event": "dialogue_complete",
+          "args": {
+            "role": "Hofmagier",
+            "location": "royal_gate",
+            "node": "F01_2_turnin",
+            "resolve_rule": "available existing role at current HQ; no duplicate unique"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Der Bericht zeigt, wo die Versorgung tatsächlich stockt.“",
+      "rewards": {
+        "xp": 390,
+        "copper": 120,
+        "rep": {
+          "1": 12
+        },
+        "unlock": [
+          "faction_01_stage_2_completed"
+        ]
+      },
+      "fail_and_recovery": "Auftrag bleibt aktiv bei Wasted. Questobjekt wird reserviert, bei Verlust nach 6 Spielstunden Ersatz an legitimer Quelle. Bei Tod/Versetzung des Auftraggebers gültiger vorhandener Vertreter oder signierter Bericht am aktuellen HQ. Nicht tödliche Prüfung wiederholbar; Belohnung einmalig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored follow-up; existing roles only",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F01_3",
+      "title": "Nachschub für die Burg",
+      "category": "faction",
+      "faction_id": 1,
+      "giver_role": "Königlicher Quartiermeister",
+      "offer_location": "castle",
+      "requires": [
+        "F01_2"
+      ],
+      "offer_dialogue": "„Unser Vorrat muss ausreichen, ohne die Dörfer auszuplündern. Sorge für die vereinbarte Lieferung.“",
+      "steps": [
+        {
+          "id": "F01_3_S01",
+          "objective": "Hole die bereitgestellte Kiste und liefere sie zum Auftraggeber.",
+          "event": "delivery_complete",
+          "args": {
+            "origin": "market",
+            "destination": "castle",
+            "quest_item": "royal_supply_crate",
+            "qty": 1
+          },
+          "journal": "Hole die bereitgestellte Kiste und liefere sie zum Auftraggeber."
+        },
+        {
+          "id": "F01_3_S02",
+          "objective": "Berichte dem Auftraggeber.",
+          "event": "dialogue_complete",
+          "args": {
+            "role": "Königlicher Quartiermeister",
+            "location": "castle",
+            "node": "F01_3_turnin",
+            "resolve_rule": "available existing role at current HQ; no duplicate unique"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Die Vorräte sind eingetroffen. Dienst am Hof ist mehr als ein Wappen.“",
+      "rewards": {
+        "xp": 470,
+        "copper": 145,
+        "rep": {
+          "1": 14
+        },
+        "unlock": [
+          "faction_01_stage_3_completed"
+        ]
+      },
+      "fail_and_recovery": "Auftrag bleibt aktiv bei Wasted. Questobjekt wird reserviert, bei Verlust nach 6 Spielstunden Ersatz an legitimer Quelle. Bei Tod/Versetzung des Auftraggebers gültiger vorhandener Vertreter oder signierter Bericht am aktuellen HQ. Nicht tödliche Prüfung wiederholbar; Belohnung einmalig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored follow-up; existing roles only",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F02_2",
+      "title": "Ein Lazarett voller Fragen",
+      "category": "faction",
+      "faction_id": 2,
+      "giver_role": "Lichtpriester",
+      "offer_location": "order",
+      "requires": [
+        "F02"
+      ],
+      "offer_dialogue": "„Die Verwundeten sind wichtiger als ein Sieg im Streit. Bring Hilfe zum Lazarett der Miliz.“",
+      "steps": [
+        {
+          "id": "F02_2_S01",
+          "objective": "Hole die bereitgestellte Hilfslieferung am Hauptquartier und bringe sie zum Zielort.",
+          "event": "delivery_complete",
+          "args": {
+            "origin": "order",
+            "destination": "miliz_hq",
+            "quest_item": "order_bandage_crate",
+            "qty": 1
+          },
+          "journal": "Hole die bereitgestellte Hilfslieferung am Hauptquartier und bringe sie zum Zielort."
+        },
+        {
+          "id": "F02_2_S02",
+          "objective": "Berichte dem Auftraggeber.",
+          "event": "dialogue_complete",
+          "args": {
+            "role": "Lichtpriester",
+            "location": "order",
+            "node": "F02_2_turnin",
+            "resolve_rule": "available existing role at current HQ; no duplicate unique"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Wer Leben schützt, hat unsere Aufgabe verstanden.“",
+      "rewards": {
+        "xp": 390,
+        "copper": 120,
+        "rep": {
+          "2": 12
+        },
+        "unlock": [
+          "faction_02_stage_2_completed"
+        ]
+      },
+      "fail_and_recovery": "Auftrag bleibt aktiv bei Wasted. Questobjekt wird reserviert, bei Verlust nach 6 Spielstunden Ersatz an legitimer Quelle. Bei Tod/Versetzung des Auftraggebers gültiger vorhandener Vertreter oder signierter Bericht am aktuellen HQ. Nicht tödliche Prüfung wiederholbar; Belohnung einmalig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored follow-up; existing roles only",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F02_3",
+      "title": "Bannung im Ruinenhof",
+      "category": "faction",
+      "faction_id": 2,
+      "giver_role": "Kreuzritter",
+      "offer_location": "order",
+      "requires": [
+        "F02_2"
+      ],
+      "offer_dialogue": "„Die Plage bedroht diesen Zugang. Stelle fest, ob er wieder sicher ist.“",
+      "steps": [
+        {
+          "id": "F02_3_S01",
+          "objective": "Beobachte die örtliche Gefahrenlage und dokumentiere sie.",
+          "event": "inspect",
+          "args": {
+            "location": "ruin_court",
+            "object": "order_ruin_threat"
+          },
+          "journal": "Beobachte die örtliche Gefahrenlage und dokumentiere sie."
+        },
+        {
+          "id": "F02_3_S02",
+          "objective": "Berichte dem Auftraggeber.",
+          "event": "dialogue_complete",
+          "args": {
+            "role": "Kreuzritter",
+            "location": "order",
+            "node": "F02_3_turnin",
+            "resolve_rule": "available existing role at current HQ; no duplicate unique"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Deine Nachricht ist zuverlässig. Wir werden entsprechend handeln.“",
+      "rewards": {
+        "xp": 470,
+        "copper": 145,
+        "rep": {
+          "2": 14
+        },
+        "unlock": [
+          "faction_02_stage_3_completed"
+        ]
+      },
+      "fail_and_recovery": "Auftrag bleibt aktiv bei Wasted. Questobjekt wird reserviert, bei Verlust nach 6 Spielstunden Ersatz an legitimer Quelle. Bei Tod/Versetzung des Auftraggebers gültiger vorhandener Vertreter oder signierter Bericht am aktuellen HQ. Nicht tödliche Prüfung wiederholbar; Belohnung einmalig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored follow-up; existing roles only",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F03_2",
+      "title": "Die Versorgung der Dörfer",
+      "category": "faction",
+      "faction_id": 3,
+      "giver_role": "Armbrustschütze des Grafen",
+      "offer_location": "graf",
+      "requires": [
+        "F03"
+      ],
+      "offer_dialogue": "„Die Dörfer haben dem Grafen geholfen. Jetzt sind wir ihnen Hilfe schuldig.“",
+      "steps": [
+        {
+          "id": "F03_2_S01",
+          "objective": "Hole die bereitgestellte Hilfslieferung am Hauptquartier und bringe sie zum Zielort.",
+          "event": "delivery_complete",
+          "args": {
+            "origin": "graf",
+            "destination": "village_w",
+            "quest_item": "graf_food_crate",
+            "qty": 1
+          },
+          "journal": "Hole die bereitgestellte Hilfslieferung am Hauptquartier und bringe sie zum Zielort."
+        },
+        {
+          "id": "F03_2_S02",
+          "objective": "Berichte dem Auftraggeber.",
+          "event": "dialogue_complete",
+          "args": {
+            "role": "Armbrustschütze des Grafen",
+            "location": "graf",
+            "node": "F03_2_turnin",
+            "resolve_rule": "available existing role at current HQ; no duplicate unique"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Das Dorf hat seine Vorräte. Dafür kämpfen wir.“",
+      "rewards": {
+        "xp": 390,
+        "copper": 120,
+        "rep": {
+          "3": 12
+        },
+        "unlock": [
+          "faction_03_stage_2_completed"
+        ]
+      },
+      "fail_and_recovery": "Auftrag bleibt aktiv bei Wasted. Questobjekt wird reserviert, bei Verlust nach 6 Spielstunden Ersatz an legitimer Quelle. Bei Tod/Versetzung des Auftraggebers gültiger vorhandener Vertreter oder signierter Bericht am aktuellen HQ. Nicht tödliche Prüfung wiederholbar; Belohnung einmalig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored follow-up; existing roles only",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F03_3",
+      "title": "Ein Befehl des Hauptmanns",
+      "category": "faction",
+      "faction_id": 3,
+      "giver_role": "Schwarzer Hauptmann",
+      "offer_location": "graf",
+      "requires": [
+        "F03_2"
+      ],
+      "offer_dialogue": "„Erkundige dich nach dem Westtor. Wir brauchen Tatsachen, keinen Anlass für einen neuen Krieg.“",
+      "steps": [
+        {
+          "id": "F03_3_S01",
+          "objective": "Untersuche den vorgesehenen Ort und bring einen Bericht zurück.",
+          "event": "inspect",
+          "args": {
+            "location": "west_gate",
+            "object": "graf_gate_report"
+          },
+          "journal": "Untersuche den vorgesehenen Ort und bring einen Bericht zurück."
+        },
+        {
+          "id": "F03_3_S02",
+          "objective": "Berichte dem Auftraggeber.",
+          "event": "dialogue_complete",
+          "args": {
+            "role": "Schwarzer Hauptmann",
+            "location": "graf",
+            "node": "F03_3_turnin",
+            "resolve_rule": "available existing role at current HQ; no duplicate unique"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Ein klarer Bericht ist besser als ein sinnloser Sturmangriff.“",
+      "rewards": {
+        "xp": 470,
+        "copper": 145,
+        "rep": {
+          "3": 14
+        },
+        "unlock": [
+          "faction_03_stage_3_completed"
+        ]
+      },
+      "fail_and_recovery": "Auftrag bleibt aktiv bei Wasted. Questobjekt wird reserviert, bei Verlust nach 6 Spielstunden Ersatz an legitimer Quelle. Bei Tod/Versetzung des Auftraggebers gültiger vorhandener Vertreter oder signierter Bericht am aktuellen HQ. Nicht tödliche Prüfung wiederholbar; Belohnung einmalig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored follow-up; existing roles only",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F04_2",
+      "title": "Die Akten im Gericht",
+      "category": "faction",
+      "faction_id": 4,
+      "giver_role": "Gerichtswache",
+      "offer_location": "court",
+      "requires": [
+        "F04"
+      ],
+      "offer_dialogue": "„Ein Urteil ohne verlässliche Akten ist wertlos. Sichere das Schriftstück vom Markt.“",
+      "steps": [
+        {
+          "id": "F04_2_S01",
+          "objective": "Berge das zugewiesene Schriftstück.",
+          "event": "retrieve",
+          "args": {
+            "location": "market",
+            "object": "legion_record"
+          },
+          "journal": "Berge das zugewiesene Schriftstück."
+        },
+        {
+          "id": "F04_2_S02",
+          "objective": "Berichte dem Auftraggeber.",
+          "event": "dialogue_complete",
+          "args": {
+            "role": "Gerichtswache",
+            "location": "court",
+            "node": "F04_2_turnin",
+            "resolve_rule": "available existing role at current HQ; no duplicate unique"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Die Akte liegt vor. Das Verfahren kann fortgesetzt werden.“",
+      "rewards": {
+        "xp": 390,
+        "copper": 120,
+        "rep": {
+          "4": 12
+        },
+        "unlock": [
+          "faction_04_stage_2_completed"
+        ]
+      },
+      "fail_and_recovery": "Auftrag bleibt aktiv bei Wasted. Questobjekt wird reserviert, bei Verlust nach 6 Spielstunden Ersatz an legitimer Quelle. Bei Tod/Versetzung des Auftraggebers gültiger vorhandener Vertreter oder signierter Bericht am aktuellen HQ. Nicht tödliche Prüfung wiederholbar; Belohnung einmalig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored follow-up; existing roles only",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F04_3",
+      "title": "Wache am Gericht",
+      "category": "faction",
+      "faction_id": 4,
+      "giver_role": "Sturmhauptmann",
+      "offer_location": "court",
+      "requires": [
+        "F04_2"
+      ],
+      "offer_dialogue": "„Halte den Zugang zum Gericht. Du wirst nicht an der Zahl deiner Angriffe gemessen.“",
+      "steps": [
+        {
+          "id": "F04_3_S01",
+          "objective": "Halte den zugewiesenen Wachposten zwei Minuten.",
+          "event": "guard_duration",
+          "args": {
+            "location": "court",
+            "seconds": 120
+          },
+          "journal": "Halte den zugewiesenen Wachposten zwei Minuten."
+        },
+        {
+          "id": "F04_3_S02",
+          "objective": "Berichte dem Auftraggeber.",
+          "event": "dialogue_complete",
+          "args": {
+            "role": "Sturmhauptmann",
+            "location": "court",
+            "node": "F04_3_turnin",
+            "resolve_rule": "available existing role at current HQ; no duplicate unique"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Der Zugang ist gesichert. Die Legion erwartet Disziplin.“",
+      "rewards": {
+        "xp": 470,
+        "copper": 145,
+        "rep": {
+          "4": 14
+        },
+        "unlock": [
+          "faction_04_stage_3_completed"
+        ]
+      },
+      "fail_and_recovery": "Auftrag bleibt aktiv bei Wasted. Questobjekt wird reserviert, bei Verlust nach 6 Spielstunden Ersatz an legitimer Quelle. Bei Tod/Versetzung des Auftraggebers gültiger vorhandener Vertreter oder signierter Bericht am aktuellen HQ. Nicht tödliche Prüfung wiederholbar; Belohnung einmalig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored follow-up; existing roles only",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F05_2",
+      "title": "Der geschlossene Schildwall",
+      "category": "faction",
+      "faction_id": 5,
+      "giver_role": "Kommandant der Garde",
+      "offer_location": "guard",
+      "requires": [
+        "F05"
+      ],
+      "offer_dialogue": "„Halte die Linie. Ein Gardist kämpft nicht für persönlichen Ruhm.“",
+      "steps": [
+        {
+          "id": "F05_2_S01",
+          "objective": "Beende die nicht tödliche Kampfprüfung.",
+          "event": "training_complete",
+          "args": {
+            "location": "guard",
+            "block": 3,
+            "parry": 2,
+            "hit": 3,
+            "nonlethal": true
+          },
+          "journal": "Beende die nicht tödliche Kampfprüfung."
+        },
+        {
+          "id": "F05_2_S02",
+          "objective": "Berichte dem Auftraggeber.",
+          "event": "dialogue_complete",
+          "args": {
+            "role": "Kommandant der Garde",
+            "location": "guard",
+            "node": "F05_2_turnin",
+            "resolve_rule": "available existing role at current HQ; no duplicate unique"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Du hast die Grundübung bestanden. Das macht dich noch nicht zum Kommandanten.“",
+      "rewards": {
+        "xp": 390,
+        "copper": 120,
+        "rep": {
+          "5": 12
+        },
+        "unlock": [
+          "faction_05_stage_2_completed"
+        ]
+      },
+      "fail_and_recovery": "Auftrag bleibt aktiv bei Wasted. Questobjekt wird reserviert, bei Verlust nach 6 Spielstunden Ersatz an legitimer Quelle. Bei Tod/Versetzung des Auftraggebers gültiger vorhandener Vertreter oder signierter Bericht am aktuellen HQ. Nicht tödliche Prüfung wiederholbar; Belohnung einmalig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored follow-up; existing roles only",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F05_3",
+      "title": "Ein Auftrag des Präfekten",
+      "category": "faction",
+      "faction_id": 5,
+      "giver_role": "Präfekt der Eisenwacht",
+      "offer_location": "guard",
+      "requires": [
+        "F05_2"
+      ],
+      "offer_dialogue": "„Die Garde hält ihre Zusagen ein. Begleite die bestehende Versorgung zum Gericht.“",
+      "steps": [
+        {
+          "id": "F05_3_S01",
+          "objective": "Begleite den vorhandenen Transport bis zum Ziel.",
+          "event": "escort_complete",
+          "args": {
+            "origin": "guard",
+            "destination": "court",
+            "min_survivors": 1,
+            "spawn_from_existing_role": true
+          },
+          "journal": "Begleite den vorhandenen Transport bis zum Ziel."
+        },
+        {
+          "id": "F05_3_S02",
+          "objective": "Berichte dem Auftraggeber.",
+          "event": "dialogue_complete",
+          "args": {
+            "role": "Präfekt der Eisenwacht",
+            "location": "guard",
+            "node": "F05_3_turnin",
+            "resolve_rule": "available existing role at current HQ; no duplicate unique"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Du hast den Auftrag erfüllt. Ehre entsteht durch Verlässlichkeit.“",
+      "rewards": {
+        "xp": 470,
+        "copper": 145,
+        "rep": {
+          "5": 14
+        },
+        "unlock": [
+          "faction_05_stage_3_completed"
+        ]
+      },
+      "fail_and_recovery": "Auftrag bleibt aktiv bei Wasted. Questobjekt wird reserviert, bei Verlust nach 6 Spielstunden Ersatz an legitimer Quelle. Bei Tod/Versetzung des Auftraggebers gültiger vorhandener Vertreter oder signierter Bericht am aktuellen HQ. Nicht tödliche Prüfung wiederholbar; Belohnung einmalig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored follow-up; existing roles only",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F06_2",
+      "title": "Bergung am Hafen",
+      "category": "faction",
+      "faction_id": 6,
+      "giver_role": "Bergungsmeister",
+      "offer_location": "machine",
+      "requires": [
+        "F06"
+      ],
+      "offer_dialogue": "„Eine beschädigte Maschine kostet Material. Hole die zugewiesene Teilekiste am Kai.“",
+      "steps": [
+        {
+          "id": "F06_2_S01",
+          "objective": "Hole die bereitgestellte Kiste und liefere sie zum Auftraggeber.",
+          "event": "delivery_complete",
+          "args": {
+            "origin": "harbor",
+            "destination": "machine",
+            "quest_item": "machine_parts",
+            "qty": 1
+          },
+          "journal": "Hole die bereitgestellte Kiste und liefere sie zum Auftraggeber."
+        },
+        {
+          "id": "F06_2_S02",
+          "objective": "Berichte dem Auftraggeber.",
+          "event": "dialogue_complete",
+          "args": {
+            "role": "Bergungsmeister",
+            "location": "machine",
+            "node": "F06_2_turnin",
+            "resolve_rule": "available existing role at current HQ; no duplicate unique"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Die Teile sind wieder in der Werkstatt.“",
+      "rewards": {
+        "xp": 390,
+        "copper": 120,
+        "rep": {
+          "6": 12
+        },
+        "unlock": [
+          "faction_06_stage_2_completed"
+        ]
+      },
+      "fail_and_recovery": "Auftrag bleibt aktiv bei Wasted. Questobjekt wird reserviert, bei Verlust nach 6 Spielstunden Ersatz an legitimer Quelle. Bei Tod/Versetzung des Auftraggebers gültiger vorhandener Vertreter oder signierter Bericht am aktuellen HQ. Nicht tödliche Prüfung wiederholbar; Belohnung einmalig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored follow-up; existing roles only",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F06_3",
+      "title": "Die wiederhergestellte Wache",
+      "category": "faction",
+      "faction_id": 6,
+      "giver_role": "Erz-Ingenieur / Maschinenfürst",
+      "offer_location": "machine",
+      "requires": [
+        "F06_2"
+      ],
+      "offer_dialogue": "„Beobachte den reparierten Wachtposten. Wir brauchen keine neue Konstruktion, sondern eine funktionierende.“",
+      "steps": [
+        {
+          "id": "F06_3_S01",
+          "objective": "Untersuche den vorgesehenen Ort und bring einen Bericht zurück.",
+          "event": "inspect",
+          "args": {
+            "location": "machine",
+            "object": "machine_guard_test"
+          },
+          "journal": "Untersuche den vorgesehenen Ort und bring einen Bericht zurück."
+        },
+        {
+          "id": "F06_3_S02",
+          "objective": "Berichte dem Auftraggeber.",
+          "event": "dialogue_complete",
+          "args": {
+            "role": "Erz-Ingenieur / Maschinenfürst",
+            "location": "machine",
+            "node": "F06_3_turnin",
+            "resolve_rule": "available existing role at current HQ; no duplicate unique"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Die bestehende Maschine erfüllt ihren Zweck.“",
+      "rewards": {
+        "xp": 470,
+        "copper": 145,
+        "rep": {
+          "6": 14
+        },
+        "unlock": [
+          "faction_06_stage_3_completed"
+        ]
+      },
+      "fail_and_recovery": "Auftrag bleibt aktiv bei Wasted. Questobjekt wird reserviert, bei Verlust nach 6 Spielstunden Ersatz an legitimer Quelle. Bei Tod/Versetzung des Auftraggebers gültiger vorhandener Vertreter oder signierter Bericht am aktuellen HQ. Nicht tödliche Prüfung wiederholbar; Belohnung einmalig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored follow-up; existing roles only",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F07_2",
+      "title": "Schutz statt Zerstörung",
+      "category": "faction",
+      "faction_id": 7,
+      "giver_role": "Runenmagier",
+      "offer_location": "arkaneum",
+      "requires": [
+        "F07"
+      ],
+      "offer_dialogue": "„Beherrsche einen Schutzschild. Wer nur Schaden anrichtet, versteht unsere Arbeit nicht.“",
+      "steps": [
+        {
+          "id": "F07_2_S01",
+          "objective": "Wirke zweimal den Schutzschild im Übungshof.",
+          "event": "training_complete",
+          "args": {
+            "location": "arkaneum",
+            "spell": "ward",
+            "cast": 2,
+            "loaned_spell": true,
+            "no_permanent_unlock": true
+          },
+          "journal": "Wirke zweimal den Schutzschild im Übungshof."
+        },
+        {
+          "id": "F07_2_S02",
+          "objective": "Berichte dem Auftraggeber.",
+          "event": "dialogue_complete",
+          "args": {
+            "role": "Runenmagier",
+            "location": "arkaneum",
+            "node": "F07_2_turnin",
+            "resolve_rule": "available existing role at current HQ; no duplicate unique"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Du hast die Kontrolle über den Zauber behalten.“",
+      "rewards": {
+        "xp": 390,
+        "copper": 120,
+        "rep": {
+          "7": 12
+        },
+        "unlock": [
+          "faction_07_stage_2_completed"
+        ]
+      },
+      "fail_and_recovery": "Auftrag bleibt aktiv bei Wasted. Questobjekt wird reserviert, bei Verlust nach 6 Spielstunden Ersatz an legitimer Quelle. Bei Tod/Versetzung des Auftraggebers gültiger vorhandener Vertreter oder signierter Bericht am aktuellen HQ. Nicht tödliche Prüfung wiederholbar; Belohnung einmalig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored follow-up; existing roles only",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F07_3",
+      "title": "Die Arbeit am Steintor",
+      "category": "faction",
+      "faction_id": 7,
+      "giver_role": "Erzmagier / Runenmeister",
+      "offer_location": "arkaneum",
+      "requires": [
+        "F07_2"
+      ],
+      "offer_dialogue": "„Beobachte den Torwächter. Sein Tor ist kein gewöhnlicher Eingang.“",
+      "steps": [
+        {
+          "id": "F07_3_S01",
+          "objective": "Untersuche den vorgesehenen Ort und bring einen Bericht zurück.",
+          "event": "inspect",
+          "args": {
+            "location": "arkaneum",
+            "object": "arcane_gate_check"
+          },
+          "journal": "Untersuche den vorgesehenen Ort und bring einen Bericht zurück."
+        },
+        {
+          "id": "F07_3_S02",
+          "objective": "Berichte dem Auftraggeber.",
+          "event": "dialogue_complete",
+          "args": {
+            "role": "Erzmagier / Runenmeister",
+            "location": "arkaneum",
+            "node": "F07_3_turnin",
+            "resolve_rule": "available existing role at current HQ; no duplicate unique"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Die Funktion des Tores ist gesichert. Das Arkaneum bleibt geschützt.“",
+      "rewards": {
+        "xp": 470,
+        "copper": 145,
+        "rep": {
+          "7": 14
+        },
+        "unlock": [
+          "faction_07_stage_3_completed"
+        ]
+      },
+      "fail_and_recovery": "Auftrag bleibt aktiv bei Wasted. Questobjekt wird reserviert, bei Verlust nach 6 Spielstunden Ersatz an legitimer Quelle. Bei Tod/Versetzung des Auftraggebers gültiger vorhandener Vertreter oder signierter Bericht am aktuellen HQ. Nicht tödliche Prüfung wiederholbar; Belohnung einmalig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored follow-up; existing roles only",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F08_2",
+      "title": "Die Halle bleibt offen",
+      "category": "faction",
+      "faction_id": 8,
+      "giver_role": "Glevenwächter",
+      "offer_location": "aetherdom",
+      "requires": [
+        "F08"
+      ],
+      "offer_dialogue": "„Die Halle soll auch in angespannten Zeiten erreichbar bleiben. Hilf bei der Sicherung des Zugangs.“",
+      "steps": [
+        {
+          "id": "F08_2_S01",
+          "objective": "Halte den zugewiesenen Wachposten zwei Minuten.",
+          "event": "guard_duration",
+          "args": {
+            "location": "aetherdom",
+            "seconds": 120
+          },
+          "journal": "Halte den zugewiesenen Wachposten zwei Minuten."
+        },
+        {
+          "id": "F08_2_S02",
+          "objective": "Berichte dem Auftraggeber.",
+          "event": "dialogue_complete",
+          "args": {
+            "role": "Glevenwächter",
+            "location": "aetherdom",
+            "node": "F08_2_turnin",
+            "resolve_rule": "available existing role at current HQ; no duplicate unique"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Die Besucher konnten die Halle benutzen.“",
+      "rewards": {
+        "xp": 390,
+        "copper": 120,
+        "rep": {
+          "8": 12
+        },
+        "unlock": [
+          "faction_08_stage_2_completed"
+        ]
+      },
+      "fail_and_recovery": "Auftrag bleibt aktiv bei Wasted. Questobjekt wird reserviert, bei Verlust nach 6 Spielstunden Ersatz an legitimer Quelle. Bei Tod/Versetzung des Auftraggebers gültiger vorhandener Vertreter oder signierter Bericht am aktuellen HQ. Nicht tödliche Prüfung wiederholbar; Belohnung einmalig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored follow-up; existing roles only",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F08_3",
+      "title": "Worte statt Klingen",
+      "category": "faction",
+      "faction_id": 8,
+      "giver_role": "Archon-Lord",
+      "offer_location": "aetherdom",
+      "requires": [
+        "F08_2"
+      ],
+      "offer_dialogue": "„Sprich mit den Beteiligten am Markt. Bring eine überprüfbare Einschätzung zurück.“",
+      "steps": [
+        {
+          "id": "F08_3_S01",
+          "objective": "Untersuche den vorgesehenen Ort und bring einen Bericht zurück.",
+          "event": "inspect",
+          "args": {
+            "location": "market",
+            "object": "archon_mediation_report"
+          },
+          "journal": "Untersuche den vorgesehenen Ort und bring einen Bericht zurück."
+        },
+        {
+          "id": "F08_3_S02",
+          "objective": "Berichte dem Auftraggeber.",
+          "event": "dialogue_complete",
+          "args": {
+            "role": "Archon-Lord",
+            "location": "aetherdom",
+            "node": "F08_3_turnin",
+            "resolve_rule": "available existing role at current HQ; no duplicate unique"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Ein Bericht kann den Streit beenden, bevor eine Waffe gezogen wird.“",
+      "rewards": {
+        "xp": 470,
+        "copper": 145,
+        "rep": {
+          "8": 14
+        },
+        "unlock": [
+          "faction_08_stage_3_completed"
+        ]
+      },
+      "fail_and_recovery": "Auftrag bleibt aktiv bei Wasted. Questobjekt wird reserviert, bei Verlust nach 6 Spielstunden Ersatz an legitimer Quelle. Bei Tod/Versetzung des Auftraggebers gültiger vorhandener Vertreter oder signierter Bericht am aktuellen HQ. Nicht tödliche Prüfung wiederholbar; Belohnung einmalig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored follow-up; existing roles only",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F09_2",
+      "title": "Das stille Ruinenviertel",
+      "category": "faction",
+      "faction_id": 9,
+      "giver_role": "Schattenkrieger",
+      "offer_location": "shadow",
+      "requires": [
+        "F09"
+      ],
+      "offer_dialogue": "„Der Zugang soll verborgen bleiben. Beobachte den Hof, ohne Aufmerksamkeit auf dich zu ziehen.“",
+      "steps": [
+        {
+          "id": "F09_2_S01",
+          "objective": "Beobachte den Ort zwanzig Sekunden, ohne Alarm auszulösen.",
+          "event": "stealth_observe",
+          "args": {
+            "location": "ruin_court",
+            "seconds": 20,
+            "alarm_max": 0
+          },
+          "journal": "Beobachte den Ort zwanzig Sekunden, ohne Alarm auszulösen."
+        },
+        {
+          "id": "F09_2_S02",
+          "objective": "Berichte dem Auftraggeber.",
+          "event": "dialogue_complete",
+          "args": {
+            "role": "Schattenkrieger",
+            "location": "shadow",
+            "node": "F09_2_turnin",
+            "resolve_rule": "available existing role at current HQ; no duplicate unique"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Du bist zurück, ohne die Gefahr hierher zu führen.“",
+      "rewards": {
+        "xp": 390,
+        "copper": 120,
+        "rep": {
+          "9": 12
+        },
+        "unlock": [
+          "faction_09_stage_2_completed"
+        ]
+      },
+      "fail_and_recovery": "Auftrag bleibt aktiv bei Wasted. Questobjekt wird reserviert, bei Verlust nach 6 Spielstunden Ersatz an legitimer Quelle. Bei Tod/Versetzung des Auftraggebers gültiger vorhandener Vertreter oder signierter Bericht am aktuellen HQ. Nicht tödliche Prüfung wiederholbar; Belohnung einmalig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored follow-up; existing roles only",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F09_3",
+      "title": "Die Schwelle des Rituals",
+      "category": "faction",
+      "faction_id": 9,
+      "giver_role": "Blutmagier",
+      "offer_location": "shadow",
+      "requires": [
+        "F09_2"
+      ],
+      "offer_dialogue": "„Kraft ist nicht dasselbe wie Herrschaft. Betrachte den Ort unseres Rituals. Seine Voraussetzungen sind nicht verhandelbar.“",
+      "steps": [
+        {
+          "id": "F09_3_S01",
+          "objective": "Untersuche den vorgesehenen Ort und bring einen Bericht zurück.",
+          "event": "inspect",
+          "args": {
+            "location": "shadow",
+            "object": "shadow_ritual_access"
+          },
+          "journal": "Untersuche den vorgesehenen Ort und bring einen Bericht zurück."
+        },
+        {
+          "id": "F09_3_S02",
+          "objective": "Berichte dem Auftraggeber.",
+          "event": "dialogue_complete",
+          "args": {
+            "role": "Blutmagier",
+            "location": "shadow",
+            "node": "F09_3_turnin",
+            "resolve_rule": "available existing role at current HQ; no duplicate unique"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Wenn du eines Tages würdig bist, kennst du den Weg.“",
+      "rewards": {
+        "xp": 470,
+        "copper": 145,
+        "rep": {
+          "9": 14
+        },
+        "unlock": [
+          "faction_09_stage_3_completed",
+          "blood_ritual_access_trial"
+        ]
+      },
+      "fail_and_recovery": "Auftrag bleibt aktiv bei Wasted. Questobjekt wird reserviert, bei Verlust nach 6 Spielstunden Ersatz an legitimer Quelle. Bei Tod/Versetzung des Auftraggebers gültiger vorhandener Vertreter oder signierter Bericht am aktuellen HQ. Nicht tödliche Prüfung wiederholbar; Belohnung einmalig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored follow-up; existing roles only",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F10_2",
+      "title": "Sicherheit am Pass",
+      "category": "faction",
+      "faction_id": 10,
+      "giver_role": "Huskarle",
+      "offer_location": "barbaren",
+      "requires": [
+        "F10"
+      ],
+      "offer_dialogue": "„Beobachte den Pass. Die Stämme brauchen freie Wege, keine sinnlosen Kämpfe.“",
+      "steps": [
+        {
+          "id": "F10_2_S01",
+          "objective": "Beobachte die örtliche Gefahrenlage und dokumentiere sie.",
+          "event": "inspect",
+          "args": {
+            "location": "north_pass",
+            "object": "tribal_pass_report"
+          },
+          "journal": "Beobachte die örtliche Gefahrenlage und dokumentiere sie."
+        },
+        {
+          "id": "F10_2_S02",
+          "objective": "Berichte dem Auftraggeber.",
+          "event": "dialogue_complete",
+          "args": {
+            "role": "Huskarle",
+            "location": "barbaren",
+            "node": "F10_2_turnin",
+            "resolve_rule": "available existing role at current HQ; no duplicate unique"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Der Weg ist bekannt.“",
+      "rewards": {
+        "xp": 390,
+        "copper": 120,
+        "rep": {
+          "10": 12
+        },
+        "unlock": [
+          "faction_10_stage_2_completed"
+        ]
+      },
+      "fail_and_recovery": "Auftrag bleibt aktiv bei Wasted. Questobjekt wird reserviert, bei Verlust nach 6 Spielstunden Ersatz an legitimer Quelle. Bei Tod/Versetzung des Auftraggebers gültiger vorhandener Vertreter oder signierter Bericht am aktuellen HQ. Nicht tödliche Prüfung wiederholbar; Belohnung einmalig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored follow-up; existing roles only",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F10_3",
+      "title": "Die Beute teilen",
+      "category": "faction",
+      "faction_id": 10,
+      "giver_role": "Barbarischer Krieger",
+      "offer_location": "barbaren",
+      "requires": [
+        "F10_2"
+      ],
+      "offer_dialogue": "„Bring den Vorrat vom nördlichen Dorf zurück. Die Gruppe braucht ihn.“",
+      "steps": [
+        {
+          "id": "F10_3_S01",
+          "objective": "Hole die bereitgestellte Kiste und liefere sie zum Auftraggeber.",
+          "event": "delivery_complete",
+          "args": {
+            "origin": "village_n",
+            "destination": "barbaren",
+            "quest_item": "tribal_food",
+            "qty": 1
+          },
+          "journal": "Hole die bereitgestellte Kiste und liefere sie zum Auftraggeber."
+        },
+        {
+          "id": "F10_3_S02",
+          "objective": "Berichte dem Auftraggeber.",
+          "event": "dialogue_complete",
+          "args": {
+            "role": "Barbarischer Krieger",
+            "location": "barbaren",
+            "node": "F10_3_turnin",
+            "resolve_rule": "available existing role at current HQ; no duplicate unique"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Der Vorrat reicht. Du hast deinen Teil getan.“",
+      "rewards": {
+        "xp": 470,
+        "copper": 145,
+        "rep": {
+          "10": 14
+        },
+        "unlock": [
+          "faction_10_stage_3_completed"
+        ]
+      },
+      "fail_and_recovery": "Auftrag bleibt aktiv bei Wasted. Questobjekt wird reserviert, bei Verlust nach 6 Spielstunden Ersatz an legitimer Quelle. Bei Tod/Versetzung des Auftraggebers gültiger vorhandener Vertreter oder signierter Bericht am aktuellen HQ. Nicht tödliche Prüfung wiederholbar; Belohnung einmalig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored follow-up; existing roles only",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F11_2",
+      "title": "Waren am Basar",
+      "category": "faction",
+      "faction_id": 11,
+      "giver_role": "Basarwache",
+      "offer_location": "durnach",
+      "requires": [
+        "F11"
+      ],
+      "offer_dialogue": "„Eine vereinbarte Fracht liegt im südlichen Dorf. Sorge dafür, dass sie hier ankommt.“",
+      "steps": [
+        {
+          "id": "F11_2_S01",
+          "objective": "Hole die bereitgestellte Kiste und liefere sie zum Auftraggeber.",
+          "event": "delivery_complete",
+          "args": {
+            "origin": "village_s",
+            "destination": "durnach",
+            "quest_item": "durnach_goods",
+            "qty": 1
+          },
+          "journal": "Hole die bereitgestellte Kiste und liefere sie zum Auftraggeber."
+        },
+        {
+          "id": "F11_2_S02",
+          "objective": "Berichte dem Auftraggeber.",
+          "event": "dialogue_complete",
+          "args": {
+            "role": "Basarwache",
+            "location": "durnach",
+            "node": "F11_2_turnin",
+            "resolve_rule": "available existing role at current HQ; no duplicate unique"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Der Basar kann weiterhandeln.“",
+      "rewards": {
+        "xp": 390,
+        "copper": 120,
+        "rep": {
+          "11": 12
+        },
+        "unlock": [
+          "faction_11_stage_2_completed"
+        ]
+      },
+      "fail_and_recovery": "Auftrag bleibt aktiv bei Wasted. Questobjekt wird reserviert, bei Verlust nach 6 Spielstunden Ersatz an legitimer Quelle. Bei Tod/Versetzung des Auftraggebers gültiger vorhandener Vertreter oder signierter Bericht am aktuellen HQ. Nicht tödliche Prüfung wiederholbar; Belohnung einmalig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored follow-up; existing roles only",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F11_3",
+      "title": "Der sichere Handelsweg",
+      "category": "faction",
+      "faction_id": 11,
+      "giver_role": "Veteran / Goldfeder (Assassinen-Elite)",
+      "offer_location": "durnach",
+      "requires": [
+        "F11_2"
+      ],
+      "offer_dialogue": "„Prüfe die Route an den Felshängen. Gute Geschäfte brauchen verlässliche Wege.“",
+      "steps": [
+        {
+          "id": "F11_3_S01",
+          "objective": "Beobachte die örtliche Gefahrenlage und dokumentiere sie.",
+          "event": "inspect",
+          "args": {
+            "location": "south_hills",
+            "object": "durnach_route_report"
+          },
+          "journal": "Beobachte die örtliche Gefahrenlage und dokumentiere sie."
+        },
+        {
+          "id": "F11_3_S02",
+          "objective": "Berichte dem Auftraggeber.",
+          "event": "dialogue_complete",
+          "args": {
+            "role": "Veteran / Goldfeder (Assassinen-Elite)",
+            "location": "durnach",
+            "node": "F11_3_turnin",
+            "resolve_rule": "available existing role at current HQ; no duplicate unique"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Du hast die Route geprüft. Der Vertrag gilt.“",
+      "rewards": {
+        "xp": 470,
+        "copper": 145,
+        "rep": {
+          "11": 14
+        },
+        "unlock": [
+          "faction_11_stage_3_completed"
+        ]
+      },
+      "fail_and_recovery": "Auftrag bleibt aktiv bei Wasted. Questobjekt wird reserviert, bei Verlust nach 6 Spielstunden Ersatz an legitimer Quelle. Bei Tod/Versetzung des Auftraggebers gültiger vorhandener Vertreter oder signierter Bericht am aktuellen HQ. Nicht tödliche Prüfung wiederholbar; Belohnung einmalig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored follow-up; existing roles only",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F12_2",
+      "title": "Ein Vertrag ohne Blut",
+      "category": "faction",
+      "faction_id": 12,
+      "giver_role": "Kopfgeldjäger",
+      "offer_location": "merc_hq",
+      "requires": [
+        "F12"
+      ],
+      "offer_dialogue": "„Ein guter Auftrag muss nicht in einem Leichnam enden. Kläre die vorliegende Nachricht am Markt.“",
+      "steps": [
+        {
+          "id": "F12_2_S01",
+          "objective": "Untersuche den vorgesehenen Ort und bring einen Bericht zurück.",
+          "event": "inspect",
+          "args": {
+            "location": "market",
+            "object": "merc_contract_message"
+          },
+          "journal": "Untersuche den vorgesehenen Ort und bring einen Bericht zurück."
+        },
+        {
+          "id": "F12_2_S02",
+          "objective": "Berichte dem Auftraggeber.",
+          "event": "dialogue_complete",
+          "args": {
+            "role": "Kopfgeldjäger",
+            "location": "merc_hq",
+            "node": "F12_2_turnin",
+            "resolve_rule": "available existing role at current HQ; no duplicate unique"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Du hast erfüllt, was vereinbart war.“",
+      "rewards": {
+        "xp": 390,
+        "copper": 120,
+        "rep": {
+          "12": 12
+        },
+        "unlock": [
+          "faction_12_stage_2_completed"
+        ]
+      },
+      "fail_and_recovery": "Auftrag bleibt aktiv bei Wasted. Questobjekt wird reserviert, bei Verlust nach 6 Spielstunden Ersatz an legitimer Quelle. Bei Tod/Versetzung des Auftraggebers gültiger vorhandener Vertreter oder signierter Bericht am aktuellen HQ. Nicht tödliche Prüfung wiederholbar; Belohnung einmalig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored follow-up; existing roles only",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F12_3",
+      "title": "Die Prüfung des Landsknechts",
+      "category": "faction",
+      "faction_id": 12,
+      "giver_role": "Landsknecht",
+      "offer_location": "merc_hq",
+      "requires": [
+        "F12_2"
+      ],
+      "offer_dialogue": "„Mit einer Klinge kann jeder prahlen. Zeig, dass du sie in einem Übungsduell kontrollierst.“",
+      "steps": [
+        {
+          "id": "F12_3_S01",
+          "objective": "Beende die nicht tödliche Kampfprüfung.",
+          "event": "training_complete",
+          "args": {
+            "location": "merc_hq",
+            "block": 3,
+            "parry": 2,
+            "hit": 3,
+            "nonlethal": true
+          },
+          "journal": "Beende die nicht tödliche Kampfprüfung."
+        },
+        {
+          "id": "F12_3_S02",
+          "objective": "Berichte dem Auftraggeber.",
+          "event": "dialogue_complete",
+          "args": {
+            "role": "Landsknecht",
+            "location": "merc_hq",
+            "node": "F12_3_turnin",
+            "resolve_rule": "available existing role at current HQ; no duplicate unique"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Gut. Eine schöne Rüstung ersetzt keine Kampffertigkeit.“",
+      "rewards": {
+        "xp": 470,
+        "copper": 145,
+        "rep": {
+          "12": 14
+        },
+        "unlock": [
+          "faction_12_stage_3_completed"
+        ]
+      },
+      "fail_and_recovery": "Auftrag bleibt aktiv bei Wasted. Questobjekt wird reserviert, bei Verlust nach 6 Spielstunden Ersatz an legitimer Quelle. Bei Tod/Versetzung des Auftraggebers gültiger vorhandener Vertreter oder signierter Bericht am aktuellen HQ. Nicht tödliche Prüfung wiederholbar; Belohnung einmalig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored follow-up; existing roles only",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F13_2",
+      "title": "Waren durch die Gassen",
+      "category": "faction",
+      "faction_id": 13,
+      "giver_role": "Schwarzmarkt-Träger",
+      "offer_location": "prison",
+      "requires": [
+        "F13"
+      ],
+      "offer_dialogue": "„Die Ware muss zum Gefängnis. Halte dich an den Auftrag.“",
+      "steps": [
+        {
+          "id": "F13_2_S01",
+          "objective": "Hole die bereitgestellte Kiste und liefere sie zum Auftraggeber.",
+          "event": "delivery_complete",
+          "args": {
+            "origin": "lower_entry",
+            "destination": "prison",
+            "quest_item": "lower_goods",
+            "qty": 1
+          },
+          "journal": "Hole die bereitgestellte Kiste und liefere sie zum Auftraggeber."
+        },
+        {
+          "id": "F13_2_S02",
+          "objective": "Berichte dem Auftraggeber.",
+          "event": "dialogue_complete",
+          "args": {
+            "role": "Schwarzmarkt-Träger",
+            "location": "prison",
+            "node": "F13_2_turnin",
+            "resolve_rule": "available existing role at current HQ; no duplicate unique"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Die Ware ist da. Mehr wollten wir nicht.“",
+      "rewards": {
+        "xp": 390,
+        "copper": 120,
+        "rep": {
+          "13": 12
+        },
+        "unlock": [
+          "faction_13_stage_2_completed"
+        ]
+      },
+      "fail_and_recovery": "Auftrag bleibt aktiv bei Wasted. Questobjekt wird reserviert, bei Verlust nach 6 Spielstunden Ersatz an legitimer Quelle. Bei Tod/Versetzung des Auftraggebers gültiger vorhandener Vertreter oder signierter Bericht am aktuellen HQ. Nicht tödliche Prüfung wiederholbar; Belohnung einmalig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored follow-up; existing roles only",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F13_3",
+      "title": "Ein Dienst des Schinders",
+      "category": "faction",
+      "faction_id": 13,
+      "giver_role": "Der Schinder",
+      "offer_location": "schinder",
+      "requires": [
+        "F13_2"
+      ],
+      "offer_dialogue": "„Bring mir die zugewiesene Metallkiste. Alles Weitere bleibt mein Geschäft.“",
+      "steps": [
+        {
+          "id": "F13_3_S01",
+          "objective": "Hole die bereitgestellte Kiste und liefere sie zum Auftraggeber.",
+          "event": "delivery_complete",
+          "args": {
+            "origin": "sewer",
+            "destination": "schinder",
+            "quest_item": "schinder_metal",
+            "qty": 1
+          },
+          "journal": "Hole die bereitgestellte Kiste und liefere sie zum Auftraggeber."
+        },
+        {
+          "id": "F13_3_S02",
+          "objective": "Berichte dem Auftraggeber.",
+          "event": "dialogue_complete",
+          "args": {
+            "role": "Der Schinder",
+            "location": "schinder",
+            "node": "F13_3_turnin",
+            "resolve_rule": "available existing role at current HQ; no duplicate unique"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Das Metall ist angekommen. Du wirst für deine Arbeit bezahlt.“",
+      "rewards": {
+        "xp": 470,
+        "copper": 145,
+        "rep": {
+          "13": 14
+        },
+        "unlock": [
+          "faction_13_stage_3_completed"
+        ]
+      },
+      "fail_and_recovery": "Auftrag bleibt aktiv bei Wasted. Questobjekt wird reserviert, bei Verlust nach 6 Spielstunden Ersatz an legitimer Quelle. Bei Tod/Versetzung des Auftraggebers gültiger vorhandener Vertreter oder signierter Bericht am aktuellen HQ. Nicht tödliche Prüfung wiederholbar; Belohnung einmalig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored follow-up; existing roles only",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F14_2",
+      "title": "Eine fällige Lieferung",
+      "category": "faction",
+      "faction_id": 14,
+      "giver_role": "Schuldbuchführer",
+      "offer_location": "conclave",
+      "requires": [
+        "F14"
+      ],
+      "offer_dialogue": "„Eine vereinbarte Lieferung fehlt. Stelle fest, ob der Bestand tatsächlich eingetroffen ist.“",
+      "steps": [
+        {
+          "id": "F14_2_S01",
+          "objective": "Untersuche den vorgesehenen Ort und bring einen Bericht zurück.",
+          "event": "inspect",
+          "args": {
+            "location": "market",
+            "object": "bank_delivery_report"
+          },
+          "journal": "Untersuche den vorgesehenen Ort und bring einen Bericht zurück."
+        },
+        {
+          "id": "F14_2_S02",
+          "objective": "Berichte dem Auftraggeber.",
+          "event": "dialogue_complete",
+          "args": {
+            "role": "Schuldbuchführer",
+            "location": "conclave",
+            "node": "F14_2_turnin",
+            "resolve_rule": "available existing role at current HQ; no duplicate unique"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Die Eintragung ist berichtigt.“",
+      "rewards": {
+        "xp": 390,
+        "copper": 120,
+        "rep": {
+          "14": 12
+        },
+        "unlock": [
+          "faction_14_stage_2_completed"
+        ]
+      },
+      "fail_and_recovery": "Auftrag bleibt aktiv bei Wasted. Questobjekt wird reserviert, bei Verlust nach 6 Spielstunden Ersatz an legitimer Quelle. Bei Tod/Versetzung des Auftraggebers gültiger vorhandener Vertreter oder signierter Bericht am aktuellen HQ. Nicht tödliche Prüfung wiederholbar; Belohnung einmalig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored follow-up; existing roles only",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F14_3",
+      "title": "Sicherheit des Palastes",
+      "category": "faction",
+      "faction_id": 14,
+      "giver_role": "Zinswächter",
+      "offer_location": "conclave",
+      "requires": [
+        "F14_2"
+      ],
+      "offer_dialogue": "„Der Palast braucht eine sichere Zufahrt. Begleite den bestehenden Transport.“",
+      "steps": [
+        {
+          "id": "F14_3_S01",
+          "objective": "Begleite den vorhandenen Transport bis zum Ziel.",
+          "event": "escort_complete",
+          "args": {
+            "origin": "conclave",
+            "destination": "market",
+            "min_survivors": 1,
+            "spawn_from_existing_role": true
+          },
+          "journal": "Begleite den vorhandenen Transport bis zum Ziel."
+        },
+        {
+          "id": "F14_3_S02",
+          "objective": "Berichte dem Auftraggeber.",
+          "event": "dialogue_complete",
+          "args": {
+            "role": "Zinswächter",
+            "location": "conclave",
+            "node": "F14_3_turnin",
+            "resolve_rule": "available existing role at current HQ; no duplicate unique"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Die Lieferung ist gesichert. Verlässlichkeit ist etwas wert.“",
+      "rewards": {
+        "xp": 470,
+        "copper": 145,
+        "rep": {
+          "14": 14
+        },
+        "unlock": [
+          "faction_14_stage_3_completed"
+        ]
+      },
+      "fail_and_recovery": "Auftrag bleibt aktiv bei Wasted. Questobjekt wird reserviert, bei Verlust nach 6 Spielstunden Ersatz an legitimer Quelle. Bei Tod/Versetzung des Auftraggebers gültiger vorhandener Vertreter oder signierter Bericht am aktuellen HQ. Nicht tödliche Prüfung wiederholbar; Belohnung einmalig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored follow-up; existing roles only",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F15_2",
+      "title": "Die zweite Aufzeichnung",
+      "category": "faction",
+      "faction_id": 15,
+      "giver_role": "Gelehrter",
+      "offer_location": "library",
+      "requires": [
+        "F15"
+      ],
+      "offer_dialogue": "„Ein weiteres Schriftstück ist im Ruinenhof gefährdet. Bewahre es.“",
+      "steps": [
+        {
+          "id": "F15_2_S01",
+          "objective": "Berge das zugewiesene Schriftstück.",
+          "event": "retrieve",
+          "args": {
+            "location": "ruin_court",
+            "object": "library_document"
+          },
+          "journal": "Berge das zugewiesene Schriftstück."
+        },
+        {
+          "id": "F15_2_S02",
+          "objective": "Berichte dem Auftraggeber.",
+          "event": "dialogue_complete",
+          "args": {
+            "role": "Gelehrter",
+            "location": "library",
+            "node": "F15_2_turnin",
+            "resolve_rule": "available existing role at current HQ; no duplicate unique"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Das Wissen ist wieder an seinem Ort.“",
+      "rewards": {
+        "xp": 390,
+        "copper": 120,
+        "rep": {
+          "15": 12
+        },
+        "unlock": [
+          "faction_15_stage_2_completed"
+        ]
+      },
+      "fail_and_recovery": "Auftrag bleibt aktiv bei Wasted. Questobjekt wird reserviert, bei Verlust nach 6 Spielstunden Ersatz an legitimer Quelle. Bei Tod/Versetzung des Auftraggebers gültiger vorhandener Vertreter oder signierter Bericht am aktuellen HQ. Nicht tödliche Prüfung wiederholbar; Belohnung einmalig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored follow-up; existing roles only",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F15_3",
+      "title": "Eine stille Beobachtung",
+      "category": "faction",
+      "faction_id": 15,
+      "giver_role": "Assassine der Bruderschaft",
+      "offer_location": "library",
+      "requires": [
+        "F15_2"
+      ],
+      "offer_dialogue": "„Beobachte den Zugang zum Ruinenviertel. Uns interessieren Tatsachen, keine unnötigen Angriffe.“",
+      "steps": [
+        {
+          "id": "F15_3_S01",
+          "objective": "Beobachte den Ort zwanzig Sekunden, ohne Alarm auszulösen.",
+          "event": "stealth_observe",
+          "args": {
+            "location": "ruin_gate",
+            "seconds": 20,
+            "alarm_max": 0
+          },
+          "journal": "Beobachte den Ort zwanzig Sekunden, ohne Alarm auszulösen."
+        },
+        {
+          "id": "F15_3_S02",
+          "objective": "Berichte dem Auftraggeber.",
+          "event": "dialogue_complete",
+          "args": {
+            "role": "Assassine der Bruderschaft",
+            "location": "library",
+            "node": "F15_3_turnin",
+            "resolve_rule": "available existing role at current HQ; no duplicate unique"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Wir wissen nun mehr. Das genügt.“",
+      "rewards": {
+        "xp": 470,
+        "copper": 145,
+        "rep": {
+          "15": 14
+        },
+        "unlock": [
+          "faction_15_stage_3_completed"
+        ]
+      },
+      "fail_and_recovery": "Auftrag bleibt aktiv bei Wasted. Questobjekt wird reserviert, bei Verlust nach 6 Spielstunden Ersatz an legitimer Quelle. Bei Tod/Versetzung des Auftraggebers gültiger vorhandener Vertreter oder signierter Bericht am aktuellen HQ. Nicht tödliche Prüfung wiederholbar; Belohnung einmalig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored follow-up; existing roles only",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F16_2",
+      "title": "Der Vorrat der Schmiede",
+      "category": "faction",
+      "faction_id": 16,
+      "giver_role": "Zyklopen-Erzträger",
+      "offer_location": "forge",
+      "requires": [
+        "F16"
+      ],
+      "offer_dialogue": "„Hole das zugewiesene Material aus dem Dorf. Unsere Arbeit wartet.“",
+      "steps": [
+        {
+          "id": "F16_2_S01",
+          "objective": "Hole die bereitgestellte Kiste und liefere sie zum Auftraggeber.",
+          "event": "delivery_complete",
+          "args": {
+            "origin": "village_w",
+            "destination": "forge",
+            "quest_item": "forge_materials",
+            "qty": 1
+          },
+          "journal": "Hole die bereitgestellte Kiste und liefere sie zum Auftraggeber."
+        },
+        {
+          "id": "F16_2_S02",
+          "objective": "Berichte dem Auftraggeber.",
+          "event": "dialogue_complete",
+          "args": {
+            "role": "Zyklopen-Erzträger",
+            "location": "forge",
+            "node": "F16_2_turnin",
+            "resolve_rule": "available existing role at current HQ; no duplicate unique"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Das Material ist bereit.“",
+      "rewards": {
+        "xp": 390,
+        "copper": 120,
+        "rep": {
+          "16": 12
+        },
+        "unlock": [
+          "faction_16_stage_2_completed"
+        ]
+      },
+      "fail_and_recovery": "Auftrag bleibt aktiv bei Wasted. Questobjekt wird reserviert, bei Verlust nach 6 Spielstunden Ersatz an legitimer Quelle. Bei Tod/Versetzung des Auftraggebers gültiger vorhandener Vertreter oder signierter Bericht am aktuellen HQ. Nicht tödliche Prüfung wiederholbar; Belohnung einmalig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored follow-up; existing roles only",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F16_3",
+      "title": "Die Arbeit des Hammers",
+      "category": "faction",
+      "faction_id": 16,
+      "giver_role": "Zyklop-Schmied / Krieger",
+      "offer_location": "forge",
+      "requires": [
+        "F16_2"
+      ],
+      "offer_dialogue": "„Prüfe die vorhandene Werkzeugkiste. Wir brauchen brauchbares Werkzeug, nicht bloß mehr Metall.“",
+      "steps": [
+        {
+          "id": "F16_3_S01",
+          "objective": "Untersuche den vorgesehenen Ort und bring einen Bericht zurück.",
+          "event": "inspect",
+          "args": {
+            "location": "forge",
+            "object": "forge_tools"
+          },
+          "journal": "Untersuche den vorgesehenen Ort und bring einen Bericht zurück."
+        },
+        {
+          "id": "F16_3_S02",
+          "objective": "Berichte dem Auftraggeber.",
+          "event": "dialogue_complete",
+          "args": {
+            "role": "Zyklop-Schmied / Krieger",
+            "location": "forge",
+            "node": "F16_3_turnin",
+            "resolve_rule": "available existing role at current HQ; no duplicate unique"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Der Arbeitsplatz ist bereit. Jetzt kann geschmiedet werden.“",
+      "rewards": {
+        "xp": 470,
+        "copper": 145,
+        "rep": {
+          "16": 14
+        },
+        "unlock": [
+          "faction_16_stage_3_completed"
+        ]
+      },
+      "fail_and_recovery": "Auftrag bleibt aktiv bei Wasted. Questobjekt wird reserviert, bei Verlust nach 6 Spielstunden Ersatz an legitimer Quelle. Bei Tod/Versetzung des Auftraggebers gültiger vorhandener Vertreter oder signierter Bericht am aktuellen HQ. Nicht tödliche Prüfung wiederholbar; Belohnung einmalig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored follow-up; existing roles only",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F17_2",
+      "title": "Hilfe für das Dorf",
+      "category": "faction",
+      "faction_id": 17,
+      "giver_role": "Miliz-Hauptmann",
+      "offer_location": "miliz_hq",
+      "requires": [
+        "F17"
+      ],
+      "offer_dialogue": "„Die Menschen am Westweg brauchen Hilfe. Begleite den Versorgungstrupp.“",
+      "steps": [
+        {
+          "id": "F17_2_S01",
+          "objective": "Begleite den vorhandenen Transport bis zum Ziel.",
+          "event": "escort_complete",
+          "args": {
+            "origin": "miliz_hq",
+            "destination": "village_w",
+            "min_survivors": 1,
+            "spawn_from_existing_role": true
+          },
+          "journal": "Begleite den vorhandenen Transport bis zum Ziel."
+        },
+        {
+          "id": "F17_2_S02",
+          "objective": "Berichte dem Auftraggeber.",
+          "event": "dialogue_complete",
+          "args": {
+            "role": "Miliz-Hauptmann",
+            "location": "miliz_hq",
+            "node": "F17_2_turnin",
+            "resolve_rule": "available existing role at current HQ; no duplicate unique"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Die Lieferung ist angekommen. Die Miliz dient den Menschen.“",
+      "rewards": {
+        "xp": 390,
+        "copper": 120,
+        "rep": {
+          "17": 12
+        },
+        "unlock": [
+          "faction_17_stage_2_completed"
+        ]
+      },
+      "fail_and_recovery": "Auftrag bleibt aktiv bei Wasted. Questobjekt wird reserviert, bei Verlust nach 6 Spielstunden Ersatz an legitimer Quelle. Bei Tod/Versetzung des Auftraggebers gültiger vorhandener Vertreter oder signierter Bericht am aktuellen HQ. Nicht tödliche Prüfung wiederholbar; Belohnung einmalig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored follow-up; existing roles only",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F17_3",
+      "title": "Eine Entscheidung des Rats",
+      "category": "faction",
+      "faction_id": 17,
+      "giver_role": "Miliz-Hauptmann",
+      "offer_location": "miliz_hq",
+      "requires": [
+        "F17_2"
+      ],
+      "offer_dialogue": "„Der Rat braucht einen Bericht über die Versorgung am Markt. Sammle die Fakten.“",
+      "steps": [
+        {
+          "id": "F17_3_S01",
+          "objective": "Untersuche den vorgesehenen Ort und bring einen Bericht zurück.",
+          "event": "inspect",
+          "args": {
+            "location": "market",
+            "object": "militia_council_report"
+          },
+          "journal": "Untersuche den vorgesehenen Ort und bring einen Bericht zurück."
+        },
+        {
+          "id": "F17_3_S02",
+          "objective": "Berichte dem Auftraggeber.",
+          "event": "dialogue_complete",
+          "args": {
+            "role": "Miliz-Hauptmann",
+            "location": "miliz_hq",
+            "node": "F17_3_turnin",
+            "resolve_rule": "available existing role at current HQ; no duplicate unique"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Der Rat entscheidet auf dieser Grundlage. Niemand muss sich dafür zum Herrscher machen.“",
+      "rewards": {
+        "xp": 470,
+        "copper": 145,
+        "rep": {
+          "17": 14
+        },
+        "unlock": [
+          "faction_17_stage_3_completed"
+        ]
+      },
+      "fail_and_recovery": "Auftrag bleibt aktiv bei Wasted. Questobjekt wird reserviert, bei Verlust nach 6 Spielstunden Ersatz an legitimer Quelle. Bei Tod/Versetzung des Auftraggebers gültiger vorhandener Vertreter oder signierter Bericht am aktuellen HQ. Nicht tödliche Prüfung wiederholbar; Belohnung einmalig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored follow-up; existing roles only",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F18_2",
+      "title": "Werkzeug für den Hof",
+      "category": "faction",
+      "faction_id": 18,
+      "giver_role": "Dorf-Schmied",
+      "offer_location": "village_w",
+      "requires": [
+        "F18"
+      ],
+      "offer_dialogue": "„Die Werkzeuge fehlen. Hole die zugewiesene Kiste vom Handelsweg.“",
+      "steps": [
+        {
+          "id": "F18_2_S01",
+          "objective": "Hole die bereitgestellte Kiste und liefere sie zum Auftraggeber.",
+          "event": "delivery_complete",
+          "args": {
+            "origin": "west_farm",
+            "destination": "village_w",
+            "quest_item": "village_tools",
+            "qty": 1
+          },
+          "journal": "Hole die bereitgestellte Kiste und liefere sie zum Auftraggeber."
+        },
+        {
+          "id": "F18_2_S02",
+          "objective": "Berichte dem Auftraggeber.",
+          "event": "dialogue_complete",
+          "args": {
+            "role": "Dorf-Schmied",
+            "location": "village_w",
+            "node": "F18_2_turnin",
+            "resolve_rule": "available existing role at current HQ; no duplicate unique"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Damit können wir wieder arbeiten.“",
+      "rewards": {
+        "xp": 390,
+        "copper": 120,
+        "rep": {
+          "18": 12
+        },
+        "unlock": [
+          "faction_18_stage_2_completed"
+        ]
+      },
+      "fail_and_recovery": "Auftrag bleibt aktiv bei Wasted. Questobjekt wird reserviert, bei Verlust nach 6 Spielstunden Ersatz an legitimer Quelle. Bei Tod/Versetzung des Auftraggebers gültiger vorhandener Vertreter oder signierter Bericht am aktuellen HQ. Nicht tödliche Prüfung wiederholbar; Belohnung einmalig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored follow-up; existing roles only",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F18_3",
+      "title": "Ein sicherer Weg",
+      "category": "faction",
+      "faction_id": 18,
+      "giver_role": "Dorfveteran",
+      "offer_location": "village_w",
+      "requires": [
+        "F18_2"
+      ],
+      "offer_dialogue": "„Sieh nach, ob der Weg zum Westtor sicher ist. Wir müssen die Ernte verkaufen können.“",
+      "steps": [
+        {
+          "id": "F18_3_S01",
+          "objective": "Beobachte die örtliche Gefahrenlage und dokumentiere sie.",
+          "event": "inspect",
+          "args": {
+            "location": "west_gate",
+            "object": "village_road"
+          },
+          "journal": "Beobachte die örtliche Gefahrenlage und dokumentiere sie."
+        },
+        {
+          "id": "F18_3_S02",
+          "objective": "Berichte dem Auftraggeber.",
+          "event": "dialogue_complete",
+          "args": {
+            "role": "Dorfveteran",
+            "location": "village_w",
+            "node": "F18_3_turnin",
+            "resolve_rule": "available existing role at current HQ; no duplicate unique"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Jetzt wissen wir, wie wir unsere Ware sicher transportieren.“",
+      "rewards": {
+        "xp": 470,
+        "copper": 145,
+        "rep": {
+          "18": 14
+        },
+        "unlock": [
+          "faction_18_stage_3_completed"
+        ]
+      },
+      "fail_and_recovery": "Auftrag bleibt aktiv bei Wasted. Questobjekt wird reserviert, bei Verlust nach 6 Spielstunden Ersatz an legitimer Quelle. Bei Tod/Versetzung des Auftraggebers gültiger vorhandener Vertreter oder signierter Bericht am aktuellen HQ. Nicht tödliche Prüfung wiederholbar; Belohnung einmalig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored follow-up; existing roles only",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F19_2",
+      "title": "Die Grenze der Erhebung",
+      "category": "faction",
+      "faction_id": 19,
+      "giver_role": "Nekromant",
+      "offer_location": "crypt",
+      "requires": [
+        "F19"
+      ],
+      "offer_dialogue": "„Beobachte die Werkstatt. Nicht jede Erhebung lässt sich endlos wiederholen.“",
+      "steps": [
+        {
+          "id": "F19_2_S01",
+          "objective": "Untersuche den vorgesehenen Ort und bring einen Bericht zurück.",
+          "event": "inspect",
+          "args": {
+            "location": "crypt",
+            "object": "necromancer_workshop"
+          },
+          "journal": "Untersuche den vorgesehenen Ort und bring einen Bericht zurück."
+        },
+        {
+          "id": "F19_2_S02",
+          "objective": "Berichte dem Auftraggeber.",
+          "event": "dialogue_complete",
+          "args": {
+            "role": "Nekromant",
+            "location": "crypt",
+            "node": "F19_2_turnin",
+            "resolve_rule": "available existing role at current HQ; no duplicate unique"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Du hast die Grenzen gesehen. Die Entscheidung über die Plage ist noch nicht gefallen.“",
+      "rewards": {
+        "xp": 390,
+        "copper": 120,
+        "rep": {
+          "19": 12
+        },
+        "unlock": [
+          "faction_19_stage_2_completed"
+        ]
+      },
+      "fail_and_recovery": "Auftrag bleibt aktiv bei Wasted. Questobjekt wird reserviert, bei Verlust nach 6 Spielstunden Ersatz an legitimer Quelle. Bei Tod/Versetzung des Auftraggebers gültiger vorhandener Vertreter oder signierter Bericht am aktuellen HQ. Nicht tödliche Prüfung wiederholbar; Belohnung einmalig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored follow-up; existing roles only",
+      "completion_handler": "atomic_generic_reward"
+    },
+    {
+      "id": "F19_3",
+      "title": "Das Schweigen der Krypta",
+      "category": "faction",
+      "faction_id": 19,
+      "giver_role": "Meister-Nekromant",
+      "offer_location": "crypt",
+      "requires": [
+        "F19_2",
+        "Q10"
+      ],
+      "offer_dialogue": "„Wenn die Plage beendet ist, bleibt diese Krypta bestehen. Ob sie je wieder arbeitet, liegt an dir.“",
+      "steps": [
+        {
+          "id": "F19_3_S01",
+          "objective": "Untersuche den vorgesehenen Ort und bring einen Bericht zurück.",
+          "event": "inspect",
+          "args": {
+            "location": "crypt",
+            "object": "necromancer_endgame_offer"
+          },
+          "journal": "Untersuche den vorgesehenen Ort und bring einen Bericht zurück."
+        },
+        {
+          "id": "F19_3_S02",
+          "objective": "Berichte dem Auftraggeber.",
+          "event": "dialogue_complete",
+          "args": {
+            "role": "Meister-Nekromant",
+            "location": "crypt",
+            "node": "F19_3_turnin",
+            "resolve_rule": "available existing role at current HQ; no duplicate unique"
+          },
+          "journal": "Der Auftraggeber wartet auf meinen Bericht."
+        }
+      ],
+      "choices": [],
+      "completion_dialogue": "„Du kennst den Preis der Stille und den Preis ihrer Rückkehr.“",
+      "rewards": {
+        "xp": 470,
+        "copper": 145,
+        "rep": {
+          "19": 14
+        },
+        "unlock": [
+          "faction_19_stage_3_completed"
+        ]
+      },
+      "fail_and_recovery": "Auftrag bleibt aktiv bei Wasted. Questobjekt wird reserviert, bei Verlust nach 6 Spielstunden Ersatz an legitimer Quelle. Bei Tod/Versetzung des Auftraggebers gültiger vorhandener Vertreter oder signierter Bericht am aktuellen HQ. Nicht tödliche Prüfung wiederholbar; Belohnung einmalig.",
+      "protected_roles": [],
+      "reward_once": true,
+      "source_status": "delegated v17 authored follow-up; existing roles only",
+      "completion_handler": "atomic_generic_reward"
+    }
+  ],
+  "quest_object_rule": "Quest items are virtual mission-only objects, no new creature, person or technology. Spawn once per quest instance; deterministic IDs.",
+  "required_fixtures": [
+    {
+      "id": "q01_supply_crate",
+      "location": "west_farm",
+      "subzone": "public_or_accessible",
+      "position_offset_m": [
+        10,
+        4,
+        0
+      ],
+      "kind": "quest_container",
+      "activation": "when quest active; retain across save; reserve per instance",
+      "visible": "after actual observation or known marker",
+      "bindings": [
+        {
+          "quest_id": "Q01",
+          "step_id": "Q01_S03"
+        }
+      ]
+    },
+    {
+      "id": "plague_trace",
+      "location": "ruin_court",
+      "subzone": "public_or_accessible",
+      "position_offset_m": [
+        3,
+        2,
+        0
+      ],
+      "kind": "interact_or_document",
+      "activation": "when quest active; retain across save; reserve per instance",
+      "visible": "after actual observation or known marker",
+      "bindings": [
+        {
+          "quest_id": "Q05",
+          "step_id": "Q05_S01"
+        }
+      ]
+    },
+    {
+      "id": "plague_trace_remote",
+      "location": "marsh",
+      "subzone": "public_or_accessible",
+      "position_offset_m": [
+        3,
+        2,
+        0
+      ],
+      "kind": "interact_or_document",
+      "activation": "when quest active; retain across save; reserve per instance",
+      "visible": "after actual observation or known marker",
+      "bindings": [
+        {
+          "quest_id": "Q05",
+          "step_id": "Q05_S02"
+        }
+      ]
+    },
+    {
+      "id": "crypt_entrance",
+      "location": "crypt",
+      "subzone": "public_or_accessible",
+      "position_offset_m": [
+        3,
+        2,
+        0
+      ],
+      "kind": "interact_or_document",
+      "activation": "when quest active; retain across save; reserve per instance",
+      "visible": "after actual observation or known marker",
+      "bindings": [
+        {
+          "quest_id": "Q06",
+          "step_id": "Q06_S02"
+        }
+      ]
+    },
+    {
+      "id": "plague_workshop_control",
+      "location": "crypt",
+      "subzone": "public_or_accessible",
+      "position_offset_m": [
+        3,
+        2,
+        0
+      ],
+      "kind": "interact_or_document",
+      "activation": "when quest active; retain across save; reserve per instance",
+      "visible": "after actual observation or known marker",
+      "bindings": [
+        {
+          "quest_id": "Q09",
+          "step_id": "Q09_S03"
+        },
+        {
+          "quest_id": "E02",
+          "step_id": "E02_S01"
+        }
+      ]
+    },
+    {
+      "id": "final_ritual_control",
+      "location": "crypt",
+      "subzone": "public_or_accessible",
+      "position_offset_m": [
+        3,
+        2,
+        0
+      ],
+      "kind": "interact_or_document",
+      "activation": "when quest active; retain across save; reserve per instance",
+      "visible": "after actual observation or known marker",
+      "bindings": [
+        {
+          "quest_id": "Q10",
+          "step_id": "Q10_S03"
+        },
+        {
+          "quest_id": "E02",
+          "step_id": "E02_S02"
+        }
+      ]
+    },
+    {
+      "id": "F02_threat",
+      "location": "ruin_court",
+      "subzone": "public_or_accessible",
+      "position_offset_m": [
+        3,
+        2,
+        0
+      ],
+      "kind": "interact_or_document",
+      "activation": "when quest active; retain across save; reserve per instance",
+      "visible": "after actual observation or known marker",
+      "bindings": [
+        {
+          "quest_id": "F02",
+          "step_id": "F02_S01"
+        }
+      ]
+    },
+    {
+      "id": "F06_crate",
+      "location": "market",
+      "subzone": "public_or_accessible",
+      "position_offset_m": [
+        3,
+        2,
+        0
+      ],
+      "kind": "quest_container",
+      "activation": "when quest active; retain across save; reserve per instance",
+      "visible": "after actual observation or known marker",
+      "bindings": [
+        {
+          "quest_id": "F06",
+          "step_id": "F06_S01"
+        }
+      ]
+    },
+    {
+      "id": "F10_threat",
+      "location": "north_pass",
+      "subzone": "public_or_accessible",
+      "position_offset_m": [
+        3,
+        2,
+        0
+      ],
+      "kind": "interact_or_document",
+      "activation": "when quest active; retain across save; reserve per instance",
+      "visible": "after actual observation or known marker",
+      "bindings": [
+        {
+          "quest_id": "F10",
+          "step_id": "F10_S01"
+        }
+      ]
+    },
+    {
+      "id": "F12_contract",
+      "location": "market",
+      "subzone": "public_or_accessible",
+      "position_offset_m": [
+        3,
+        2,
+        0
+      ],
+      "kind": "interact_or_document",
+      "activation": "when quest active; retain across save; reserve per instance",
+      "visible": "after actual observation or known marker",
+      "bindings": [
+        {
+          "quest_id": "F12",
+          "step_id": "F12_S01"
+        }
+      ]
+    },
+    {
+      "id": "F14_ledger",
+      "location": "market",
+      "subzone": "public_or_accessible",
+      "position_offset_m": [
+        3,
+        2,
+        0
+      ],
+      "kind": "interact_or_document",
+      "activation": "when quest active; retain across save; reserve per instance",
+      "visible": "after actual observation or known marker",
+      "bindings": [
+        {
+          "quest_id": "F14",
+          "step_id": "F14_S01"
+        }
+      ]
+    },
+    {
+      "id": "F15_manuscript",
+      "location": "ruin_court",
+      "subzone": "public_or_accessible",
+      "position_offset_m": [
+        3,
+        2,
+        0
+      ],
+      "kind": "interact_or_document",
+      "activation": "when quest active; retain across save; reserve per instance",
+      "visible": "after actual observation or known marker",
+      "bindings": [
+        {
+          "quest_id": "F15",
+          "step_id": "F15_S01"
+        }
+      ]
+    },
+    {
+      "id": "F16_crate",
+      "location": "village_w",
+      "subzone": "public_or_accessible",
+      "position_offset_m": [
+        3,
+        2,
+        0
+      ],
+      "kind": "quest_container",
+      "activation": "when quest active; retain across save; reserve per instance",
+      "visible": "after actual observation or known marker",
+      "bindings": [
+        {
+          "quest_id": "F16",
+          "step_id": "F16_S01"
+        }
+      ]
+    },
+    {
+      "id": "F18_crate",
+      "location": "west_farm",
+      "subzone": "public_or_accessible",
+      "position_offset_m": [
+        3,
+        2,
+        0
+      ],
+      "kind": "quest_container",
+      "activation": "when quest active; retain across save; reserve per instance",
+      "visible": "after actual observation or known marker",
+      "bindings": [
+        {
+          "quest_id": "F18",
+          "step_id": "F18_S01"
+        }
+      ]
+    },
+    {
+      "id": "F19_workshop",
+      "location": "crypt",
+      "subzone": "workshop",
+      "position_offset_m": [
+        3,
+        2,
+        0
+      ],
+      "kind": "interact_or_document",
+      "activation": "when quest active; retain across save; reserve per instance",
+      "visible": "after actual observation or known marker",
+      "bindings": [
+        {
+          "quest_id": "F19",
+          "step_id": "F19_S01"
+        }
+      ]
+    },
+    {
+      "id": "royal_supply_report",
+      "location": "west_gate",
+      "subzone": "public_or_accessible",
+      "position_offset_m": [
+        3,
+        2,
+        0
+      ],
+      "kind": "interact_or_document",
+      "activation": "when quest active; reserve per instance",
+      "visible": "after observation or legitimate marker",
+      "bindings": [
+        {
+          "quest_id": "F01_2",
+          "step_id": "F01_2_S01"
+        }
+      ]
+    },
+    {
+      "id": "royal_supply_crate",
+      "location": "market",
+      "subzone": "public_or_accessible",
+      "position_offset_m": [
+        3,
+        2,
+        0
+      ],
+      "kind": "quest_container",
+      "activation": "when quest active; reserve per instance",
+      "visible": "after observation or legitimate marker",
+      "bindings": [
+        {
+          "quest_id": "F01_3",
+          "step_id": "F01_3_S01"
+        }
+      ]
+    },
+    {
+      "id": "order_bandage_crate",
+      "location": "order",
+      "subzone": "public_or_accessible",
+      "position_offset_m": [
+        3,
+        2,
+        0
+      ],
+      "kind": "quest_container",
+      "activation": "when quest active; reserve per instance",
+      "visible": "after observation or legitimate marker",
+      "bindings": [
+        {
+          "quest_id": "F02_2",
+          "step_id": "F02_2_S01"
+        }
+      ]
+    },
+    {
+      "id": "order_ruin_threat",
+      "location": "ruin_court",
+      "subzone": "public_or_accessible",
+      "position_offset_m": [
+        3,
+        2,
+        0
+      ],
+      "kind": "interact_or_document",
+      "activation": "when quest active; reserve per instance",
+      "visible": "after observation or legitimate marker",
+      "bindings": [
+        {
+          "quest_id": "F02_3",
+          "step_id": "F02_3_S01"
+        }
+      ]
+    },
+    {
+      "id": "graf_food_crate",
+      "location": "graf",
+      "subzone": "public_or_accessible",
+      "position_offset_m": [
+        3,
+        2,
+        0
+      ],
+      "kind": "quest_container",
+      "activation": "when quest active; reserve per instance",
+      "visible": "after observation or legitimate marker",
+      "bindings": [
+        {
+          "quest_id": "F03_2",
+          "step_id": "F03_2_S01"
+        }
+      ]
+    },
+    {
+      "id": "graf_gate_report",
+      "location": "west_gate",
+      "subzone": "public_or_accessible",
+      "position_offset_m": [
+        3,
+        2,
+        0
+      ],
+      "kind": "interact_or_document",
+      "activation": "when quest active; reserve per instance",
+      "visible": "after observation or legitimate marker",
+      "bindings": [
+        {
+          "quest_id": "F03_3",
+          "step_id": "F03_3_S01"
+        }
+      ]
+    },
+    {
+      "id": "legion_record",
+      "location": "market",
+      "subzone": "public_or_accessible",
+      "position_offset_m": [
+        3,
+        2,
+        0
+      ],
+      "kind": "interact_or_document",
+      "activation": "when quest active; reserve per instance",
+      "visible": "after observation or legitimate marker",
+      "bindings": [
+        {
+          "quest_id": "F04_2",
+          "step_id": "F04_2_S01"
+        }
+      ]
+    },
+    {
+      "id": "machine_parts",
+      "location": "harbor",
+      "subzone": "public_or_accessible",
+      "position_offset_m": [
+        3,
+        2,
+        0
+      ],
+      "kind": "quest_container",
+      "activation": "when quest active; reserve per instance",
+      "visible": "after observation or legitimate marker",
+      "bindings": [
+        {
+          "quest_id": "F06_2",
+          "step_id": "F06_2_S01"
+        }
+      ]
+    },
+    {
+      "id": "machine_guard_test",
+      "location": "machine",
+      "subzone": "public_or_accessible",
+      "position_offset_m": [
+        3,
+        2,
+        0
+      ],
+      "kind": "interact_or_document",
+      "activation": "when quest active; reserve per instance",
+      "visible": "after observation or legitimate marker",
+      "bindings": [
+        {
+          "quest_id": "F06_3",
+          "step_id": "F06_3_S01"
+        }
+      ]
+    },
+    {
+      "id": "arcane_gate_check",
+      "location": "arkaneum",
+      "subzone": "public_or_accessible",
+      "position_offset_m": [
+        3,
+        2,
+        0
+      ],
+      "kind": "interact_or_document",
+      "activation": "when quest active; reserve per instance",
+      "visible": "after observation or legitimate marker",
+      "bindings": [
+        {
+          "quest_id": "F07_3",
+          "step_id": "F07_3_S01"
+        }
+      ]
+    },
+    {
+      "id": "archon_mediation_report",
+      "location": "market",
+      "subzone": "public_or_accessible",
+      "position_offset_m": [
+        3,
+        2,
+        0
+      ],
+      "kind": "interact_or_document",
+      "activation": "when quest active; reserve per instance",
+      "visible": "after observation or legitimate marker",
+      "bindings": [
+        {
+          "quest_id": "F08_3",
+          "step_id": "F08_3_S01"
+        }
+      ]
+    },
+    {
+      "id": "shadow_ritual_access",
+      "location": "shadow",
+      "subzone": "public_or_accessible",
+      "position_offset_m": [
+        3,
+        2,
+        0
+      ],
+      "kind": "interact_or_document",
+      "activation": "when quest active; reserve per instance",
+      "visible": "after observation or legitimate marker",
+      "bindings": [
+        {
+          "quest_id": "F09_3",
+          "step_id": "F09_3_S01"
+        }
+      ]
+    },
+    {
+      "id": "tribal_pass_report",
+      "location": "north_pass",
+      "subzone": "public_or_accessible",
+      "position_offset_m": [
+        3,
+        2,
+        0
+      ],
+      "kind": "interact_or_document",
+      "activation": "when quest active; reserve per instance",
+      "visible": "after observation or legitimate marker",
+      "bindings": [
+        {
+          "quest_id": "F10_2",
+          "step_id": "F10_2_S01"
+        }
+      ]
+    },
+    {
+      "id": "tribal_food",
+      "location": "village_n",
+      "subzone": "public_or_accessible",
+      "position_offset_m": [
+        3,
+        2,
+        0
+      ],
+      "kind": "quest_container",
+      "activation": "when quest active; reserve per instance",
+      "visible": "after observation or legitimate marker",
+      "bindings": [
+        {
+          "quest_id": "F10_3",
+          "step_id": "F10_3_S01"
+        }
+      ]
+    },
+    {
+      "id": "durnach_goods",
+      "location": "village_s",
+      "subzone": "public_or_accessible",
+      "position_offset_m": [
+        3,
+        2,
+        0
+      ],
+      "kind": "quest_container",
+      "activation": "when quest active; reserve per instance",
+      "visible": "after observation or legitimate marker",
+      "bindings": [
+        {
+          "quest_id": "F11_2",
+          "step_id": "F11_2_S01"
+        }
+      ]
+    },
+    {
+      "id": "durnach_route_report",
+      "location": "south_hills",
+      "subzone": "public_or_accessible",
+      "position_offset_m": [
+        3,
+        2,
+        0
+      ],
+      "kind": "interact_or_document",
+      "activation": "when quest active; reserve per instance",
+      "visible": "after observation or legitimate marker",
+      "bindings": [
+        {
+          "quest_id": "F11_3",
+          "step_id": "F11_3_S01"
+        }
+      ]
+    },
+    {
+      "id": "merc_contract_message",
+      "location": "market",
+      "subzone": "public_or_accessible",
+      "position_offset_m": [
+        3,
+        2,
+        0
+      ],
+      "kind": "interact_or_document",
+      "activation": "when quest active; reserve per instance",
+      "visible": "after observation or legitimate marker",
+      "bindings": [
+        {
+          "quest_id": "F12_2",
+          "step_id": "F12_2_S01"
+        }
+      ]
+    },
+    {
+      "id": "lower_goods",
+      "location": "lower_entry",
+      "subzone": "public_or_accessible",
+      "position_offset_m": [
+        3,
+        2,
+        0
+      ],
+      "kind": "quest_container",
+      "activation": "when quest active; reserve per instance",
+      "visible": "after observation or legitimate marker",
+      "bindings": [
+        {
+          "quest_id": "F13_2",
+          "step_id": "F13_2_S01"
+        }
+      ]
+    },
+    {
+      "id": "schinder_metal",
+      "location": "sewer",
+      "subzone": "public_or_accessible",
+      "position_offset_m": [
+        3,
+        2,
+        0
+      ],
+      "kind": "quest_container",
+      "activation": "when quest active; reserve per instance",
+      "visible": "after observation or legitimate marker",
+      "bindings": [
+        {
+          "quest_id": "F13_3",
+          "step_id": "F13_3_S01"
+        }
+      ]
+    },
+    {
+      "id": "bank_delivery_report",
+      "location": "market",
+      "subzone": "public_or_accessible",
+      "position_offset_m": [
+        3,
+        2,
+        0
+      ],
+      "kind": "interact_or_document",
+      "activation": "when quest active; reserve per instance",
+      "visible": "after observation or legitimate marker",
+      "bindings": [
+        {
+          "quest_id": "F14_2",
+          "step_id": "F14_2_S01"
+        }
+      ]
+    },
+    {
+      "id": "library_document",
+      "location": "ruin_court",
+      "subzone": "public_or_accessible",
+      "position_offset_m": [
+        3,
+        2,
+        0
+      ],
+      "kind": "interact_or_document",
+      "activation": "when quest active; reserve per instance",
+      "visible": "after observation or legitimate marker",
+      "bindings": [
+        {
+          "quest_id": "F15_2",
+          "step_id": "F15_2_S01"
+        }
+      ]
+    },
+    {
+      "id": "forge_materials",
+      "location": "village_w",
+      "subzone": "public_or_accessible",
+      "position_offset_m": [
+        3,
+        2,
+        0
+      ],
+      "kind": "quest_container",
+      "activation": "when quest active; reserve per instance",
+      "visible": "after observation or legitimate marker",
+      "bindings": [
+        {
+          "quest_id": "F16_2",
+          "step_id": "F16_2_S01"
+        }
+      ]
+    },
+    {
+      "id": "forge_tools",
+      "location": "forge",
+      "subzone": "public_or_accessible",
+      "position_offset_m": [
+        3,
+        2,
+        0
+      ],
+      "kind": "interact_or_document",
+      "activation": "when quest active; reserve per instance",
+      "visible": "after observation or legitimate marker",
+      "bindings": [
+        {
+          "quest_id": "F16_3",
+          "step_id": "F16_3_S01"
+        }
+      ]
+    },
+    {
+      "id": "militia_council_report",
+      "location": "market",
+      "subzone": "public_or_accessible",
+      "position_offset_m": [
+        3,
+        2,
+        0
+      ],
+      "kind": "interact_or_document",
+      "activation": "when quest active; reserve per instance",
+      "visible": "after observation or legitimate marker",
+      "bindings": [
+        {
+          "quest_id": "F17_3",
+          "step_id": "F17_3_S01"
+        }
+      ]
+    },
+    {
+      "id": "village_tools",
+      "location": "west_farm",
+      "subzone": "public_or_accessible",
+      "position_offset_m": [
+        3,
+        2,
+        0
+      ],
+      "kind": "quest_container",
+      "activation": "when quest active; reserve per instance",
+      "visible": "after observation or legitimate marker",
+      "bindings": [
+        {
+          "quest_id": "F18_2",
+          "step_id": "F18_2_S01"
+        }
+      ]
+    },
+    {
+      "id": "village_road",
+      "location": "west_gate",
+      "subzone": "public_or_accessible",
+      "position_offset_m": [
+        3,
+        2,
+        0
+      ],
+      "kind": "interact_or_document",
+      "activation": "when quest active; reserve per instance",
+      "visible": "after observation or legitimate marker",
+      "bindings": [
+        {
+          "quest_id": "F18_3",
+          "step_id": "F18_3_S01"
+        }
+      ]
+    },
+    {
+      "id": "necromancer_workshop",
+      "location": "crypt",
+      "subzone": "public_or_accessible",
+      "position_offset_m": [
+        3,
+        2,
+        0
+      ],
+      "kind": "interact_or_document",
+      "activation": "when quest active; reserve per instance",
+      "visible": "after observation or legitimate marker",
+      "bindings": [
+        {
+          "quest_id": "F19_2",
+          "step_id": "F19_2_S01"
+        }
+      ]
+    },
+    {
+      "id": "necromancer_endgame_offer",
+      "location": "crypt",
+      "subzone": "public_or_accessible",
+      "position_offset_m": [
+        3,
+        2,
+        0
+      ],
+      "kind": "interact_or_document",
+      "activation": "when quest active; reserve per instance",
+      "visible": "after observation or legitimate marker",
+      "bindings": [
+        {
+          "quest_id": "F19_3",
+          "step_id": "F19_3_S01"
+        }
+      ]
+    }
+  ]
+}

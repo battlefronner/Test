@@ -1,0 +1,97 @@
+{
+  "facts": [
+    {
+      "id": "q03_market_report",
+      "location": "market",
+      "role": "Fahrender Händler",
+      "line": "„Nicht jede verlorene Lieferung war ein Angriff der Toten. Manche Straßen sind einfach nicht mehr sicher.“",
+      "learn_on": "dialogue_complete; fact flags only after relevant quest active; inspect evidence for crypt_location/plague_origin",
+      "confidence": 0.85
+    },
+    {
+      "id": "q03_prison_report",
+      "location": "prison",
+      "role": "Schwarzhändler",
+      "line": "„Wenn Ware verschwindet, gibt es Gründe. Die Toten sind nur einer davon. Frag nach den Wegen, nicht nach Gerüchten.“",
+      "learn_on": "dialogue_complete; fact flags only after relevant quest active; inspect evidence for crypt_location/plague_origin",
+      "confidence": 0.85
+    },
+    {
+      "id": "q03_schinder_report",
+      "location": "schinder",
+      "role": "Der Schinder",
+      "line": "„Ich sehe, was die Straßen hinterlassen. Die Toten sind nicht das einzige Problem. Ihre Spuren führen auch aus der Stadt.“",
+      "learn_on": "dialogue_complete; fact flags only after relevant quest active; inspect evidence for crypt_location/plague_origin",
+      "confidence": 0.85
+    },
+    {
+      "id": "royal_position",
+      "location": "royal_gate",
+      "role": "Stadtwache",
+      "line": "„Der König verlangt, dass die Tore und die innere Festung geschützt werden. Ohne Ordnung fällt alles auseinander.“",
+      "learn_on": "dialogue_complete; fact flags only after relevant quest active; inspect evidence for crypt_location/plague_origin",
+      "confidence": 0.85
+    },
+    {
+      "id": "graf_position",
+      "location": "graf",
+      "role": "Stoßtrupp-Krieger",
+      "line": "„Der Graf hält den Schutz der Bevölkerung für wichtiger als die Eitelkeit des Hofes. Er will Veränderungen, aber nicht um den Preis aller Dörfer.“",
+      "learn_on": "dialogue_complete; fact flags only after relevant quest active; inspect evidence for crypt_location/plague_origin",
+      "confidence": 0.85
+    },
+    {
+      "id": "crypt_location",
+      "location": "arkaneum",
+      "role": "Runenmagier",
+      "line": "„Die Hinweise führen zur Krypta jenseits des östlichen Feuchtgebiets.“",
+      "learn_on": "dialogue_complete; fact flags only after relevant quest active; inspect evidence for crypt_location/plague_origin",
+      "confidence": 0.85
+    },
+    {
+      "id": "plague_origin",
+      "location": "order",
+      "role": "Lichtpriester",
+      "line": "„Die Plage wird durch die Arbeit eines Nekromanten aufrechterhalten.“",
+      "learn_on": "dialogue_complete; fact flags only after relevant quest active; inspect evidence for crypt_location/plague_origin",
+      "confidence": 0.85
+    },
+    {
+      "id": "plague_ended",
+      "location": "crypt",
+      "role": "Meister-Nekromant",
+      "line": "„Die Toten schweigen.“",
+      "learn_on": "dialogue_complete; fact flags only after relevant quest active; inspect evidence for crypt_location/plague_origin",
+      "confidence": 1
+    },
+    {
+      "id": "F04_witness_1",
+      "location": "market",
+      "role": "Bürger",
+      "line": "„Die Lieferung wurde am Markt abgeladen.“",
+      "learn_on": "dialogue_complete; fact flags only after relevant quest active; inspect evidence for crypt_location/plague_origin",
+      "confidence": 0.85
+    },
+    {
+      "id": "F04_witness_2",
+      "location": "market",
+      "role": "Fahrender Händler",
+      "line": "„Ich habe gesehen, dass sie später von einem berechtigten Träger übernommen wurde.“",
+      "learn_on": "dialogue_complete; fact flags only after relevant quest active; inspect evidence for crypt_location/plague_origin",
+      "confidence": 0.85
+    }
+  ],
+  "fallback_rule": "When role unavailable, existing authorized role or readable signed record supplies same fact. Source identity/location/time recorded. Never magically reveal secrets because the player opens journal.",
+  "generic_dialogue": {
+    "greeting": "„Was brauchst du?“",
+    "options": [
+      "Handeln",
+      "Auftrag",
+      "Unterrichten",
+      "Neuigkeiten",
+      "Anwerben",
+      "Verlassen"
+    ],
+    "availability": "Only show legal context actions; if unavailable display reason; avoid meaningless dialogue nodes."
+  }
+}

@@ -1,0 +1,1557 @@
+{
+  "seed": 170026,
+  "day": 1,
+  "hour": 7,
+  "active_plague": true,
+  "main_completed": false,
+  "invasion_count": 0,
+  "player": {
+    "location": "start",
+    "cash": 0,
+    "hp": 100,
+    "stamina": 100,
+    "mana": 30,
+    "inventory": {
+      "cloth": 1,
+      "food": 2,
+      "water": 1
+    },
+    "equipped_armor": "cloth",
+    "weapon": "fists",
+    "faction_id": 0,
+    "level": 1,
+    "experience": 0,
+    "skills": {
+      "onehand": 5,
+      "twohand": 5,
+      "polearm": 5,
+      "shield": 5,
+      "bow": 5,
+      "crossbow": 5,
+      "firearm": 5,
+      "magic": 5,
+      "stealth": 5,
+      "craft": 5,
+      "trade": 5,
+      "command": 5
+    }
+  },
+  "population_seed": [
+    {
+      "profile_id": "sdv_entity_0007",
+      "location": "castle",
+      "count": 1,
+      "active": true,
+      "unique": true
+    },
+    {
+      "profile_id": "sdv_entity_0085",
+      "location": "castle",
+      "count": 2,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0002",
+      "location": "castle",
+      "count": 130,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0003",
+      "location": "castle",
+      "count": 33,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0004",
+      "location": "castle",
+      "count": 16,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0006",
+      "location": "castle",
+      "count": 33,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0086",
+      "location": "castle",
+      "count": 33,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0087",
+      "location": "castle",
+      "count": 33,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0088",
+      "location": "castle",
+      "count": 33,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0089",
+      "location": "castle",
+      "count": 33,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0090",
+      "location": "castle",
+      "count": 32,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0092",
+      "location": "castle",
+      "count": 10,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0094",
+      "location": "castle",
+      "count": 32,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0095",
+      "location": "castle",
+      "count": 32,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0001",
+      "location": "castle",
+      "count": 1222,
+      "active": true,
+      "unique": false,
+      "aggregate": true
+    },
+    {
+      "profile_id": "sdv_entity_0091",
+      "location": "castle",
+      "count": 245,
+      "active": true,
+      "unique": false,
+      "aggregate": true
+    },
+    {
+      "profile_id": "sdv_entity_0093",
+      "location": "castle",
+      "count": 245,
+      "active": true,
+      "unique": false,
+      "aggregate": true
+    },
+    {
+      "profile_id": "sdv_entity_0096",
+      "location": "castle",
+      "count": 244,
+      "active": true,
+      "unique": false,
+      "aggregate": true
+    },
+    {
+      "profile_id": "sdv_entity_0097",
+      "location": "castle",
+      "count": 244,
+      "active": true,
+      "unique": false,
+      "aggregate": true
+    },
+    {
+      "profile_id": "sdv_entity_0012",
+      "location": "order",
+      "count": 0,
+      "active": false,
+      "unique": true
+    },
+    {
+      "profile_id": "sdv_entity_0009",
+      "location": "order",
+      "count": 22,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0010",
+      "location": "order",
+      "count": 22,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0011",
+      "location": "order",
+      "count": 2,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0013",
+      "location": "order",
+      "count": 1,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0098",
+      "location": "order",
+      "count": 22,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0099",
+      "location": "order",
+      "count": 22,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0102",
+      "location": "order",
+      "count": 22,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0103",
+      "location": "order",
+      "count": 22,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0008",
+      "location": "order",
+      "count": 167,
+      "active": true,
+      "unique": false,
+      "aggregate": true
+    },
+    {
+      "profile_id": "sdv_entity_0100",
+      "location": "order",
+      "count": 167,
+      "active": true,
+      "unique": false,
+      "aggregate": true
+    },
+    {
+      "profile_id": "sdv_entity_0101",
+      "location": "order",
+      "count": 166,
+      "active": true,
+      "unique": false,
+      "aggregate": true
+    },
+    {
+      "profile_id": "sdv_entity_0016",
+      "location": "graf",
+      "count": 1,
+      "active": true,
+      "unique": true
+    },
+    {
+      "profile_id": "sdv_entity_0017",
+      "location": "graf",
+      "count": 1,
+      "active": true,
+      "unique": true
+    },
+    {
+      "profile_id": "sdv_entity_0014",
+      "location": "graf",
+      "count": 66,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0015",
+      "location": "graf",
+      "count": 17,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0104",
+      "location": "graf",
+      "count": 2,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0105",
+      "location": "graf",
+      "count": 17,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0106",
+      "location": "graf",
+      "count": 17,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0107",
+      "location": "graf",
+      "count": 17,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0108",
+      "location": "graf",
+      "count": 17,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0109",
+      "location": "graf",
+      "count": 16,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0110",
+      "location": "graf",
+      "count": 16,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0112",
+      "location": "graf",
+      "count": 5,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0111",
+      "location": "graf",
+      "count": 900,
+      "active": true,
+      "unique": false,
+      "aggregate": true
+    },
+    {
+      "profile_id": "sdv_entity_0022",
+      "location": "court",
+      "count": 1,
+      "active": true,
+      "unique": true
+    },
+    {
+      "profile_id": "sdv_entity_0018",
+      "location": "court",
+      "count": 67,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0019",
+      "location": "court",
+      "count": 8,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0020",
+      "location": "court",
+      "count": 3,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0021",
+      "location": "court",
+      "count": 1,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0113",
+      "location": "court",
+      "count": 17,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0114",
+      "location": "court",
+      "count": 17,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0115",
+      "location": "court",
+      "count": 17,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0116",
+      "location": "court",
+      "count": 17,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0117",
+      "location": "court",
+      "count": 8,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0119",
+      "location": "court",
+      "count": 8,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0122",
+      "location": "court",
+      "count": 17,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0123",
+      "location": "court",
+      "count": 2,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0124",
+      "location": "court",
+      "count": 8,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0118",
+      "location": "court",
+      "count": 167,
+      "active": true,
+      "unique": false,
+      "aggregate": true
+    },
+    {
+      "profile_id": "sdv_entity_0120",
+      "location": "court",
+      "count": 167,
+      "active": true,
+      "unique": false,
+      "aggregate": true
+    },
+    {
+      "profile_id": "sdv_entity_0121",
+      "location": "court",
+      "count": 166,
+      "active": true,
+      "unique": false,
+      "aggregate": true
+    },
+    {
+      "profile_id": "sdv_entity_0025",
+      "location": "guard",
+      "count": 1,
+      "active": true,
+      "unique": true
+    },
+    {
+      "profile_id": "sdv_entity_0023",
+      "location": "guard",
+      "count": 64,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0024",
+      "location": "guard",
+      "count": 1,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0026",
+      "location": "machine",
+      "count": 78,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0029",
+      "location": "machine",
+      "count": 10,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0030",
+      "location": "machine",
+      "count": 10,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0031",
+      "location": "machine",
+      "count": 10,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0033",
+      "location": "machine",
+      "count": 2,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0129",
+      "location": "machine",
+      "count": 117,
+      "active": true,
+      "unique": false,
+      "aggregate": true
+    },
+    {
+      "profile_id": "sdv_entity_0130",
+      "location": "machine",
+      "count": 117,
+      "active": true,
+      "unique": false,
+      "aggregate": true
+    },
+    {
+      "profile_id": "sdv_entity_0131",
+      "location": "machine",
+      "count": 116,
+      "active": true,
+      "unique": false,
+      "aggregate": true
+    },
+    {
+      "profile_id": "sdv_entity_0032",
+      "location": "machine",
+      "count": 1,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0037",
+      "location": "arkaneum",
+      "count": 1,
+      "active": true,
+      "unique": true
+    },
+    {
+      "profile_id": "sdv_entity_0034",
+      "location": "arkaneum",
+      "count": 19,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0035",
+      "location": "arkaneum",
+      "count": 19,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0036",
+      "location": "arkaneum",
+      "count": 9,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0132",
+      "location": "arkaneum",
+      "count": 19,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0138",
+      "location": "arkaneum",
+      "count": 19,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0038",
+      "location": "arkaneum",
+      "count": 1,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0042",
+      "location": "aetherdom",
+      "count": 1,
+      "active": true,
+      "unique": true
+    },
+    {
+      "profile_id": "sdv_entity_0039",
+      "location": "aetherdom",
+      "count": 36,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0040",
+      "location": "aetherdom",
+      "count": 18,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0041",
+      "location": "aetherdom",
+      "count": 5,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0145",
+      "location": "aetherdom",
+      "count": 36,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0046",
+      "location": "shadow",
+      "count": 0,
+      "active": false,
+      "unique": true
+    },
+    {
+      "profile_id": "sdv_entity_0043",
+      "location": "shadow",
+      "count": 33,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0044",
+      "location": "shadow",
+      "count": 32,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0045",
+      "location": "shadow",
+      "count": 1,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0047",
+      "location": "barbaren",
+      "count": 14,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0048",
+      "location": "barbaren",
+      "count": 14,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0049",
+      "location": "barbaren",
+      "count": 7,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0148",
+      "location": "barbaren",
+      "count": 14,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0149",
+      "location": "barbaren",
+      "count": 14,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0153",
+      "location": "barbaren",
+      "count": 14,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0154",
+      "location": "barbaren",
+      "count": 13,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0155",
+      "location": "barbaren",
+      "count": 13,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0156",
+      "location": "barbaren",
+      "count": 2,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0157",
+      "location": "barbaren",
+      "count": 2,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0158",
+      "location": "barbaren",
+      "count": 13,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0050",
+      "location": "durnach",
+      "count": 12,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0051",
+      "location": "durnach",
+      "count": 12,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0052",
+      "location": "durnach",
+      "count": 12,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0053",
+      "location": "durnach",
+      "count": 2,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0159",
+      "location": "durnach",
+      "count": 12,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0160",
+      "location": "durnach",
+      "count": 11,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0161",
+      "location": "durnach",
+      "count": 11,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0162",
+      "location": "durnach",
+      "count": 2,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0163",
+      "location": "durnach",
+      "count": 11,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0164",
+      "location": "durnach",
+      "count": 11,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0165",
+      "location": "durnach",
+      "count": 11,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0168",
+      "location": "durnach",
+      "count": 11,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0170",
+      "location": "durnach",
+      "count": 11,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0171",
+      "location": "durnach",
+      "count": 11,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0166",
+      "location": "durnach",
+      "count": 234,
+      "active": true,
+      "unique": false,
+      "aggregate": true
+    },
+    {
+      "profile_id": "sdv_entity_0167",
+      "location": "durnach",
+      "count": 233,
+      "active": true,
+      "unique": false,
+      "aggregate": true
+    },
+    {
+      "profile_id": "sdv_entity_0169",
+      "location": "durnach",
+      "count": 233,
+      "active": true,
+      "unique": false,
+      "aggregate": true
+    },
+    {
+      "profile_id": "sdv_entity_0057",
+      "location": "merc_hq",
+      "count": 1,
+      "active": true,
+      "unique": true
+    },
+    {
+      "profile_id": "sdv_entity_0054",
+      "location": "merc_hq",
+      "count": 14,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0055",
+      "location": "merc_hq",
+      "count": 13,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0056",
+      "location": "merc_hq",
+      "count": 7,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0058",
+      "location": "merc_hq",
+      "count": 2,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0172",
+      "location": "merc_hq",
+      "count": 2,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0174",
+      "location": "merc_hq",
+      "count": 13,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0175",
+      "location": "merc_hq",
+      "count": 13,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0176",
+      "location": "merc_hq",
+      "count": 13,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0177",
+      "location": "merc_hq",
+      "count": 2,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0179",
+      "location": "merc_hq",
+      "count": 4,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0279",
+      "location": "merc_hq",
+      "count": 7,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0173",
+      "location": "merc_hq",
+      "count": 80,
+      "active": true,
+      "unique": false,
+      "aggregate": true
+    },
+    {
+      "profile_id": "sdv_entity_0178",
+      "location": "merc_hq",
+      "count": 80,
+      "active": true,
+      "unique": false,
+      "aggregate": true
+    },
+    {
+      "profile_id": "sdv_entity_0180",
+      "location": "merc_hq",
+      "count": 80,
+      "active": true,
+      "unique": false,
+      "aggregate": true
+    },
+    {
+      "profile_id": "sdv_entity_0063",
+      "location": "prison",
+      "count": 1,
+      "active": true,
+      "unique": true
+    },
+    {
+      "profile_id": "sdv_entity_0064",
+      "location": "schinder",
+      "count": 1,
+      "active": true,
+      "unique": true
+    },
+    {
+      "profile_id": "sdv_entity_0059",
+      "location": "prison",
+      "count": 12,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0060",
+      "location": "prison",
+      "count": 12,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0061",
+      "location": "prison",
+      "count": 4,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0062",
+      "location": "prison",
+      "count": 11,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0181",
+      "location": "prison",
+      "count": 11,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0182",
+      "location": "prison",
+      "count": 11,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0183",
+      "location": "prison",
+      "count": 11,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0184",
+      "location": "prison",
+      "count": 11,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0185",
+      "location": "prison",
+      "count": 11,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0186",
+      "location": "prison",
+      "count": 11,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0191",
+      "location": "prison",
+      "count": 4,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0195",
+      "location": "prison",
+      "count": 11,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0187",
+      "location": "prison",
+      "count": 240,
+      "active": true,
+      "unique": false,
+      "aggregate": true
+    },
+    {
+      "profile_id": "sdv_entity_0188",
+      "location": "prison",
+      "count": 240,
+      "active": true,
+      "unique": false,
+      "aggregate": true
+    },
+    {
+      "profile_id": "sdv_entity_0192",
+      "location": "prison",
+      "count": 240,
+      "active": true,
+      "unique": false,
+      "aggregate": true
+    },
+    {
+      "profile_id": "sdv_entity_0193",
+      "location": "prison",
+      "count": 240,
+      "active": true,
+      "unique": false,
+      "aggregate": true
+    },
+    {
+      "profile_id": "sdv_entity_0194",
+      "location": "prison",
+      "count": 240,
+      "active": true,
+      "unique": false,
+      "aggregate": true
+    },
+    {
+      "profile_id": "sdv_entity_0068",
+      "location": "conclave",
+      "count": 1,
+      "active": true,
+      "unique": true
+    },
+    {
+      "profile_id": "sdv_entity_0065",
+      "location": "conclave",
+      "count": 19,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0066",
+      "location": "conclave",
+      "count": 18,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0067",
+      "location": "conclave",
+      "count": 2,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0196",
+      "location": "conclave",
+      "count": 18,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0197",
+      "location": "conclave",
+      "count": 18,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0200",
+      "location": "conclave",
+      "count": 150,
+      "active": true,
+      "unique": false,
+      "aggregate": true
+    },
+    {
+      "profile_id": "sdv_entity_0201",
+      "location": "conclave",
+      "count": 150,
+      "active": true,
+      "unique": false,
+      "aggregate": true
+    },
+    {
+      "profile_id": "sdv_entity_0070",
+      "location": "library",
+      "count": 6,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0071",
+      "location": "library",
+      "count": 1,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0202",
+      "location": "library",
+      "count": 11,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0210",
+      "location": "library",
+      "count": 11,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0211",
+      "location": "library",
+      "count": 11,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0069",
+      "location": "library",
+      "count": 45,
+      "active": true,
+      "unique": false,
+      "aggregate": true
+    },
+    {
+      "profile_id": "sdv_entity_0203",
+      "location": "library",
+      "count": 45,
+      "active": true,
+      "unique": false,
+      "aggregate": true
+    },
+    {
+      "profile_id": "sdv_entity_0072",
+      "location": "forge",
+      "count": 6,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0073",
+      "location": "forge",
+      "count": 3,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0212",
+      "location": "forge",
+      "count": 3,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0213",
+      "location": "forge",
+      "count": 3,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0214",
+      "location": "forge",
+      "count": 6,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0218",
+      "location": "forge",
+      "count": 1,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0220",
+      "location": "forge",
+      "count": 3,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0221",
+      "location": "forge",
+      "count": 3,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0215",
+      "location": "forge",
+      "count": 45,
+      "active": true,
+      "unique": false,
+      "aggregate": true
+    },
+    {
+      "profile_id": "sdv_entity_0219",
+      "location": "forge",
+      "count": 45,
+      "active": true,
+      "unique": false,
+      "aggregate": true
+    },
+    {
+      "profile_id": "sdv_entity_0075",
+      "location": "miliz_hq",
+      "count": 83,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0076",
+      "location": "miliz_hq",
+      "count": 6,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0222",
+      "location": "miliz_hq",
+      "count": 21,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0223",
+      "location": "miliz_hq",
+      "count": 21,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0224",
+      "location": "miliz_hq",
+      "count": 21,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0226",
+      "location": "miliz_hq",
+      "count": 21,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0227",
+      "location": "miliz_hq",
+      "count": 21,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0228",
+      "location": "miliz_hq",
+      "count": 6,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0230",
+      "location": "miliz_hq",
+      "count": 20,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0074",
+      "location": "miliz_hq",
+      "count": 938,
+      "active": true,
+      "unique": false,
+      "aggregate": true
+    },
+    {
+      "profile_id": "sdv_entity_0225",
+      "location": "miliz_hq",
+      "count": 188,
+      "active": true,
+      "unique": false,
+      "aggregate": true
+    },
+    {
+      "profile_id": "sdv_entity_0229",
+      "location": "miliz_hq",
+      "count": 187,
+      "active": true,
+      "unique": false,
+      "aggregate": true
+    },
+    {
+      "profile_id": "sdv_entity_0231",
+      "location": "miliz_hq",
+      "count": 187,
+      "active": true,
+      "unique": false,
+      "aggregate": true
+    },
+    {
+      "profile_id": "sdv_entity_0078",
+      "location": "village_w",
+      "count": 17,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0238",
+      "location": "village_w",
+      "count": 58,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0077",
+      "location": "village_w",
+      "count": 727,
+      "active": true,
+      "unique": false,
+      "aggregate": true
+    },
+    {
+      "profile_id": "sdv_entity_0232",
+      "location": "village_w",
+      "count": 146,
+      "active": true,
+      "unique": false,
+      "aggregate": true
+    },
+    {
+      "profile_id": "sdv_entity_0233",
+      "location": "village_w",
+      "count": 146,
+      "active": true,
+      "unique": false,
+      "aggregate": true
+    },
+    {
+      "profile_id": "sdv_entity_0234",
+      "location": "village_w",
+      "count": 146,
+      "active": true,
+      "unique": false,
+      "aggregate": true
+    },
+    {
+      "profile_id": "sdv_entity_0235",
+      "location": "village_w",
+      "count": 145,
+      "active": true,
+      "unique": false,
+      "aggregate": true
+    },
+    {
+      "profile_id": "sdv_entity_0236",
+      "location": "village_w",
+      "count": 145,
+      "active": true,
+      "unique": false,
+      "aggregate": true
+    },
+    {
+      "profile_id": "sdv_entity_0237",
+      "location": "village_w",
+      "count": 145,
+      "active": true,
+      "unique": false,
+      "aggregate": true
+    },
+    {
+      "profile_id": "sdv_entity_0084",
+      "location": "crypt",
+      "count": 1,
+      "active": true,
+      "unique": true
+    },
+    {
+      "profile_id": "sdv_entity_0079",
+      "location": "crypt",
+      "count": 77,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0080",
+      "location": "crypt",
+      "count": 20,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0081",
+      "location": "crypt",
+      "count": 19,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0082",
+      "location": "crypt",
+      "count": 19,
+      "active": true,
+      "unique": false
+    },
+    {
+      "profile_id": "sdv_entity_0083",
+      "location": "crypt",
+      "count": 10,
+      "active": true,
+      "unique": false
+    }
+  ],
+  "distribution_rule": "All counts are abstract starting force budgets, not physical actors at HQ. Place 55% military at HQ, 25% at accessible same-region posts, 20% on known road assignments; civilian 60% local homes, 40% workplace locations, aggregated. Unique/rare fixed at listed location. Plague enemies distribute 65% crypt/marsh, 25% ruins, 10% road threats. Start 2 zombies near west_farm as part of budget, not extra. Location states initial stocks 3 days food/water equivalent, safety: 70 controlled regular, 45 lower, 25 ruins, 20 crypt, 55 wild; condition: 90 controlled, 45 ruins, 70 crypt. All 19 factions initialized regardless of loaded level. Civilian budget without any civilian role stays anonymous population (no new Bestiarium entry); materialize only from permitted appropriate roles. Reserves are separate non-active recruitment pool; do not spawn until recruited.",
+  "mandatory_scene_roles": [
+    {
+      "location": "west_gate",
+      "role": "Milizsoldat",
+      "min_available": 1
+    },
+    {
+      "location": "miliz_hq",
+      "role": "Miliz-Hauptmann",
+      "min_available": 1
+    },
+    {
+      "location": "miliz_hq",
+      "role": "Lichtpriester",
+      "min_available": 1,
+      "condition": "Q02 completed; temporarily assigned visiting member of Orden"
+    },
+    {
+      "location": "market",
+      "role": "Fahrender Händler",
+      "min_available": 1
+    },
+    {
+      "location": "market",
+      "role": "Bürger",
+      "min_available": 1
+    },
+    {
+      "location": "sewer",
+      "role": "Kanallotse",
+      "min_available": 1
+    },
+    {
+      "location": "prison",
+      "role": "Schwarzhändler",
+      "min_available": 1
+    },
+    {
+      "location": "schinder",
+      "role": "Der Schinder",
+      "min_available": 1
+    }
+  ],
+  "mandatory_scene_roles_note": "Take appropriate live NPC from pool, assign existing role with correct faction; generic independent role may instantiate only if no suitable existing entity available. Unique figures never duplicated. If dead, apply quest fallback."
+}

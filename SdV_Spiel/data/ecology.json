@@ -1,0 +1,257 @@
+{
+  "animals": [
+    {
+      "id": "sdv_entity_0260",
+      "name": "Dachs",
+      "habitat": [
+        "wood",
+        "west"
+      ],
+      "behavior": "territorial",
+      "hp": 45,
+      "speed_factor": 1.1,
+      "per_square_km_budget": 3,
+      "loot": "leather",
+      "source_status": "approved species; tuning provisional"
+    },
+    {
+      "id": "sdv_entity_0261",
+      "name": "Steinbock",
+      "habitat": [
+        "north",
+        "south"
+      ],
+      "behavior": "flee",
+      "hp": 65,
+      "speed_factor": 1.8,
+      "per_square_km_budget": 5,
+      "loot": "meat",
+      "source_status": "approved species; tuning provisional"
+    },
+    {
+      "id": "sdv_entity_0262",
+      "name": "Gämse",
+      "habitat": [
+        "north"
+      ],
+      "behavior": "flee",
+      "hp": 55,
+      "speed_factor": 1.7,
+      "per_square_km_budget": 6,
+      "loot": "meat",
+      "source_status": "approved species; tuning provisional"
+    },
+    {
+      "id": "sdv_entity_0263",
+      "name": "Igel",
+      "habitat": [
+        "west",
+        "outer_w"
+      ],
+      "behavior": "flee",
+      "hp": 12,
+      "speed_factor": 0.5,
+      "per_square_km_budget": 4,
+      "loot": null,
+      "source_status": "approved species; tuning provisional"
+    },
+    {
+      "id": "sdv_entity_0264",
+      "name": "Biber",
+      "habitat": [
+        "east",
+        "west"
+      ],
+      "behavior": "territorial",
+      "hp": 40,
+      "speed_factor": 1.0,
+      "per_square_km_budget": 3,
+      "loot": null,
+      "source_status": "approved species; tuning provisional"
+    },
+    {
+      "id": "sdv_entity_0265",
+      "name": "Grasfrosch",
+      "habitat": [
+        "east"
+      ],
+      "behavior": "flee",
+      "hp": 5,
+      "speed_factor": 0.2,
+      "per_square_km_budget": 8,
+      "loot": null,
+      "source_status": "approved species; tuning provisional"
+    },
+    {
+      "id": "sdv_entity_0266",
+      "name": "Erdkröte",
+      "habitat": [
+        "east"
+      ],
+      "behavior": "flee",
+      "hp": 5,
+      "speed_factor": 0.2,
+      "per_square_km_budget": 8,
+      "loot": null,
+      "source_status": "approved species; tuning provisional"
+    },
+    {
+      "id": "sdv_entity_0267",
+      "name": "Stockente",
+      "habitat": [
+        "east",
+        "port"
+      ],
+      "behavior": "flee",
+      "hp": 12,
+      "speed_factor": 0.7,
+      "per_square_km_budget": 7,
+      "loot": "meat",
+      "source_status": "approved species; tuning provisional"
+    },
+    {
+      "id": "sdv_entity_0268",
+      "name": "Rebhuhn",
+      "habitat": [
+        "west",
+        "south"
+      ],
+      "behavior": "flee",
+      "hp": 10,
+      "speed_factor": 0.8,
+      "per_square_km_budget": 8,
+      "loot": "meat",
+      "source_status": "approved species; tuning provisional"
+    }
+  ],
+  "plants": [
+    {
+      "id": "sdv_entity_0269",
+      "name": "Ahorn",
+      "habitat": [
+        "west",
+        "north"
+      ],
+      "kind": "tree",
+      "resource": "wood",
+      "harvest_qty": 4,
+      "regrowth_days": 7,
+      "source_status": "approved species; tuning provisional"
+    },
+    {
+      "id": "sdv_entity_0270",
+      "name": "Esche",
+      "habitat": [
+        "west"
+      ],
+      "kind": "tree",
+      "resource": "wood",
+      "harvest_qty": 4,
+      "regrowth_days": 7,
+      "source_status": "approved species; tuning provisional"
+    },
+    {
+      "id": "sdv_entity_0271",
+      "name": "Birke",
+      "habitat": [
+        "west",
+        "north"
+      ],
+      "kind": "tree",
+      "resource": "wood",
+      "harvest_qty": 3,
+      "regrowth_days": 7,
+      "source_status": "approved species; tuning provisional"
+    },
+    {
+      "id": "sdv_entity_0272",
+      "name": "Schwarzerle",
+      "habitat": [
+        "east"
+      ],
+      "kind": "tree",
+      "resource": "wood",
+      "harvest_qty": 3,
+      "regrowth_days": 7,
+      "source_status": "approved species; tuning provisional"
+    },
+    {
+      "id": "sdv_entity_0273",
+      "name": "Schwarzer Holunder",
+      "habitat": [
+        "west",
+        "lower"
+      ],
+      "kind": "shrub",
+      "resource": "fruit",
+      "harvest_qty": 2,
+      "regrowth_days": 3,
+      "source_status": "approved species; tuning provisional"
+    },
+    {
+      "id": "sdv_entity_0274",
+      "name": "Brombeere",
+      "habitat": [
+        "west",
+        "north"
+      ],
+      "kind": "shrub",
+      "resource": "fruit",
+      "harvest_qty": 2,
+      "regrowth_days": 3,
+      "source_status": "approved species; tuning provisional"
+    },
+    {
+      "id": "sdv_entity_0275",
+      "name": "Heidelbeere",
+      "habitat": [
+        "west",
+        "north"
+      ],
+      "kind": "shrub",
+      "resource": "fruit",
+      "harvest_qty": 2,
+      "regrowth_days": 3,
+      "source_status": "approved species; tuning provisional"
+    },
+    {
+      "id": "sdv_entity_0276",
+      "name": "Spitzwegerich",
+      "habitat": [
+        "west",
+        "south"
+      ],
+      "kind": "herb",
+      "resource": "herbs",
+      "harvest_qty": 1,
+      "regrowth_days": 2,
+      "source_status": "approved species; tuning provisional"
+    },
+    {
+      "id": "sdv_entity_0277",
+      "name": "Waldmeister",
+      "habitat": [
+        "west"
+      ],
+      "kind": "herb",
+      "resource": "herbs",
+      "harvest_qty": 1,
+      "regrowth_days": 2,
+      "source_status": "approved species; tuning provisional"
+    },
+    {
+      "id": "sdv_entity_0278",
+      "name": "Bärlauch",
+      "habitat": [
+        "west"
+      ],
+      "kind": "herb",
+      "resource": "herbs",
+      "harvest_qty": 1,
+      "regrowth_days": 2,
+      "source_status": "approved species; tuning provisional"
+    }
+  ],
+  "transport_animal_note": "existing mount function represented by generic Pferd role as technical transport placeholder, not a confirmed species entry from unsent 43 list; do not add to bestiarium automatically",
+  "ambient_rule": "No additional named animal/plant species. Water/fish resource is generic, not new named fish species."
+}

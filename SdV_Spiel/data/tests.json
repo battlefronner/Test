@@ -1,0 +1,324 @@
+{
+  "tests": [
+    {
+      "id": "T001",
+      "milestone": "M0",
+      "domain": "Data",
+      "procedure": "Import all 279 profiles and 19 factions",
+      "expected": "279 source texts/tiers identical; unique IDs; optional Goldritter disabled; Schildflinte source tier null; no faction 20",
+      "status": "NOT_RUN_IN_UE"
+    },
+    {
+      "id": "T002",
+      "milestone": "M0",
+      "domain": "Map",
+      "procedure": "Initialize all 40 locations and 51 graph edges; start at start",
+      "expected": "all links valid, travel reachability from start; all HQs defined; dome radius 95 only",
+      "status": "NOT_RUN_IN_UE"
+    },
+    {
+      "id": "T003",
+      "milestone": "M0",
+      "domain": "Save",
+      "procedure": "Create seed 170026; simulate 24h twice, reload mid-run",
+      "expected": "same relevant state/event hash, no duplicate reward or NPC",
+      "status": "NOT_RUN_IN_UE"
+    },
+    {
+      "id": "T004",
+      "milestone": "M1",
+      "domain": "Camera",
+      "procedure": "Attack same dummy in FP and TP under same state/seed",
+      "expected": "same damage, reach and stamina; camera cannot hit through walls",
+      "status": "NOT_RUN_IN_UE"
+    },
+    {
+      "id": "T005",
+      "milestone": "M1",
+      "domain": "Combat",
+      "procedure": "Block frontal/back hit, successful/failed parry",
+      "expected": "front uses reductions, rear unblocked, exact window/cost, projectiles cannot parry",
+      "status": "NOT_RUN_IN_UE"
+    },
+    {
+      "id": "T006",
+      "milestone": "M1",
+      "domain": "Combat",
+      "procedure": "Dodge inside/outside invulnerability range, exhausted attack",
+      "expected": "only window avoids damage; stamina never negative; no attack if cost exceeds balance",
+      "status": "NOT_RUN_IN_UE"
+    },
+    {
+      "id": "T007",
+      "milestone": "M1",
+      "domain": "Ranged",
+      "procedure": "Fire empty; reload interrupted; reload finish then shoot",
+      "expected": "no shot empty; ammo reserved/consumed exactly once; camera switch does not reload",
+      "status": "NOT_RUN_IN_UE"
+    },
+    {
+      "id": "T008",
+      "milestone": "M1",
+      "domain": "Magic",
+      "procedure": "Cast Flame, Shield, Heal in both views; interrupt cast",
+      "expected": "defined mana/cooldown and target filters, shared state; healing no revival",
+      "status": "NOT_RUN_IN_UE"
+    },
+    {
+      "id": "T009",
+      "milestone": "M1",
+      "domain": "AI",
+      "procedure": "Civilian and militia facing same dangerous enemy",
+      "expected": "civilian flees, militia responds; perception no wall vision",
+      "status": "NOT_RUN_IN_UE"
+    },
+    {
+      "id": "T010",
+      "milestone": "M2",
+      "domain": "Quest",
+      "procedure": "Complete Q01 via return and separately report/assist",
+      "expected": "no forced combat; exact once reward; Q02 unlocked for every valid branch",
+      "status": "NOT_RUN_IN_UE"
+    },
+    {
+      "id": "T011",
+      "milestone": "M2",
+      "domain": "Quest",
+      "procedure": "Save after inspecting Q01 crate, reload and die before delivery",
+      "expected": "inspect remains, quest recoverable; no duplicate crate/reward",
+      "status": "NOT_RUN_IN_UE"
+    },
+    {
+      "id": "T012",
+      "milestone": "M2",
+      "domain": "Quest",
+      "procedure": "Complete all three Q02 choices",
+      "expected": "teacher/market/training all reachable after every branch; no forced money cost",
+      "status": "NOT_RUN_IN_UE"
+    },
+    {
+      "id": "T013",
+      "milestone": "M2",
+      "domain": "World",
+      "procedure": "Walk Westtor→Miliz→Markt→Unterstadt→Gefängnis/Kanal",
+      "expected": "correct separate topology/access; no portal to unrelated region",
+      "status": "NOT_RUN_IN_UE"
+    },
+    {
+      "id": "T014",
+      "milestone": "M2",
+      "domain": "Knowledge",
+      "procedure": "Generate remote promotion, open journal then receive report",
+      "expected": "not shown until actual knowledge event; last-known timestamp and source",
+      "status": "NOT_RUN_IN_UE"
+    },
+    {
+      "id": "T015",
+      "milestone": "M2",
+      "domain": "Persistence",
+      "procedure": "Name rival, injure him, stream out, simulate travel, return",
+      "expected": "same GUID/status/equipment/relations; no duplicate or reset",
+      "status": "NOT_RUN_IN_UE"
+    },
+    {
+      "id": "T016",
+      "milestone": "M2",
+      "domain": "Defeat",
+      "procedure": "Lose to militia ally, hostile humanoid, zombie, arena separately",
+      "expected": "rescue/capture/wounded/nonlethal appropriate, continue without old save; no zombie captor",
+      "status": "NOT_RUN_IN_UE"
+    },
+    {
+      "id": "T017",
+      "milestone": "M2",
+      "domain": "Capture",
+      "procedure": "Capture with zero money, no friends",
+      "expected": "valid escape/obligation after ≤48h; no softlock; quest items preserved",
+      "status": "NOT_RUN_IN_UE"
+    },
+    {
+      "id": "T018",
+      "milestone": "M3",
+      "domain": "Economy",
+      "procedure": "Run deterministic 30-day simulation",
+      "expected": "no negative inventories/cash; prices within clamp; accounting reconciles sources/sinks",
+      "status": "NOT_RUN_IN_UE"
+    },
+    {
+      "id": "T019",
+      "milestone": "M3",
+      "domain": "Trade",
+      "procedure": "Caravan goods allocated, attacked, reloaded mid-route",
+      "expected": "inventory removed once, casualties persistent, no duplication",
+      "status": "NOT_RUN_IN_UE"
+    },
+    {
+      "id": "T020",
+      "milestone": "M3",
+      "domain": "Property",
+      "procedure": "Buy and delegate workshop, faction conquers district",
+      "expected": "ownership separate from control; access/production responds; no auto village ownership",
+      "status": "NOT_RUN_IN_UE"
+    },
+    {
+      "id": "T021",
+      "milestone": "M3",
+      "domain": "Law",
+      "procedure": "Commit witnessed and unwitnessed theft, then cross region",
+      "expected": "only legitimate witness reports generate knowledge and pursuit; local law applies",
+      "status": "NOT_RUN_IN_UE"
+    },
+    {
+      "id": "T022",
+      "milestone": "M3",
+      "domain": "Craft",
+      "procedure": "Start recipe then cancel, complete, sell, repair",
+      "expected": "input reservation and output once; no negative stock; no free duplication",
+      "status": "NOT_RUN_IN_UE"
+    },
+    {
+      "id": "T023",
+      "milestone": "M4",
+      "domain": "Tactics",
+      "procedure": "Issue hold/retreat order, camera pause, resume",
+      "expected": "orders execute with delay and allowed targets; no unlimited omniscience",
+      "status": "NOT_RUN_IN_UE"
+    },
+    {
+      "id": "T024",
+      "milestone": "M4",
+      "domain": "Battle",
+      "procedure": "Aggregate battle crossing into local actor sim",
+      "expected": "one authority, no duplicate deaths, same units preserve history",
+      "status": "NOT_RUN_IN_UE"
+    },
+    {
+      "id": "T025",
+      "milestone": "M4",
+      "domain": "Diplomacy",
+      "procedure": "King/Graf hostility without war; accept ceasefire; 48h check",
+      "expected": "hostility alone no war; treaty respected; time expiry correctly applied",
+      "status": "NOT_RUN_IN_UE"
+    },
+    {
+      "id": "T026",
+      "milestone": "M4",
+      "domain": "Succession",
+      "procedure": "Kill unprotected leader; attempt death in story-critical scene",
+      "expected": "eligible successor; protected character retreats instead; faction persists",
+      "status": "NOT_RUN_IN_UE"
+    },
+    {
+      "id": "T027",
+      "milestone": "M4",
+      "domain": "Siege",
+      "procedure": "Capture HQ, move current seat to existing eligible location",
+      "expected": "historical marker stays; controls change; quest routing uses active HQ",
+      "status": "NOT_RUN_IN_UE"
+    },
+    {
+      "id": "T028",
+      "milestone": "M5",
+      "domain": "Content",
+      "procedure": "Visit every HQ and complete all 57 faction quests (19 chains of 3)",
+      "expected": "role, fixture, offer/turnin accessible; no invented faction/named species; alternate access when closed",
+      "status": "NOT_RUN_IN_UE"
+    },
+    {
+      "id": "T029",
+      "milestone": "M5",
+      "domain": "Ecology",
+      "procedure": "Simulate fauna and harvest across 30 days",
+      "expected": "only approved taxa, limited populations/regrowth, no compulsory aggressive fauna",
+      "status": "NOT_RUN_IN_UE"
+    },
+    {
+      "id": "T030",
+      "milestone": "M5",
+      "domain": "Events",
+      "procedure": "Market and arena valid; lower safety below threshold",
+      "expected": "event cancelled with justified notice only after information received",
+      "status": "NOT_RUN_IN_UE"
+    },
+    {
+      "id": "T031",
+      "milestone": "M5",
+      "domain": "Boss",
+      "procedure": "Compare 1v1 bot fights and actual player attempts",
+      "expected": "qualitative tiers preserved, Blood-Berserker/tor golem exceptionally hard, no player level scaling",
+      "status": "NOT_RUN_IN_UE"
+    },
+    {
+      "id": "T032",
+      "milestone": "M6",
+      "domain": "Story",
+      "procedure": "Complete Q03–Q10 independent, coalition and negotiate separately",
+      "expected": "all three finish paths end plague, no faction membership required; no newly spawned undead after final",
+      "status": "NOT_RUN_IN_UE"
+    },
+    {
+      "id": "T033",
+      "milestone": "M6",
+      "domain": "Endgame",
+      "procedure": "Advance 30 days after Q10 without payment",
+      "expected": "no natural renewed plague, economic/political sim remains active",
+      "status": "NOT_RUN_IN_UE"
+    },
+    {
+      "id": "T034",
+      "milestone": "M6",
+      "domain": "Endgame",
+      "procedure": "Pay exactly 100000 after 7 days, reload, decline next offer",
+      "expected": "one debit, one invasion per ID, active plague restored; decline does not start invasion",
+      "status": "NOT_RUN_IN_UE"
+    },
+    {
+      "id": "T035",
+      "milestone": "M6",
+      "domain": "Endgame",
+      "procedure": "Finish E02, save/reload and try repeat",
+      "expected": "plague off, no duplicate payout, new payment only after active false",
+      "status": "NOT_RUN_IN_UE"
+    },
+    {
+      "id": "T036",
+      "milestone": "M6",
+      "domain": "Ritual",
+      "procedure": "Complete F09_3, meet ritual conditions, unlock Blood-Berserker path and use both cameras",
+      "expected": "one transformation, explicit cost/requirements, no general NPC resurrection, story still reachable",
+      "status": "NOT_RUN_IN_UE"
+    },
+    {
+      "id": "T037",
+      "milestone": "M7",
+      "domain": "Performance",
+      "procedure": "Profile slice and representative full map, 80/160 AI stress",
+      "expected": "report actual FPS/tick/save percentiles, no false target claim",
+      "status": "NOT_RUN_IN_UE"
+    },
+    {
+      "id": "T038",
+      "milestone": "M7",
+      "domain": "Release",
+      "procedure": "Package clean Win64 executable, fresh start and all menu paths",
+      "expected": "no missing asset, no editor dependencies, licensed assets, crash logs, accessibility",
+      "status": "NOT_RUN_IN_UE"
+    },
+    {
+      "id": "T039",
+      "milestone": "M7",
+      "domain": "Regression",
+      "procedure": "Load schema v17 saved state after content update",
+      "expected": "migration preserves entity IDs, quests, knowledge, economy and canon source tiers",
+      "status": "NOT_RUN_IN_UE"
+    },
+    {
+      "id": "T040",
+      "milestone": "M7",
+      "domain": "Access",
+      "procedure": "Keyboard/gamepad rebinding, subtitles, font scale, camera toggle",
+      "expected": "all core interactions reachable, no stuck input, settings persisted",
+      "status": "NOT_RUN_IN_UE"
+    }
+  ]
+}
