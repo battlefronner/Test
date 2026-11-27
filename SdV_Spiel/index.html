@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stadt der Verlorenen</title>
+<style>
+:root { --bg:#14110e; --panel:rgba(22,18,14,.94); --line:#4a3d2e; --text:#e4d9c6; --dim:#9c8f7c; --accent:#c9a040; --blood:#9a1e16; --stam:#5f8a3a; --mana:#3a5f9a; }
+* { box-sizing:border-box; }
+html,body { margin:0; height:100%; overflow:hidden; background:var(--bg); color:var(--text); font:14px/1.4 Georgia,'Times New Roman',serif; }
+canvas { display:block; }
+[hidden] { display:none !important; }
+button { font:inherit; color:var(--text); background:#2a221a; border:1px solid var(--line); padding:6px 12px; cursor:pointer; }
+button:hover:not(:disabled) { border-color:var(--accent); color:#fff; }
+button:disabled { opacity:.45; cursor:default; }
+#hud { position:fixed; inset:0; pointer-events:none; }
+#bars { position:absolute; left:18px; bottom:18px; width:260px; }
+.bar { height:10px; background:#000a; border:1px solid #0008; margin-top:5px; }
+.bar > i { display:block; height:100%; transition:width .1s; }
+#hp > i { background:var(--blood); } #st > i { background:var(--stam); } #mp > i { background:var(--mana); }
+.bar.flash { outline:2px solid #fff; }
+#clock { position:absolute; right:18px; top:14px; text-align:right; text-shadow:0 1px 2px #000; }
+#locname { font-size:16px; color:var(--accent); }
+#objective { position:absolute; left:18px; top:14px; max-width:420px; text-shadow:0 1px 3px #000; }
+#objective b { color:var(--accent); font-weight:normal; }
+#cross { position:absolute; left:50%; top:50%; width:6px; height:6px; margin:-3px; border-radius:50%; background:#fff8; box-shadow:0 0 2px #000; }
+#prompt { position:absolute; left:50%; top:58%; transform:translateX(-50%); background:#000a; padding:4px 10px; border:1px solid var(--line); }
+#holdbar { position:absolute; left:50%; top:63%; width:160px; margin-left:-80px; height:6px; background:#000a; } #holdbar i { display:block; height:100%; background:var(--accent); }
+#notes { position:absolute; left:50%; bottom:90px; transform:translateX(-50%); text-align:center; }
+#notes div { background:#000b; margin-top:4px; padding:4px 12px; border-left:3px solid var(--accent); animation:fade 5s forwards; }
+@keyframes fade { 0%,80% { opacity:1 } 100% { opacity:0 } }
+#info { position:absolute; right:18px; bottom:18px; text-align:right; color:var(--dim); text-shadow:0 1px 2px #000; font-size:12px; }
+#compass { position:absolute; left:50%; top:10px; transform:translateX(-50%); width:320px; height:20px; overflow:hidden; border-bottom:1px solid #fff4; font-size:12px; }
+#compass span { position:absolute; top:0; transform:translateX(-50%); text-shadow:0 1px 2px #000; }
+#vignette { position:absolute; inset:0; box-shadow:inset 0 0 160px #000; }
+#hurt { position:absolute; inset:0; background:radial-gradient(transparent 50%, #8a0000aa); opacity:0; transition:opacity .4s; }
+.overlay { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:#0008; z-index:5; }
+.panel { background:var(--panel); border:1px solid var(--line); padding:18px 22px; width:min(860px, calc(100vw - 32px)); max-height:calc(100vh - 40px); overflow:auto; box-shadow:0 10px 40px #000; }
+.panel h2 { margin:0 0 10px; color:var(--accent); font-weight:normal; letter-spacing:.05em; }
+.panel h3 { margin:14px 0 6px; color:var(--accent); font-weight:normal; font-size:15px; }
+.tabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; } .tabs button.on { border-color:var(--accent); color:var(--accent); }
+.row { display:flex; justify-content:space-between; gap:12px; padding:5px 0; border-bottom:1px solid #ffffff10; align-items:center; }
+.dim { color:var(--dim); } .bad { color:#d0705a; } .good { color:#9ac070; }
+.opts { display:flex; flex-direction:column; gap:6px; margin-top:12px; } .opts button { text-align:left; }
+.speech { font-style:italic; padding:8px 0; white-space:pre-wrap; }
+#menu { background:radial-gradient(#2a1e14, #070504); }
+#menu h1 { font-weight:normal; letter-spacing:.12em; margin:0; color:var(--accent); font-size:34px; text-align:center; }
+#menu .sub { text-align:center; color:var(--dim); margin-bottom:18px; }
+#mapwrap { position:relative; width:100%; } #mapwrap img { width:100%; display:block; filter:sepia(.3) brightness(.9); }
+#mapwrap .pin { position:absolute; transform:translate(-50%,-50%); font-size:11px; white-space:nowrap; text-shadow:0 0 3px #000, 0 0 3px #000; pointer-events:none; }
+#mapwrap .pin.me { color:#fff; font-size:16px; } #mapwrap .pin.q { color:var(--accent); font-size:15px; }
+#wasted { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; flex-direction:column; background:#300a; z-index:6; }
+#wasted h1 { font-size:56px; letter-spacing:.3em; color:#c03020; font-weight:normal; margin:0; text-shadow:0 0 20px #000; }
+#touch { position:fixed; inset:0; pointer-events:none; z-index:3; }
+#touch .pad { position:absolute; pointer-events:auto; width:64px; height:64px; border-radius:50%; background:#0006; border:1px solid #fff3; display:flex; align-items:center; justify-content:center; font-size:12px; user-select:none; }
+input[type=range] { width:200px; }
+select { font:inherit; background:#2a221a; color:var(--text); border:1px solid var(--line); padding:4px; }
+@media (max-width:640px) { #bars { width:160px; } #objective { max-width:60vw; font-size:12px; } #compass { width:200px; } }
+</style>
+</head>
+<body>
+<div id="hud" hidden>
+  <div id="vignette"></div><div id="hurt"></div>
+  <div id="compass"></div>
+  <div id="objective"></div>
+  <div id="clock"><div id="locname"></div><div id="time"></div></div>
+  <div id="cross"></div>
+  <div id="prompt" hidden></div>
+  <div id="holdbar" hidden><i></i></div>
+  <div id="notes"></div>
+  <div id="bars"><div class="bar" id="hp"><i></i></div><div class="bar" id="st"><i></i></div><div class="bar" id="mp"><i></i></div></div>
+  <div id="info"></div>
+</div>
+<div id="touch" hidden></div>
+<div id="ui"></div>
+<div id="boot" class="overlay" style="background:#070504"><div>Lade Welt …</div></div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+<script type="module" src="src/game/main.js"></script>
+</body>
+</html>

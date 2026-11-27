@@ -1,0 +1,339 @@
+// 3D-Greybox der Insel (01_WELTKARTE). Koordinaten: Welt (x Ost, y Nord, Meter) -> three (x, hoehe, -y).
+// Detaillierte Blockouts fuer die Startregion (Westweg bis Unterstadt) nach den Massen der Spezifikation,
+// vereinfachte Blockouts fuer alle uebrigen 40 Orte. Alles Platzhaltergeometrie (Greybox), keine finalen Assets.
+const THREE = window.THREE;
+export const toV = (x, y, h) => new THREE.Vector3(x, h, -y);
+
+export class Terrain {
+  constructor(D) {
+    this.D = D;
+    this.coast = D.world.coast_polygon;
+    this.pts = D.locations.filter((l) => l.type !== 'interior').map((l) => [l.x_m, l.y_m, l.z_m]);
+    this.cache = new Map();
+  }
+  inside(x, y) {
+    let c = false;
+    const p = this.coast;
+    for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+      if ((p[i][1] > y) !== (p[j][1] > y) && x < (p[j][0] - p[i][0]) * (y - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) c = !c;
+    }
+    return c;
+  }
+  // Inverse-Distanz-Gewichtung der Ortshoehen (sanftes Gelaende), ausserhalb der Kueste unter Wasser
+  height(x, y) {
+    const k = Math.round(x / 4) + ':' + Math.round(y / 4);
+    if (this.cache.has(k)) return this.cache.get(k);
+    let num = 0, den = 0;
+    for (const [px, py, pz] of this.pts) {
+      const d2 = (px - x) ** 2 + (py - y) ** 2 + 400 ** 2;
+      const w = 1 / (d2 * d2);
+      num += w * pz; den += w;
+    }
+    let h = num / den;
+    if (!this.inside(x, y)) h = Math.min(h, -4);
+    if (this.cache.size > 200000) this.cache.clear();
+    this.cache.set(k, h);
+    return h;
+  }
+}
+
+const mats = {};
+export function mat(color, rough = 0.92) {
+  const key = color + ':' + rough;
+  if (!mats[key]) mats[key] = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0.02 });
+  return mats[key];
+}
+
+export class WorldScene {
+  constructor(D, terrain, renderer) {
+    this.D = D; this.T = terrain;
+    this.scene = new THREE.Scene();
+    this.colliders = [];      // {minX,maxX,minY,maxY,top,bottom} in Weltkoordinaten
+    this.groups = [];          // {group, x, y, r}
+    this.interactables = [];   // {id, kind, x, y, h, label, data}
+    this.stations = [];        // Q02-Stationen im Miliz-HQ
+    this.fixtures = {};
+    this.build();
+  }
+
+  addBox(group, x, y, w, d, h, color, { base = null, solid = true, yaw = 0 } = {}) {
+    const g0 = base ?? this.T.height(x, y);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(color));
+    m.position.copy(toV(x, y, g0 + h / 2));
+    m.rotation.y = yaw;
+    m.castShadow = m.receiveShadow = true;
+    group.add(m);
+    if (solid) this.colliders.push({ minX: x - w / 2, maxX: x + w / 2, minY: y - d / 2, maxY: y + d / 2, bottom: g0, top: g0 + h });
+    return m;
+  }
+  // Wand mit Durchgang: entlang x (horizontal=true) oder y
+  wallWithGap(group, x, y, len, thick, h, color, horizontal, gap = 0, gapAt = 0) {
+    if (!gap) return this.addBox(group, x, y, horizontal ? len : thick, horizontal ? thick : len, h, color);
+    const a = (len - gap) / 2 + gapAt, b = (len - gap) / 2 - gapAt;
+    if (horizontal) {
+      this.addBox(group, x - len / 2 + a / 2, y, a, thick, h, color);
+      this.addBox(group, x + len / 2 - b / 2, y, b, thick, h, color);
+    } else {
+      this.addBox(group, x, y - len / 2 + a / 2, thick, a, h, color);
+      this.addBox(group, x, y + len / 2 - b / 2, thick, b, h, color);
+    }
+  }
+  roof(group, x, y, w, d, base, color) {
+    const m = new THREE.Mesh(new THREE.ConeGeometry(Math.hypot(w, d) / 2, 3, 4), mat(color));
+    m.position.copy(toV(x, y, base + 1.5));
+    m.rotation.y = Math.PI / 4;
+    m.scale.set(w / Math.hypot(w, d) * 1.42, 1, d / Math.hypot(w, d) * 1.42);
+    m.castShadow = true;
+    group.add(m);
+  }
+  // Gebaeude mit Tuer (Breite 1,3 m) auf einer Seite; innen begehbar
+  house(group, x, y, w, d, floors, color, { door = 's', open = true, roofColor = 0x4a2a20 } = {}) {
+    const h = floors * 3, t = 0.5, g0 = this.T.height(x, y);
+    const dw = open ? 1.3 : 0;
+    this.wallWithGap(group, x, y + d / 2, w, t, h, color, true, door === 'n' ? dw : 0);
+    this.wallWithGap(group, x, y - d / 2, w, t, h, color, true, door === 's' ? dw : 0);
+    this.wallWithGap(group, x + w / 2, y, d, t, h, color, false, door === 'e' ? dw : 0);
+    this.wallWithGap(group, x - w / 2, y, d, t, h, color, false, door === 'w' ? dw : 0);
+    this.roof(group, x, y, w + 0.6, d + 0.6, g0 + h, roofColor);
+  }
+  facade(group, x, y, w, d, floors, color) { // verschlossene Fassade (klar erkennbar nicht betretbar)
+    const g0 = this.T.height(x, y);
+    this.addBox(group, x, y, w, d, floors * 3, color, { base: g0 });
+    this.roof(group, x, y, w + 0.6, d + 0.6, g0 + floors * 3, 0x3a2320);
+  }
+  group(x, y, r) { const g = new THREE.Group(); this.scene.add(g); this.groups.push({ group: g, x, y, r }); return g; }
+
+  build() {
+    const D = this.D, S = this.scene;
+    S.background = new THREE.Color(0x6f675f);
+    S.fog = new THREE.Fog(0x6f675f, 120, 900);
+    this.hemi = new THREE.HemisphereLight(0x9a8c7c, 0x2a2018, 0.55); S.add(this.hemi);
+    this.sun = new THREE.DirectionalLight(0xffd7a8, 1.0);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    Object.assign(this.sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 400 });
+    S.add(this.sun); S.add(this.sun.target);
+    // Wasser
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(14000, 14000), new THREE.MeshStandardMaterial({ color: 0x23383e, roughness: 0.6 }));
+    water.rotation.x = -Math.PI / 2; water.position.set(4000, 0, -4000); S.add(water);
+    // Gelaende 8 x 8 km, 50-m-Raster mit Bezirksfarben
+    const N = 160, size = 8000;
+    const geo = new THREE.PlaneGeometry(size, size, N, N);
+    geo.rotateX(-Math.PI / 2);
+    const pos = geo.attributes.position, col = [];
+    const city = this.D.world.city_polygon;
+    const inCity = (x, y) => { let c = false; for (let i = 0, j = city.length - 1; i < city.length; j = i++) if ((city[i][1] > y) !== (city[j][1] > y) && x < (city[j][0] - city[i][0]) * (y - city[i][1]) / (city[j][1] - city[i][1]) + city[i][0]) c = !c; return c; };
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i) + size / 2, y = -pos.getZ(i) + size / 2;
+      const h = this.T.height(x, y);
+      pos.setXYZ(i, x, h, -y);
+      const c = !this.T.inside(x, y) ? [0.2, 0.25, 0.22] : inCity(x, y) ? [0.33, 0.31, 0.29] : y > 5600 ? [0.36, 0.38, 0.33] : y < 2000 ? [0.45, 0.4, 0.3] : [0.3, 0.36, 0.24];
+      col.push(...c);
+    }
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    geo.computeVertexNormals();
+    const ground = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
+    ground.receiveShadow = true; S.add(ground);
+    // Wege als Baender
+    for (const e of D.edges) {
+      const a = D.locationById.get(e.a), b = D.locationById.get(e.b);
+      if (e.type === 'tunnel') continue; // Kanal: eigene Hoehenschicht
+      const w = e.type === 'street' ? 8 : 4;
+      const len = Math.hypot(b.x_m - a.x_m, b.y_m - a.y_m), steps = Math.max(2, Math.ceil(len / 25));
+      const verts = [];
+      const nx = -(b.y_m - a.y_m) / len, ny = (b.x_m - a.x_m) / len;
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps, x = a.x_m + (b.x_m - a.x_m) * t, y = a.y_m + (b.y_m - a.y_m) * t;
+        for (const s of [-1, 1]) { const px = x + nx * w / 2 * s, py = y + ny * w / 2 * s; verts.push(px, this.T.height(px, py) + 0.06, -py); }
+      }
+      const idx = [];
+      for (let i = 0; i < steps; i++) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3)); g.setIndex(idx); g.computeVertexNormals();
+      const m = new THREE.Mesh(g, mat(e.type === 'street' ? 0x5c5650 : 0x6a5a44, 1)); m.receiveShadow = true; S.add(m);
+    }
+    for (const l of D.locations) this.buildLocation(l);
+    // Kuppel der Koenigsburg (nur innerer Ring, Radius 95 m)
+    const dome = D.world.royal_dome;
+    const dm = new THREE.Mesh(new THREE.SphereGeometry(dome.radius_m, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2),
+      new THREE.MeshStandardMaterial({ color: 0x9fc4ff, transparent: true, opacity: 0.12, depthWrite: false }));
+    dm.position.copy(toV(dome.center[0], dome.center[1], dome.base_z_m)); dm.scale.y = (dome.peak_z_m - dome.base_z_m) / dome.radius_m; S.add(dm);
+  }
+
+  sign(group, x, y, text) {
+    this.addBox(group, x, y, 0.2, 0.2, 2.2, 0x4a3420, { solid: false });
+    this.interactables.push({ id: 'sign:' + x + ':' + y, kind: 'sign', x, y, h: this.T.height(x, y) + 1.5, label: 'Wegweiser lesen', data: { text } });
+  }
+
+  buildLocation(l) {
+    const x = l.x_m, y = l.y_m, stone = 0x6b655c, dark = 0x3f3b38, wood = 0x5a3d24;
+    const g = this.group(x, y, 260);
+    switch (l.id) {
+      case 'start': {
+        this.addBox(g, x + 6, y + 5, 3, 3, 0.4, wood, { solid: false });
+        const fire = new THREE.PointLight(0xff7a2a, 1.4, 14); fire.position.copy(toV(x + 6, y + 5, this.T.height(x, y) + 1)); g.add(fire);
+        this.sign(g, x + 8, y - 4, 'Osten: Westtor der Metropole (ca. 1,2 km) · Südwesten: Dorf · Norden: Sitz des Grafen');
+        break;
+      }
+      case 'west_farm': {
+        for (let i = 0; i < 6; i++) this.addBox(g, x - 30 + i * 12, y - 25, 10, 30, 0.3, 0x6f6a32, { solid: false });
+        this.house(g, x - 20, y + 18, 12, 9, 1, 0x7a6a55, { door: 's' });
+        this.addBox(g, x + 25, y + 15, 14, 10, 4, wood);
+        const fx = this.D.fixtureById.get('q01_supply_crate');
+        const cx = x + fx.position_offset_m[0], cy = y + fx.position_offset_m[1];
+        this.fixtures.q01_supply_crate = { x: cx, y: cy };
+        this.addBox(g, cx, cy, 1.4, 1.0, 0.9, 0x7a5530, { solid: false });
+        this.addBox(g, cx + 1.6, cy - 0.5, 1.2, 1.6, 0.5, 0x4a3420, { solid: false }); // umgestuerzter Karren
+        this.interactables.push({ id: 'q01_supply_crate', kind: 'fixture', x: cx, y: cy, h: this.T.height(cx, cy) + 0.6, label: 'Lieferung untersuchen', data: { object: 'q01_supply_crate', location: 'west_farm' } });
+        break;
+      }
+      case 'west_gate': {
+        // Aussenmauer 9 m hoch, 3 m dick, Tor 5 m breit (Nord-Sued verlaufende Mauer)
+        this.wallWithGap(g, x, y, 240, 3, 9, stone, false, 5);
+        this.addBox(g, x, y + 6, 6, 6, 13, stone); this.addBox(g, x, y - 6, 6, 6, 13, stone);
+        this.house(g, x + 12, y + 14, 8, 6, 1, 0x6a5a4a, { door: 's' }); // Zollposten
+        this.stations.push({ id: 'gate_post', location: 'west_gate', x: x + 6, y: y - 3, r: 2.5, label: 'Torposten' });
+        const t1 = new THREE.PointLight(0xff8a3a, 1.1, 16); t1.position.copy(toV(x - 2.5, y + 3, this.T.height(x, y) + 4)); g.add(t1);
+        break;
+      }
+      case 'miliz_hq': {
+        // Milizkomplex 150 x 110 m, Haupttor im Westen, Innenhof 55 x 40 m, sechs Hallen, zwei Wachtuerme
+        const W2 = 75, H2 = 55, t = 2;
+        this.wallWithGap(g, x - W2, y, 110, t, 7, stone, false, 5);            // Westseite mit Haupttor
+        this.wallWithGap(g, x + W2, y, 110, t, 7, stone, false, 4, -20);       // Ostseite ziviler Ausgang zum Markt
+        this.wallWithGap(g, x, y + H2, 150, t, 7, stone, true, 4, 30);         // Nordseite ziviler Ausgang
+        this.wallWithGap(g, x, y - H2, 150, t, 7, stone, true, 6, -40);        // Suedseite Lieferroute zum Lager
+        this.addBox(g, x - W2, y + H2, 7, 7, 12, stone); this.addBox(g, x - W2, y - H2, 7, 7, 12, stone);
+        // Hallen (Handel, Unterkunft, Werkstatt, Lager, Lazarett, Rat/General)
+        const halls = [['Handel', -45, 35, 'n'], ['Unterkunft', -10, 38, 's'], ['Werkstatt', 30, 38, 's'], ['Lager', -45, -36, 's'], ['Lazarett', -5, -34, 'n'], ['Rat', 35, -34, 'n']];
+        for (const [name, dx, dy, door] of halls) this.house(g, x + dx, y + dy, 26, 16, 2, 0x766a5c, { door, roofColor: 0x5a3326 });
+        this.addBox(g, x - 20, y + 12, 4, 30, 0.4, 0x4a4038, { solid: false }); // Galerie-Andeutung
+        this.stations.push({ id: 'courtyard', location: 'miliz_hq', x: x + 5, y: y, r: 10, label: 'Innenhof' });
+        this.stations.push({ id: 'storage', location: 'miliz_hq', x: x - 45, y: y - 36, r: 7, label: 'Lager' });
+        this.stations.push({ id: 'infirmary', location: 'miliz_hq', x: x - 5, y: y - 34, r: 7, label: 'Lazarett' });
+        this.stations.push({ id: 'council', location: 'miliz_hq', x: x + 35, y: y - 34, r: 7, label: 'Ratssaal' });
+        this.addBox(g, x + 8, y + 4, 1.2, 1.2, 0.9, 0x7a5530, { solid: false });
+        this.interactables.push({ id: 'q02_food_crate', kind: 'q02crate', x: x + 8, y: y + 4, h: this.T.height(x, y) + 0.6, label: 'Zugeteilte Kiste (2 Nahrung tragen)', data: {} });
+        this.interactables.push({ id: 'miliz_bed', kind: 'bed', x: x - 10, y: y + 38, h: this.T.height(x, y) + 0.6, label: 'Schlafplatz (Unterkunft)', data: { requiresFlag: 'Q01_done' } });
+        const f = new THREE.PointLight(0xff8030, 1.6, 30); f.position.copy(toV(x + 5, y, this.T.height(x, y) + 2)); g.add(f);
+        break;
+      }
+      case 'market': {
+        for (let i = 0; i < 8; i++) this.addBox(g, x - 28 + (i % 4) * 14, y - 8 + Math.floor(i / 4) * 16, 5, 3, 2.4, 0x7a5a3a);
+        for (const [dx, dy] of [[-50, 30], [-30, 34], [20, 32], [45, 28], [-48, -30], [40, -32]]) this.facade(g, x + dx, y + dy, 14, 10, 2, 0x6e6458);
+        break;
+      }
+      case 'merc_hq': {
+        this.house(g, x, y, 34, 20, 2, 0x5e4a3a, { door: 'n', roofColor: 0x3a2a20 }); // Schankraum
+        this.wallWithGap(g, x, y + 30, 50, 1, 3, wood, true, 4); // Uebungsplatz-Zaun
+        this.addBox(g, x - 14, y + 12, 2, 0.3, 2, wood, { solid: false });
+        this.interactables.push({ id: 'merc_board', kind: 'board', x: x - 14, y: y + 12, h: this.T.height(x, y) + 1.4, label: 'Auftragsbrett lesen', data: {} });
+        break;
+      }
+      case 'lower_entry': {
+        // dichte, niedrige Unterstadt, oberirdisch; Gassen 2-3 m
+        let k = 0;
+        for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) {
+          if (Math.abs(i) <= 0 && Math.abs(j) <= 1) continue;
+          if ((i + j + 7) % 3 === 0) continue;
+          const hx = x + i * 13, hy = y + j * 12;
+          if (k++ % 4 === 0) this.house(g, hx, hy, 9, 8, 1 + (k % 2), 0x5c5248, { door: ['n', 's', 'e', 'w'][k % 4], roofColor: 0x3a2c26 });
+          else this.facade(g, hx, hy, 9, 8, 1 + (k % 3 === 0 ? 1 : 0), 0x544a42);
+        }
+        this.addBox(g, x, y, 2.2, 2.2, 0.9, 0x4a4a4a); // Brunnen
+        break;
+      }
+      case 'prison': {
+        // Gefaengnis 75 x 60 m: Vorhof, Haupttor, Handelsraum, Zellenfluegel, innerer Hof
+        this.wallWithGap(g, x, y - 30, 75, 2, 8, dark, true, 5);
+        this.wallWithGap(g, x, y + 30, 75, 2, 8, dark, true, 0);
+        this.wallWithGap(g, x - 37.5, y, 60, 2, 8, dark, false, 0);
+        this.wallWithGap(g, x + 37.5, y, 60, 2, 8, dark, false, 0);
+        this.house(g, x - 15, y + 12, 22, 14, 2, 0x4a4440, { door: 's', roofColor: 0x2a2624 }); // Handelsraum
+        for (let i = 0; i < 4; i++) this.addBox(g, x + 12 + i * 5, y + 18, 4.5, 8, 3.2, 0x3a3634); // Zellenfluegel
+        this.interactables.push({ id: 'prison_gate', kind: 'access', x, y: y - 31, h: this.T.height(x, y) + 1.5, label: 'Haupttor (kontrollierter Zugang)', data: { location: 'prison' } });
+        break;
+      }
+      case 'sewer': {
+        this.addBox(g, x, y, 4, 4, 0.5, 0x3a3a3a, { solid: false });
+        this.interactables.push({ id: 'sewer_stairs', kind: 'stairs', x, y, h: this.T.height(x, y) + 0.5, label: 'Treppe hinab ins Kanalnetz', data: { to: 'schinder' } });
+        break;
+      }
+      case 'schinder': {
+        // Schinderraum 16 x 12 m, etwa 8 m unter der Strasse; Kanal 3 m breit; eigener Zugang ueber Treppe
+        const sx = D_loc(this.D, 'sewer');
+        const base = this.T.height(x, y) - 8;
+        this.underground = { x, y, base, room: { minX: x - 8, maxX: x + 8, minY: y - 6, maxY: y + 6 }, canal: { from: sx, to: { x, y } } };
+        const ug = this.group(x, y, 120);
+        this.addBox(ug, x, y, 16, 12, 0.3, 0x2c2a28, { base: base - 0.3, solid: false });
+        for (const [w, d, dx, dy] of [[16, 0.5, 0, 6], [16, 0.5, 0, -6], [0.5, 12, 8, 0], [0.5, 12, -8, 0]]) this.addBox(ug, x + dx, y + dy, w, d, 4, 0x34302c, { base });
+        this.addBox(ug, x + 3, y + 2, 3, 1.2, 0.9, 0x5a3a2a, { base, solid: false }); // Werkbank
+        const lamp = new THREE.PointLight(0xffa060, 1.2, 14); lamp.position.copy(toV(x, y, base + 3)); ug.add(lamp);
+        this.interactables.push({ id: 'schinder_stairs', kind: 'stairs', x: x - 6, y: y - 4, h: base + 0.6, label: 'Treppe hinauf (Kanaleingang)', data: { to: 'sewer' } });
+        break;
+      }
+      default: this.genericLocation(g, l);
+    }
+  }
+
+  genericLocation(g, l) {
+    const x = l.x_m, y = l.y_m, t = l.type;
+    if (t === 'hq') {
+      this.wallWithGap(g, x, y - 40, 90, 2, 8, 0x6a645c, true, 6);
+      this.wallWithGap(g, x, y + 40, 90, 2, 8, 0x6a645c, true, 0);
+      this.wallWithGap(g, x - 45, y, 80, 2, 8, 0x6a645c, false, 0);
+      this.wallWithGap(g, x + 45, y, 80, 2, 8, 0x6a645c, false, 0);
+      this.house(g, x, y + 15, 40, 24, 3, 0x726a60, { door: 's' });
+    } else if (t === 'village') {
+      for (let i = 0; i < 18; i++) { const a = i * 2.4, r = 20 + (i % 5) * 9; if (i % 3 === 0) this.house(g, x + Math.sin(a) * r, y + Math.cos(a) * r, 8, 7, 1, 0x7a6a55, { door: 's' }); else this.facade(g, x + Math.sin(a) * r, y + Math.cos(a) * r, 7, 6, 1, 0x726252); }
+    } else if (t === 'gate') {
+      this.wallWithGap(g, x, y, 60, 3, 9, 0x6b655c, false, 5);
+    } else if (t === 'ruin') {
+      for (let i = 0; i < 7; i++) this.addBox(g, x - 20 + i * 7, y + ((i * 13) % 17) - 8, 6, 1.2, 1 + (i % 3) * 1.5, 0x5a5550);
+    } else if (t === 'wild' || t === 'farm') {
+      for (let i = 0; i < 12; i++) { const a = i * 0.9, r = 15 + i * 4; const tr = new THREE.Mesh(new THREE.ConeGeometry(2.2, 7, 7), mat(0x2a3a22)); tr.position.copy(toV(x + Math.sin(a) * r, y + Math.cos(a) * r, this.T.height(x + Math.sin(a) * r, y + Math.cos(a) * r) + 3.5)); g.add(tr); }
+    } else if (t === 'entrance' || t === 'interior') {
+      this.addBox(g, x, y, 6, 6, 3, 0x3a3634);
+    } else if (t === 'market') {
+      for (let i = 0; i < 6; i++) this.addBox(g, x - 20 + i * 8, y, 4, 3, 2.4, 0x7a5a3a);
+    }
+    if (l.id === 'castle') { this.addBox(g, x, y, 30, 30, 40, 0x7a746c); }
+  }
+
+  // Sichtbarkeit nach Entfernung (Streaming-Ersatz)
+  updateVisibility(px, py) {
+    for (const g of this.groups) g.group.visible = Math.hypot(g.x - px, g.y - py) < 900;
+  }
+
+  // Strahl-Hindernistest (Sichtlinie, Kamera, Geschosse) gegen Gebaeude-Quader
+  segmentBlocked(ax, ay, ah, bx, by, bh) {
+    for (const c of this.colliders) {
+      let t0 = 0, t1 = 1;
+      const d = [bx - ax, by - ay, bh - ah], o = [ax, ay, ah], mn = [c.minX, c.minY, c.bottom], mx = [c.maxX, c.maxY, c.top];
+      let hit = true;
+      for (let k = 0; k < 3; k++) {
+        if (Math.abs(d[k]) < 1e-9) { if (o[k] < mn[k] || o[k] > mx[k]) { hit = false; break; } continue; }
+        let ta = (mn[k] - o[k]) / d[k], tb = (mx[k] - o[k]) / d[k];
+        if (ta > tb) [ta, tb] = [tb, ta];
+        t0 = Math.max(t0, ta); t1 = Math.min(t1, tb);
+        if (t0 > t1) { hit = false; break; }
+      }
+      if (hit && t1 > 0.001 && t0 < 0.999) return true;
+    }
+    return false;
+  }
+
+  // Kreis gegen Quader schieben (Bewegung)
+  collide(pos, radius, feet) {
+    for (const c of this.colliders) {
+      if (feet + 0.4 < c.bottom || feet > c.top - 0.2) continue;
+      if (pos.x > c.minX - radius && pos.x < c.maxX + radius && pos.y > c.minY - radius && pos.y < c.maxY + radius) {
+        const px = Math.min(pos.x - (c.minX - radius), (c.maxX + radius) - pos.x);
+        const py = Math.min(pos.y - (c.minY - radius), (c.maxY + radius) - pos.y);
+        if (px < py) pos.x = pos.x - (c.minX - radius) < (c.maxX + radius) - pos.x ? c.minX - radius : c.maxX + radius;
+        else pos.y = pos.y - (c.minY - radius) < (c.maxY + radius) - pos.y ? c.minY - radius : c.maxY + radius;
+      }
+    }
+  }
+}
+function D_loc(D, id) { const l = D.locationById.get(id); return { x: l.x_m, y: l.y_m }; }

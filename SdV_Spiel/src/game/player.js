@@ -1,0 +1,238 @@
+// Spielersteuerung (03_KAMPF "Bedienung und Perspektiven"). Beide Kameras nutzen dieselbe Figur, denselben
+// Kampfzustand und dieselben Treffer; die Perspektive ist reine Darstellung.
+import { makeFighter, startAttack, startBlock, stopBlock, startParry, startDodge, startReload, startCast, update as updFighter,
+  meleeHit, receiveHit, applySpell, moveFactor, weaponOf, outgoingMult } from '../core/combat.js';
+import { makeHumanoid, animate } from './actors.js';
+import { toV } from './scene.js';
+import { practice } from '../core/world.js';
+const THREE = window.THREE;
+
+export class Player {
+  constructor(game) {
+    this.g = game;
+    const W = game.W, D = game.D, P = W.player;
+    this.f = makeFighter(D, { id: 'player', x: P.pos.x, y: P.pos.y, yaw: P.yaw, hp: P.hp, hpMax: P.hpMax, stamina: P.stamina, staminaMax: P.staminaMax,
+      mana: P.mana, manaMax: P.manaMax, weaponId: P.drawn ? P.weapon : 'fists', armorId: P.armor, shieldId: P.shield, skills: P.skills, spells: P.spells });
+    this.f.loaded = !!P.loaded;
+    this.applyDifficulty();
+    this.h = makeHumanoid({ cloth: 0x2a2e36, accent: 0x5a4a3a, weapon: P.drawn ? P.weapon : 'fists', shield: P.shield });
+    game.world.scene.add(this.h.group);
+    this.yaw = P.yaw; this.pitch = -0.1; this.vz = 0; this.z = this.groundAt(P.pos.x, P.pos.y);
+    this.crouch = false; this.sprint = false; this.camBlend = P.fp ? 1 : 0; this.fov = 80;
+    this.lmbDown = 0; this.rmbDown = 0; this.spellIndex = 0; this.underground = P.location === 'schinder';
+    // FP-Arme (kosmetisch)
+    this.fpArms = new THREE.Group();
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.5), new THREE.MeshStandardMaterial({ color: 0x2a2e36 }));
+    arm.position.set(0.22, -0.2, -0.35); this.fpArms.add(arm);
+    this.fpWeapon = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.7), new THREE.MeshStandardMaterial({ color: 0x8a8a90 }));
+    this.fpWeapon.position.set(0.25, -0.18, -0.75); this.fpArms.add(this.fpWeapon);
+    game.camera.add(this.fpArms);
+  }
+  get D() { return this.g.D; } get W() { return this.g.W; }
+
+  applyDifficulty() {
+    const d = this.W.player.difficulty;
+    this.f.damageDealtMult = d === 'easy' ? 1.2 : d === 'hard' ? 0.9 : 1;
+    this.f.damageTakenMult = d === 'easy' ? 0.8 : d === 'hard' ? 1.15 : 1;
+  }
+
+  groundAt(x, y) {
+    const ug = this.g.world.underground;
+    if (this.underground && ug) return ug.base;
+    return this.g.terrain.height(x, y);
+  }
+  feet() { return this.z; }
+
+  syncToWorld() {
+    const P = this.W.player, f = this.f;
+    Object.assign(P, { hp: Math.round(f.hp), stamina: Math.round(f.stamina), mana: Math.round(f.mana), yaw: this.yaw, loaded: f.loaded });
+    P.pos = { x: f.x, y: f.y, z: this.z };
+  }
+  loadFromWorld() {
+    const P = this.W.player, f = this.f;
+    f.x = P.pos.x; f.y = P.pos.y; this.yaw = f.yaw = P.yaw; f.hp = P.hp; f.hpMax = P.hpMax; f.stamina = P.stamina; f.staminaMax = P.staminaMax;
+    f.mana = P.mana; f.manaMax = P.manaMax; f.state = 'idle'; f.loaded = !!P.loaded; f.knownSpells = new Set(P.spells); f.skills = P.skills;
+    this.underground = P.location === 'schinder';
+    this.z = this.groundAt(f.x, f.y); this.vz = 0;
+    this.setWeapon(P.drawn ? P.weapon : 'fists');
+  }
+
+  setWeapon(id) {
+    this.f.weaponId = id;
+    this.f.armorId = this.W.player.armor; this.f.shieldId = this.W.player.shield;
+    this.g.world.scene.remove(this.h.group);
+    this.h = makeHumanoid({ cloth: 0x2a2e36, accent: 0x5a4a3a, weapon: id, shield: this.W.player.shield });
+    this.g.world.scene.add(this.h.group);
+    this.fpWeapon.visible = id !== 'fists';
+  }
+
+  // ------------------------------------------------------------ Eingaben
+  onMouse(dx, dy) {
+    const s = this.g.settings;
+    this.yaw += dx * 0.0022 * s.sens;
+    this.pitch = Math.max(-1.25, Math.min(1.0, this.pitch - dy * 0.0022 * s.sens * (s.invert ? -1 : 1)));
+  }
+  lmb(down, now) {
+    if (down) { this.lmbDown = now; return; }
+    if (!this.lmbDown) return;
+    const heavy = now - this.lmbDown > 0.35;
+    this.lmbDown = 0;
+    this.attack(heavy, now);
+  }
+  rmb(down, now) {
+    const D = this.D, f = this.f;
+    if (down) { this.rmbDown = now; startBlock(D, f, now); return; }
+    const held = now - this.rmbDown;
+    stopBlock(f);
+    if (held < 0.2) startParry(D, f, now); // Antippen = Parade
+  }
+  attack(heavy, now) {
+    if (this.W.player.captive || this.g.tactical) return;
+    const r = startAttack(this.D, this.f, heavy, now);
+    if (!r.ok && r.why === 'empty') this.g.ui.notify('Waffe ist nicht geladen (R)');
+    if (!r.ok && r.why === 'stamina') this.g.ui.flashStat('stamina');
+  }
+  dodge(now) { if (!startDodge(this.D, this.f, now)) this.g.ui.flashStat('stamina'); else this.dodgeDir = { x: Math.sin(this.yaw), y: Math.cos(this.yaw), back: !this.g.input.KeyW }; }
+  reload(now) {
+    const P = this.W.player, w = weaponOf(this.D, this.f);
+    if (w.kind !== 'ranged') return;
+    if (!startReload(this.D, this.f, () => (P.inventory[w.ammo_id] || 0) >= (w.ammo_per_attack || 1), now)) this.g.ui.notify(this.f.loaded ? 'Bereits geladen' : 'Keine Munition (' + this.D.itemName(w.ammo_id) + ')');
+  }
+  cast(now) {
+    const P = this.W.player;
+    if (!P.spells.length) { this.g.ui.notify('Du kennst keinen Zauber. Lehrer findest du nach Q02 im Lazarett der Miliz.'); return; }
+    const id = P.spells[this.spellIndex % P.spells.length];
+    const r = startCast(this.D, this.f, id, now, { skillMagic: P.skills.magic });
+    if (!r.ok) this.g.ui.notify({ mana: 'Nicht genug Mana', cooldown: 'Noch nicht bereit', gcd: 'Noch nicht bereit', skill: 'Magie-Fertigkeit zu gering', busy: 'Gerade beschäftigt' }[r.why] || 'Zauber nicht möglich');
+  }
+  cycleSpell() {
+    const P = this.W.player;
+    if (!P.spells.length) return this.g.ui.notify('Keine Zauber bekannt');
+    this.spellIndex = (this.spellIndex + 1) % P.spells.length;
+    this.g.ui.notify('Zauber: ' + this.D.spellById.get(P.spells[this.spellIndex]).name);
+  }
+  togglePerspective() {
+    if (this.g.dialogOpen) return;
+    this.W.player.fp = !this.W.player.fp;
+  }
+  toggleDraw() {
+    const P = this.W.player;
+    if (this.f.state !== 'idle') return;
+    if (P.weapon === 'fists' && !P.drawn) { this.g.ui.notify('Keine Waffe ausgerüstet (Inventar: I)'); return; }
+    P.drawn = !P.drawn;
+    this.setWeapon(P.drawn ? P.weapon : 'fists');
+  }
+
+  receive(hit, attackerActor, now) {
+    const W = this.W, D = this.D;
+    if (W.player.captive || W.time < W.player.protectedUntil) return;
+    const r = receiveHit(D, this.f, hit, now, attackerActor ? attackerActor.f : null);
+    this.g.fx.hit(this.f, r, true);
+    if (r.result === 'blocked') practice(W, 'shield', 'block');
+    if (r.result === 'parried') practice(W, this.W.player.shield !== 'none' ? 'shield' : 'onehand', 'parry');
+    this.g.onPlayerHit(r, attackerActor);
+  }
+
+  // ------------------------------------------------------------ Aktualisierung
+  update(dt, now, input) {
+    const D = this.D, W = this.W, f = this.f, C = D.combat, G = this.g;
+    f.yaw = this.yaw;
+    const P = W.player;
+    updFighter(D, f, dt, now, {
+      onActiveFrame: () => {
+        if (f.attack && !f.attack.resolved) {
+          f.attack.resolved = true;
+          const w = weaponOf(D, f);
+          const hit = meleeHit(D, f);
+          hit.base *= outgoingMult(f);
+          if (w.kind === 'ranged') G.fireProjectile(f, hit, this.aimPoint());
+          else { const res = G.actors.playerHits(hit, now); if (res.length) practice(W, skillFor(w), 'hit'); }
+        }
+      },
+      consumeAmmo: () => { const w = weaponOf(D, f); const n = w.ammo_per_attack || 1; if ((P.inventory[w.ammo_id] || 0) < n) return false; P.inventory[w.ammo_id] -= n; if (!P.inventory[w.ammo_id]) delete P.inventory[w.ammo_id]; return true; },
+      onCastComplete: (ff, cast) => G.castComplete(ff, cast, now),
+    });
+    if (P.captive) f.x = Math.max(f.x, f.x); // Bewegung im Gewahrsam begrenzt durch Waende
+    // Bewegung
+    const tactical = G.tactical;
+    let fwd = 0, side = 0;
+    if (!G.dialogOpen && !tactical && f.state !== 'downed') {
+      fwd = (input.KeyW ? 1 : 0) - (input.KeyS ? 1 : 0);
+      side = (input.KeyD ? 1 : 0) - (input.KeyA ? 1 : 0);
+    }
+    this.crouch = !!input.KeyC;
+    const wantSprint = !!input.ShiftLeft && fwd > 0 && !this.crouch;
+    const load = this.g.carryLoad();
+    let speed = this.crouch ? C.crouch_m_s : C.jog_m_s;
+    if (wantSprint && f.stamina > 1 && load <= 1) { speed = C.sprint_m_s; f.stamina = Math.max(0, f.stamina - C.sprint_cost_s * dt); f.lastActionAt = now; }
+    if (load > 0.8) speed *= 0.9;
+    if (P.injuries.some((i) => i.kind === 'heavy')) speed *= 0.8;
+    speed *= moveFactor(f);
+    let mx = 0, my = 0;
+    if (fwd || side) {
+      const s = Math.sin(this.yaw), c = Math.cos(this.yaw);
+      mx = s * fwd + c * side; my = c * fwd - s * side;
+      const n = Math.hypot(mx, my); mx /= n; my /= n;
+    }
+    if (f.state === 'dodge' && this.dodgeDir) { const k = this.dodgeDir.back ? -1 : 1; mx = this.dodgeDir.x * k; my = this.dodgeDir.y * k; speed = 6.5; }
+    const pos = { x: f.x + mx * speed * dt, y: f.y + my * speed * dt };
+    if (!this.underground && !this.g.terrain.inside(pos.x, pos.y)) { pos.x = f.x; pos.y = f.y; }
+    G.world.collide(pos, 0.35, this.z);
+    if (this.underground) this.clampUnderground(pos);
+    f.x = pos.x; f.y = pos.y;
+    // Sprung (0,6 m, Ausdauer 8) und Schwerkraft
+    const ground = this.groundAt(f.x, f.y);
+    if (input._jump) { input._jump = false; if (this.z <= ground + 0.05 && f.stamina >= 8 && f.state === 'idle') { f.stamina -= 8; this.vz = 3.43; f.lastActionAt = now; } }
+    this.vz -= 9.81 * dt; this.z += this.vz * dt;
+    if (this.z < ground) { this.z = ground; this.vz = 0; }
+    this.moving = !!(fwd || side);
+    // Figur
+    this.h.group.position.copy(toV(f.x, f.y, this.z));
+    this.h.group.rotation.y = -this.yaw + Math.PI;
+    this.h.root.position.y = this.crouch ? -0.35 : 0;
+    animate(this.h, this.moving, dt, f.state === 'windup' || f.state === 'active', f.state === 'block');
+    this.updateCamera(dt);
+  }
+
+  clampUnderground(pos) {
+    const ug = this.g.world.underground;
+    const r = ug.room;
+    pos.x = Math.max(r.minX + 0.6, Math.min(r.maxX - 0.6, pos.x));
+    pos.y = Math.max(r.minY + 0.6, Math.min(r.maxY - 0.6, pos.y));
+  }
+
+  aimPoint() {
+    const cam = this.g.camera, dir = new THREE.Vector3();
+    cam.getWorldDirection(dir);
+    const p = cam.position.clone().addScaledVector(dir, 40);
+    return { x: p.x, y: -p.z, h: p.y };
+  }
+
+  updateCamera(dt) {
+    const cam = this.g.camera, f = this.f, s = this.g.settings;
+    const fp = this.W.player.fp;
+    this.camBlend += ((fp ? 1 : 0) - this.camBlend) * Math.min(1, dt / 0.25 * 3); // Wechsel in ca. 0,25 s
+    const eyeH = this.z + (this.crouch ? 1.2 : 1.65);
+    const eye = new THREE.Vector3(f.x, eyeH, -f.y);
+    const dir = new THREE.Vector3(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch));
+    const right = new THREE.Vector3(Math.cos(this.yaw), 0, Math.sin(this.yaw));
+    // Third Person: 3 m Arm, 0,55 m Schulter; bei Hindernis verkuerzen
+    let boom = this.g.D.combat.camera_boom_m;
+    const tp = eye.clone().addScaledVector(dir, -boom).addScaledVector(right, 0.55).add(new THREE.Vector3(0, 0.25, 0));
+    for (let k = 0; k < 6; k++) {
+      if (!this.g.world.segmentBlocked(f.x, f.y, eyeH, tp.x, -tp.z, tp.y)) break;
+      boom *= 0.7; tp.copy(eye).addScaledVector(dir, -boom).addScaledVector(right, 0.55 * boom / 3);
+    }
+    const ground = this.groundAt(tp.x, -tp.z) + 0.3;
+    if (tp.y < ground) tp.y = ground;
+    cam.position.lerpVectors(tp, eye, this.camBlend);
+    cam.lookAt(eye.clone().addScaledVector(dir, 10).addScaledVector(right, 0.55 * (1 - this.camBlend)));
+    const targetFov = fp ? s.fovFirst : s.fovThird;
+    this.fov += (targetFov - this.fov) * Math.min(1, dt * 8);
+    cam.fov = this.fov; cam.updateProjectionMatrix();
+    this.h.group.visible = this.camBlend < 0.85;
+    this.fpArms.visible = this.camBlend > 0.85;
+    this.fpArms.rotation.x = (this.f.state === 'windup' ? 0.4 : this.f.state === 'active' ? -0.6 : 0);
+  }
+}
+function skillFor(w) { return ['greatsword', 'flamberge', 'hammer', 'axe'].includes(w.id) ? 'twohand' : ['spear', 'pike', 'halberd', 'glaive', 'staff'].includes(w.id) ? 'polearm' : 'onehand'; }

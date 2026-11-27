@@ -1,0 +1,45 @@
+// Headless-Durchspielen des Vertical Slice Q01-Q03 ueber die echte Interaktionsschicht (ohne Darstellung).
+import fs from 'fs'; import path from 'path'; import { fileURLToPath } from 'url';
+import { loadData } from '../src/core/data.js';
+import { newGame } from '../src/core/game.js';
+import { ST } from '../src/core/quests.js';
+import { dialogueOptions, chooseDialogue, activeFixtures, useFixture, onEnterLocation, stationTick, takeQ02Food, ensureQuestRoles } from '../src/core/interact.js';
+import { advanceTime } from '../src/core/sim.js';
+const here = path.dirname(fileURLToPath(import.meta.url));
+const D = await loadData(async (f) => JSON.parse(fs.readFileSync(path.join(here, '..', 'data', f), 'utf8')));
+const W = newGame(D, 170026);
+let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
+const npc = (role, loc) => { ensureQuestRoles(D, W); const e = Object.values(W.entities).find((x) => x.role === role && x.alive && (x.location === loc || x.unique)); return e && { role, faction: e.faction, entityId: e.id }; };
+const pick = (n, loc, pred) => { const o = dialogueOptions(D, W, n, { location: loc }).find(pred); if (!o) { console.log('  options:', dialogueOptions(D, W, n, { location: loc }).map((x) => x.kind + ':' + x.label)); return null; } return chooseDialogue(D, W, n, o, { location: loc }); };
+onEnterLocation(D, W, 'west_gate');
+ok(W.quests.Q01.step === 1, 'Q01 S01 Westtor');
+const sold = npc('Milizsoldat', 'west_gate');
+ok(!!pick(sold, 'west_gate', (o) => o.kind === 'report'), 'Q01 S02 Wache');
+onEnterLocation(D, W, 'west_farm');
+let fx = activeFixtures(D, W).find((f) => f.id === 'q01_supply_crate');
+ok(!!fx, 'Kiste sichtbar'); useFixture(D, W, fx, { location: 'west_farm' });
+ok(W.quests.Q01.step === 3, 'Q01 S03 untersucht');
+fx = activeFixtures(D, W).find((f) => f.id === 'q01_supply_crate'); ok(fx && fx.event === 'pickup', 'Kiste aufnehmbar'); useFixture(D, W, fx);
+onEnterLocation(D, W, 'miliz_hq');
+const cap = npc('Miliz-Hauptmann', 'miliz_hq');
+ok(!!pick(cap, 'miliz_hq', (o) => o.kind === 'choice' && o.option === 'return' && !o.disabled), 'Q01 S04 return');
+ok(!!pick(cap, 'miliz_hq', (o) => o.kind === 'report' && o.quest === 'Q01'), 'Q01 S05 Abgabe');
+ok(W.quests.Q01.status === ST.DONE && W.player.cash > 0, 'Q01 abgeschlossen, Kupfer ' + W.player.cash);
+ok(!!pick(cap, 'miliz_hq', (o) => o.kind === 'offer' && o.quest === 'Q02'), 'Q02 angenommen');
+for (const st of ['courtyard', 'storage', 'infirmary']) stationTick(D, W, { id: st, location: 'miliz_hq' }, 1);
+ok(W.quests.Q02.step === 1, 'Q02 S01 Stationen');
+for (let i = 0; i < 2; i++) { takeQ02Food(D, W); stationTick(D, W, { id: 'storage', location: 'miliz_hq' }, 1); }
+ok(!!pick(cap, 'miliz_hq', (o) => o.kind === 'choice' && o.option === 'supplies' && !o.disabled), 'Q02 S02 Vorraete');
+ok(!!pick(cap, 'miliz_hq', (o) => o.kind === 'report' && o.quest === 'Q02'), 'Q02 S03');
+ok(W.quests.Q02.status === ST.DONE && W.flags.unlocks.miliz_trade, 'Q02 fertig, Dienste frei');
+ok(!!pick(cap, 'miliz_hq', (o) => o.kind === 'offer' && o.quest === 'Q03'), 'Q03 angenommen');
+onEnterLocation(D, W, 'lower_entry'); ok(W.quests.Q03.step === 1, 'Q03 S01 Unterstadt');
+ok(!!pick(npc('Fahrender Händler', 'market'), 'market', (o) => o.kind === 'fact'), 'Fakt Markt');
+ok(!!pick(npc('Schwarzhändler', 'prison'), 'prison', (o) => o.kind === 'fact'), 'Fakt Gefaengnis');
+ok(W.quests.Q03.step === 2, 'Q03 S02 zwei Aussagen');
+ok(!!pick(cap, 'miliz_hq', (o) => o.kind === 'choice' && o.option === 'full' && !o.disabled), 'Q03 S03 Bericht');
+ok(W.quests.Q03.status === ST.DONE && W.quests.Q04.status === ST.OFFERED, 'Q03 fertig, Q04 angeboten');
+// Q01-Variante "assist" in neuer Welt
+const W2 = newGame(D, 1); Object.assign(globalThis, {});
+console.log(fails ? fails + ' FEHLER' : 'ALLE PASS');
+process.exit(fails ? 1 : 0);

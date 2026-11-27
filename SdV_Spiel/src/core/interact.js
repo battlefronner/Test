@@ -1,0 +1,341 @@
+// Spieler-Interaktion mit Quests, Dialogen, Fakten und Questobjekten (05_STORY, 09_WELTJOURNAL).
+// Reiner Kern ohne Darstellung, damit alle 70 Auftraege headless pruefbar sind (Decision Log D-040).
+import { ST, acceptQuest, questEvent, currentStep, CHOICES, refreshOffers } from './quests.js';
+import { learn, knows, ensureRole, addEvent, changeRep, DAY, hourOf } from './world.js';
+import { advanceTime } from './sim.js';
+
+// ------------------------------------------------------------ Rollenbedarf
+// Rollen, die fuer angebotene/aktive Auftraege und Wissensquellen an Orten verfuegbar sein muessen.
+// Aufloesung nach resolve_rule: bestehende Rolle am Ort, sonst voruebergehende Zuweisung aus vorhandenem Bestand;
+// einzigartige Figuren werden nie dupliziert (ensureRole).
+export function factQuests(D) {
+  if (D._factQuests) return D._factQuests;
+  const m = new Map();
+  for (const q of D.quests) for (const s of q.steps) {
+    for (const f of s.args.facts || []) (m.get(f) || m.set(f, []).get(f)).push(q.id);
+    if (s.args.fact) (m.get(s.args.fact) || m.set(s.args.fact, []).get(s.args.fact)).push(q.id);
+  }
+  D._factQuests = m;
+  return m;
+}
+
+export function questRoleNeeds(D, W) {
+  const out = [];
+  for (const q of D.quests) {
+    const s = W.quests[q.id];
+    if (s.status === ST.OFFERED) out.push([q.giver_role, hqOr(D, W, q)]);
+    const step = currentStep(D, W, q.id);
+    if (step && step.event === 'dialogue_complete') {
+      const loc = step.args.location || hqOr(D, W, q);
+      if (step.args.role) out.push([step.args.role, loc]);
+      else if (step.args.role_any) out.push([step.args.role_any[0], loc]);
+    }
+  }
+  for (const f of D.raw.dialogue_facts.facts) {
+    const qs = factQuests(D).get(f.id) || [];
+    if (qs.some((qid) => W.quests[qid] && W.quests[qid].status === ST.ACTIVE)) out.push([f.role, f.location]);
+  }
+  return out;
+}
+function hqOr(D, W, q) { return q.offer_location; }
+
+export function ensureQuestRoles(D, W) {
+  let n = 0;
+  for (const [role, loc] of questRoleNeeds(D, W)) {
+    const before = Object.keys(W.entities).length;
+    ensureRole(D, W, role, loc);
+    if (Object.keys(W.entities).length > before) n++;
+  }
+  return n;
+}
+
+// ------------------------------------------------------------ Dialog
+// npc: { role, faction, entityId }, ctx: { location }
+export function dialogueOptions(D, W, npc, ctx) {
+  const opts = [];
+  const loc = ctx.location;
+  const fq = factQuests(D);
+  // 1) Auftraege anbieten
+  for (const q of D.quests) {
+    const s = W.quests[q.id];
+    if (s.status === ST.OFFERED && q.giver_role === npc.role && (loc === q.offer_location || (q.faction_id && W.factions[q.faction_id] && W.factions[q.faction_id].hq === loc))) {
+      opts.push({ kind: 'offer', quest: q.id, label: 'Auftrag: ' + q.title, text: q.offer_dialogue });
+    }
+  }
+  // 2) Aktive Schritte: Abgabedialoge und Entscheidungen
+  for (const q of D.quests) {
+    const step = currentStep(D, W, q.id);
+    if (!step) continue;
+    const a = step.args;
+    if (step.event === 'dialogue_complete' && (a.role === npc.role || (a.role_any || []).includes(npc.role)) && (!a.location || a.location === loc)) {
+      opts.push({ kind: 'report', quest: q.id, node: a.node, label: q.title + ': ' + step.objective });
+    }
+    if (step.event === 'choice_resolved' && choiceSpeaker(D, W, q, npc)) {
+      const def = (q.choices || []).find((c) => c.id === a.choice);
+      for (const o of def ? def.options : a.allowed.map((id) => ({ id, condition: '', effect: '' }))) {
+        if (!a.allowed.includes(o.id)) continue;
+        const h = CHOICES[a.choice];
+        const ok = h ? h.can(D, W, o.id, W.quests[q.id]) : true;
+        opts.push({ kind: 'choice', quest: q.id, choice: a.choice, option: o.id, label: q.title + ' – ' + choiceLabel(a.choice, o), disabled: !ok, reason: ok ? '' : conditionText(a.choice, o) });
+      }
+    }
+    if (step.event === 'contact_count' && isFactionVoice(D, W, npc) && !(a.exclude || []).includes(npc.faction)) {
+      const done = (W.quests[q.id].data.contacts || {})[npc.faction];
+      if (!done) opts.push({ kind: 'contact', quest: q.id, label: q.title + ': Um Unterstützung bitten' });
+    }
+    if (step.event === 'training_complete' && a.location === loc && (npc.role === q.giver_role)) {
+      opts.push({ kind: 'spar', quest: q.id, label: q.title + ': Übungskampf beginnen (nicht tödlich)' });
+    }
+    if (step.event === 'escort_complete' && a.origin === loc && !W.player.escort && npc.role === q.giver_role) {
+      opts.push({ kind: 'escort', quest: q.id, label: q.title + ': Geleit nach ' + locName(D, a.destination) + ' beginnen' });
+    }
+  }
+  // Q01 Sonderfall: Bergungstrupp anfordern (Voraussetzung fuer "assist"; keine Questaufloesung)
+  if (W.quests.Q01 && W.quests.Q01.status === ST.ACTIVE && (W.quests.Q01.data.crateInspected) && !W.flags.q01_recovery_requested && ['Milizsoldat', 'Miliz-Hauptmann'].includes(npc.role)) {
+    opts.push({ kind: 'q01_recovery', label: 'Vor den Toren: Bergungstrupp zum Westhof anfordern' });
+  }
+  // 3) Wissen (Fakten nur, wenn ein zugehoeriger Auftrag aktiv ist; Quelle/Ort/Zeit werden festgehalten)
+  for (const f of D.raw.dialogue_facts.facts) {
+    if (f.role !== npc.role || f.location !== loc || knows(W, f.id)) continue;
+    const qs = fq.get(f.id) || [];
+    if (qs.length && !qs.some((qid) => W.quests[qid] && W.quests[qid].status === ST.ACTIVE)) continue;
+    opts.push({ kind: 'fact', fact: f.id, label: 'Nach Neuigkeiten fragen' });
+  }
+  // 4) Dienste
+  const L = W.locations[loc];
+  if (L && L.marketOpen && /Händler|Schwarzhändler|Krämer|Dorf-Schmied|Basarwache/.test(npc.role)) opts.push({ kind: 'trade', label: 'Handeln' });
+  if (npc.role === 'Miliz-Hauptmann' && W.flags.unlocks.miliz_trade && L && L.marketOpen) opts.push({ kind: 'trade', label: 'Handeln (Milizlager)' });
+  if (npc.role === 'Miliz-Hauptmann' && W.flags.unlocks.miliz_combat_training) opts.push({ kind: 'train', label: 'Unterrichten (Kampf)' });
+  if (npc.role === 'Lichtpriester' && (W.flags.unlocks.visiting_light_priest_teacher || loc === 'order')) opts.push({ kind: 'teach', label: 'Unterrichten (Magie des Ordens)' });
+  if (/Runenmagier|Hofmagier/.test(npc.role)) opts.push({ kind: 'teach', label: 'Unterrichten (Arkane Magie)' });
+  if (npc.role === 'Kanallotse') opts.push({ kind: 'guide', label: 'Weg zum Schinder erfragen' });
+  opts.push({ kind: 'leave', label: 'Verlassen' });
+  return opts;
+}
+
+function choiceSpeaker(D, W, q, npc) {
+  if (npc.role === q.giver_role) return true;
+  const s = W.quests[q.id];
+  const next = q.steps[s.step + 1];
+  return !!(next && next.event === 'dialogue_complete' && (next.args.role === npc.role || (next.args.role_any || []).includes(npc.role)));
+}
+function isFactionVoice(D, W, npc) {
+  const f = W.factions[npc.faction];
+  if (!f) return false;
+  const p = D.profileByRole.get(npc.role);
+  return npc.entityId === f.leader || (p && (p.runtime_balance_tier || 0) >= 5) || /Hauptmann|Kommandant|Präfekt|Archon|Lord|Anführer|Oberhaupt|König|Graf/.test(npc.role);
+}
+const locName = (D, id) => (D.locationById.get(id) || {}).name || id;
+
+const CHOICE_LABELS = {
+  q01_supply: { return: 'Lieferung zurückbringen', report: 'Fund melden', assist: 'Mit dem Bergungstrupp sichern' },
+  q02_help: { medicine: 'Im Lazarett helfen', supplies: 'Vorräte ins Lager tragen', watch: 'Wache am Tor halten' },
+  q03_report: { full: 'Alles melden', limited: 'Nur die Plage-Hinweise melden', neutral: 'Allgemeinen Sicherheitsbericht geben' },
+  q04_position: { royal: 'Für das Königreich sprechen', graf: 'Für den Grafen sprechen', neutral: 'Unabhängig bleiben' },
+  q06_access: { study: 'Archiv studieren', scout: 'Zugang erkunden', negotiate: 'Zugang verhandeln' },
+  q07_cooperation: { coalition: 'Koalition bilden', limited: 'Begrenzte Zusammenarbeit', independent: 'Unabhängig vorgehen' },
+  q10_end: { defeat: 'Den Nekromanten bezwingen', deal: 'Eine Abmachung erzwingen', coalition: 'Mit der Koalition beenden' },
+  e01_pay: { pay: 'Neue Invasion bezahlen (100 000 Kupfer)', decline: 'Ablehnen' },
+  F08_arena: { duel: 'Arenaduell', mediation: 'Vermittlung' },
+};
+const COND_TEXT = {
+  q01_supply: { return: 'Die Lieferung muss bei dir sein.', report: 'Du musst die Lieferung erst untersuchen.', assist: 'Der Bergungstrupp muss am Westhof eingetroffen sein.' },
+  q02_help: { medicine: 'Ein Verband oder 60 s Hilfe im Lazarett.', supplies: 'Zwei Nahrung aus der zugeteilten Kiste ins Lager tragen.', watch: '60 s am markierten Torposten Wache halten.' },
+  q03_report: { full: 'Zwei unabhängige Aussagen nötig.', limited: 'Zwei unabhängige Aussagen nötig.', neutral: 'Zwei unabhängige Aussagen nötig.' },
+  q04_position: { royal: 'Beide Positionen müssen bekannt sein.', graf: 'Beide Positionen müssen bekannt sein.', neutral: 'Beide Positionen müssen bekannt sein.' },
+  q07_cooperation: { coalition: 'Mindestens zwei Fraktionen müssen Unterstützung zugesagt haben.', limited: 'Mindestens eine Fraktion muss Unterstützung zugesagt haben.' },
+  q10_end: { defeat: 'Der Meister-Nekromant muss bezwungen sein.', deal: 'Ursprung der Plage bekannt und Werkstatt stillgelegt.', coalition: 'Zwei Unterstützungsverträge und stillgelegte Werkstatt.' },
+  e01_pay: { pay: '100 000 Kupfer, keine aktive Plage, 7 Tage nach dem Finale.' },
+};
+function choiceLabel(cid, o) { return (CHOICE_LABELS[cid] || {})[o.id] || o.id; }
+function conditionText(cid, o) { return (COND_TEXT[cid] || {})[o.id] || o.condition || 'Voraussetzung fehlt'; }
+
+// Fuehrt eine Dialogoption aus. Gibt { text, close, open } zurueck.
+export function chooseDialogue(D, W, npc, opt, ctx) {
+  const loc = ctx.location;
+  switch (opt.kind) {
+    case 'offer': {
+      const ok = acceptQuest(D, W, opt.quest, { role: npc.role, location: loc });
+      if (ok) questEvent(D, W, { type: 'recheck' });
+      return { text: ok ? 'Auftrag angenommen: ' + D.questById.get(opt.quest).title : 'Nicht möglich.' };
+    }
+    case 'report': {
+      const ok = questEvent(D, W, { type: 'dialogue_complete', role: npc.role, node: opt.node, location: loc, id: 'dlg:' + opt.node + ':' + (W.flags.invasion_count || 0) });
+      const q = D.questById.get(opt.quest);
+      return { text: ok ? (W.quests[q.id].status === ST.DONE && q.completion_dialogue ? q.completion_dialogue : 'Verstanden.') : 'Dazu gibt es nichts zu berichten.' };
+    }
+    case 'choice': {
+      if (opt.disabled) return { text: opt.reason };
+      const ok = questEvent(D, W, { type: 'choice', choice: opt.choice, option: opt.option, location: loc, id: 'choice:' + opt.choice });
+      const q = D.questById.get(opt.quest);
+      return { text: ok ? (W.quests[q.id].status === ST.DONE && q.completion_dialogue ? q.completion_dialogue : 'Entschieden.') : 'Das geht jetzt nicht.' };
+    }
+    case 'fact': {
+      const f = D.factById.get(opt.fact);
+      learn(W, f.id, { source: npc.role + ' (' + locName(D, loc) + ')', text: f.line, confidence: f.confidence, location: loc });
+      questEvent(D, W, { type: 'recheck' });
+      return { text: f.line };
+    }
+    case 'contact': {
+      const s = W.quests[opt.quest];
+      const rel = W.player.rep[npc.faction] || 0;
+      const support = rel >= 0 && !(W.factions[npc.faction] && W.factions[npc.faction].flags.atWarWithPlayer);
+      questEvent(D, W, { type: 'contact', faction: npc.faction, support, location: loc, id: 'contact:' + npc.faction });
+      if (support) {
+        W.contracts.push({ id: 'support:' + npc.faction + ':' + W.time, type: 'support', faction: npc.faction, from: W.time, until: W.time + 30 * DAY });
+        addEvent(W, { type: 'support_contract', faction: npc.faction, key: 'support:' + npc.faction + ':' + (W.flags.invasion_count || 0) });
+      }
+      void s;
+      return { text: support ? '„Wir stehen zu unserem Wort. Rechnet mit unserer Hilfe.“' : '„Nicht jetzt. Beweise erst, dass man dir trauen kann.“' };
+    }
+    case 'q01_recovery': {
+      W.flags.q01_recovery_requested = true;
+      W.flags.q01_recovery_eta = W.time + 3600;
+      addEvent(W, { type: 'recovery_dispatched', key: 'q01rec' });
+      return { text: '„Gut. Ich schicke zwei Leute zum Westhof. In etwa einer Stunde sind sie dort.“' };
+    }
+    case 'spar': return { text: '„Zeig, was du kannst. Wir hören auf, bevor jemand ernsthaft verletzt wird.“', spar: true, close: true };
+    case 'escort': {
+      const q = D.questById.get(opt.quest), step = currentStep(D, W, q.id);
+      W.player.escort = { quest: q.id, entity: npc.entityId, destination: step.args.destination };
+      const e = W.entities[npc.entityId]; if (e) e.following = true;
+      return { text: '„Ich folge dir. Bring mich sicher nach ' + locName(D, step.args.destination) + '.“', close: true };
+    }
+    case 'guide': {
+      learn(W, 'loc:schinder', { source: 'Kanallotse', text: 'Der Weg zum Schinder führt über die Treppe im Kanaleingang hinab.', location: loc });
+      W.knownLocations.schinder = true;
+      return { text: '„Die Treppe dort hinten. Unten links halten, dem Wasser nach. Und fass nichts an, was sich bewegt.“' };
+    }
+    case 'trade': return { open: 'trade' };
+    case 'train': return { open: 'train' };
+    case 'teach': return { open: 'teach' };
+    default: return { close: true };
+  }
+}
+
+// ------------------------------------------------------------ Questobjekte
+// Sichtbar, wenn ein gebundener Schritt aktiv ist (oder bei Containern, solange die Ware noch nicht aufgenommen wurde).
+export function activeFixtures(D, W) {
+  const out = [];
+  for (const fx of D.raw.quests.required_fixtures) {
+    if (W.flags['fx_used:' + fx.id]) continue;
+    for (const b of fx.bindings) {
+      const step = currentStep(D, W, b.quest_id);
+      const s = W.quests[b.quest_id];
+      const L = D.locationById.get(fx.location);
+      if (!L) continue;
+      // Q01: Kiste bleibt nach Untersuchung aufnehmbar, bis die Wahl getroffen ist
+      const pickup = b.quest_id === 'Q01' && s.status === ST.ACTIVE && s.step === 3 && !W.player.questItems.q01_supply_crate;
+      if ((step && step.id === b.step_id) || pickup) {
+        out.push({ id: fx.id, quest: b.quest_id, step: step ? step.id : null, location: fx.location, kind: fx.kind,
+          x: L.x_m + fx.position_offset_m[0], y: L.y_m + fx.position_offset_m[1], event: pickup ? 'pickup' : step.event, duration: step ? step.args.duration_s || 0 : 0 });
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+export function useFixture(D, W, fx, { held = 0, location } = {}) {
+  if (fx.event === 'pickup') {
+    W.player.questItems[fx.id] = 1;
+    return { text: 'Du nimmst die Lieferung auf (Questgegenstand, kein Gewicht).' };
+  }
+  const ev = { type: fx.event, object: fx.id, location: location || fx.location, held, id: fx.event + ':' + fx.id + ':' + (W.flags.invasion_count || 0) };
+  if (fx.event === 'interact' && held < fx.duration) return { text: 'Halte E gedrückt (' + fx.duration + ' s).', need: fx.duration };
+  if (fx.id === 'q01_supply_crate') {
+    W.quests.Q01.data.crateInspected = true;
+    learn(W, 'loc:q01_crate', { source: 'eigene Beobachtung', text: 'Die Lieferung liegt umgestürzt am Westhof. Spuren von Untoten in der Nähe.', location: 'west_farm' });
+  }
+  const ok = questEvent(D, W, ev);
+  if (ok && fx.kind === 'quest_container' && fx.event === 'retrieve') W.player.questItems[fx.id] = 1;
+  if (ok && fx.kind === 'quest_container' && fx.event !== 'inspect') W.flags['fx_used:' + fx.id] = true;
+  // Auslieferungsauftraege: Container am Ursprung wird zur Ware
+  if (ok && fx.kind === 'quest_container' && fx.id !== 'q01_supply_crate') { W.player.questItems[fx.id] = 1; W.flags['fx_used:' + fx.id] = true; }
+  return { text: ok ? (fx.event === 'inspect' ? 'Untersucht.' : 'Erledigt.') : 'Nichts Neues.' };
+}
+
+// ------------------------------------------------------------ Orte
+export function onEnterLocation(D, W, loc) {
+  const first = !W.knownLocations[loc];
+  W.knownLocations[loc] = true;
+  questEvent(D, W, { type: 'enter_location', location: loc, id: 'enter:' + loc });
+  // Auslieferung
+  for (const q of D.quests) {
+    const step = currentStep(D, W, q.id);
+    if (!step) continue;
+    if (step.event === 'delivery_complete' && step.args.destination === loc && W.player.questItems[step.args.quest_item]) {
+      if (questEvent(D, W, { type: 'deliver', item: step.args.quest_item, location: loc, qty: 1, id: 'deliver:' + step.args.quest_item })) delete W.player.questItems[step.args.quest_item];
+    }
+    if (step.event === 'time_and_location') questEvent(D, W, { type: 'arrive', location: loc });
+  }
+  // Geleit
+  const esc = W.player.escort;
+  if (esc && esc.destination === loc) {
+    const e = W.entities[esc.entity];
+    const alive = e && e.alive && e.status !== 'dead';
+    questEvent(D, W, { type: 'escort_arrived', destination: loc, survivors: alive ? 1 : 0, id: 'escort:' + esc.quest });
+    if (e) { e.following = false; e.location = loc; e.home = loc; }
+    W.player.escort = null;
+  }
+  // Q01: Bergungstrupp eingetroffen
+  if (loc === 'west_farm' && W.flags.q01_recovery_requested && W.time >= W.flags.q01_recovery_eta) W.flags.militia_recovery_arrived = true;
+  return first;
+}
+
+// Laufende Ortsziele (Q02-Stationen, Wache) mit realen Sekunden
+export function stationTick(D, W, station, realSeconds) {
+  const s = W.quests.Q02;
+  if (!s || s.status !== ST.ACTIVE) return;
+  if (s.step === 0 && station) questEvent(D, W, { type: 'station', location: station.location, station: station.id, id: 'station:' + station.id });
+  if (s.step === 1 && station) {
+    if (station.id === 'infirmary') s.data.infirmary = (s.data.infirmary || 0) + realSeconds;
+    if (station.id === 'gate_post') s.data.watch = (s.data.watch || 0) + realSeconds;
+    if (station.id === 'storage' && s.data.carrying) { s.data.carrying = false; s.data.foodMoved = (s.data.foodMoved || 0) + 1; return 'Nahrung ins Lager gebracht (' + s.data.foodMoved + '/2).'; }
+  }
+  return null;
+}
+export function takeQ02Food(D, W) {
+  const s = W.quests.Q02;
+  if (!s || s.status !== ST.ACTIVE || s.step !== 1) return 'Die Kiste ist für die Hilfsaufgabe im Lager bestimmt.';
+  if (s.data.carrying) return 'Du trägst bereits eine Ration.';
+  if ((s.data.foodMoved || 0) >= 2) return 'Du hast genug getragen. Berichte dem Hauptmann.';
+  s.data.carrying = true;
+  return 'Du nimmst eine Ration aus der Kiste. Bring sie ins Lager.';
+}
+
+// Ausruhen: Zeit vergeht, Werte erholen sich (Verletzungen heilen nach Ablauf)
+export function rest(D, W, hours, { location } = {}) {
+  advanceTime(D, W, hours * 3600, { playerLocation: location });
+  const P = W.player;
+  P.hp = Math.min(P.hpMax, P.hp + Math.round(P.hpMax * 0.12 * hours));
+  P.stamina = P.staminaMax; P.mana = Math.min(P.manaMax, P.mana + 10 * hours);
+  P.injuries = P.injuries.filter((i) => i.until > W.time);
+  return 'Du ruhst ' + hours + ' Stunden. Es ist jetzt ' + String(hourOf(W.time)).padStart(2, '0') + ':00 Uhr.';
+}
+
+// Zauber lernen (Lehrer gemaess spells.json teacher), Kosten aus Lernpunkten und Kupfer
+export const TEACHERS = { order_teacher: ['Lichtpriester'], arcaneum_or_court_teacher: ['Runenmagier', 'Hofmagier'], archon_teacher: ['Archon-Lord', 'Sentinel'], shadow_teacher: ['Blutmagier'] };
+export function teachable(D, W, role) {
+  return D.spells.filter((s) => (TEACHERS[s.teacher] || []).includes(role)).map((s) => ({ id: s.id, name: s.name, known: W.player.spells.includes(s.id), cost: 2, copper: 40 + 20 * (s.min_magic_skill || 0) / 5 }));
+}
+export function learnSpell(D, W, role, id) {
+  const t = teachable(D, W, role).find((x) => x.id === id);
+  const P = W.player;
+  if (!t || t.known) return 'Nicht möglich.';
+  if (P.learnPoints < t.cost) return 'Zu wenig Lernpunkte (' + t.cost + ' nötig).';
+  if (P.cash < t.copper) return 'Zu wenig Kupfer (' + t.copper + ' nötig).';
+  P.learnPoints -= t.cost; P.cash -= t.copper; P.spells.push(id);
+  return 'Gelernt: ' + t.name;
+}
+export function trainSkill(D, W, skill) {
+  const P = W.player;
+  const v = P.skills[skill];
+  const cost = 1 + Math.floor(v / 30), copper = 10 + v * 2;
+  if (v >= D.combat.max_player_skill) return 'Maximum erreicht.';
+  if (P.learnPoints < cost) return 'Zu wenig Lernpunkte (' + cost + ').';
+  if (P.cash < copper) return 'Zu wenig Kupfer (' + copper + ').';
+  P.learnPoints -= cost; P.cash -= copper; P.skills[skill] = Math.min(D.combat.max_player_skill, v + 5);
+  return skill + ' auf ' + P.skills[skill] + ' verbessert.';
+}
+export { refreshOffers, changeRep };
