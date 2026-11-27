@@ -20,6 +20,10 @@
 
 Du brauchst kein Level anzulegen und keine Assets zu importieren. Der Spielmodus baut die ganze Slice-Welt beim Start aus Code auf.
 
+**Doppelklick-Helfer** (Ordner `Werkzeuge`, ungetestet):
+- `SdV_Bauen_und_Starten.bat` baut das Projekt mit UE 5.8 und öffnet danach den Editor. Bei Fehlern öffnet sich `build_log.txt`.
+- `SdV_Protokolle_sammeln.bat` packt Sitzungsprotokolle, Logs, Absturzberichte und das Build-Log in `SdV_Protokolle.zip` auf deinem Desktop.
+
 **Falls etwas nicht klappt**
 - Schick mir das **Fehlerprotokoll**: in Visual Studio das Fenster „Ausgabe“ bzw. „Fehlerliste“, im Editor *Window → Output Log*.
 - Im Output-Log sollte unter `LogSdV` stehen: `Register: 279 Positionen, 0 Fehler`.

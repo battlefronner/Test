@@ -8,3 +8,4 @@ Unreal/*.sln
 # CMake
 build/
 out/
+/build_log.txt
