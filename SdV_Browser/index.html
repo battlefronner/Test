@@ -1,0 +1,114 @@
+<title>Stadt der Verlorenen</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IM+Fell+English+SC&family=Inter:wght@400;600&display=swap">
+<style>
+/* Layout: Vollbild-Spielfeld, darueber eine schmale HUD-Ebene; Startbildschirm als Tafel aus Russ und Glut. */
+:root {
+  --soot: #14120f;        /* Grund: Russ, leicht warm */
+  --ash: #2a2620;         /* Tafeln */
+  --bone: #d9d0bf;        /* Text */
+  --dust: #9a9080;        /* Nebentext */
+  --ember: #d9822b;       /* Glut, Akzent */
+  --blood: #a3241b;       /* Leben, Gefahr */
+  --font-display: "IM Fell English SC", "Times New Roman", serif;
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  color-scheme: dark;
+}
+html, body { height: 100%; }
+[hidden] { display: none !important; }
+body { background: var(--soot); color: var(--bone); font-family: var(--font-body); overflow: hidden; }
+#view { position: fixed; inset: 0; display: block; width: 100%; height: 100%; }
+.hud { position: fixed; inset: 0; pointer-events: none; font-size: 13px; line-height: 1.4;
+  padding: calc(env(safe-area-inset-top, 0px) + 12px) max(16px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 12px) max(16px, env(safe-area-inset-left, 0px)); }
+.panel { background: color-mix(in srgb, var(--soot) 78%, transparent); border: 1px solid color-mix(in srgb, var(--dust) 25%, transparent); padding: 10px 12px; }
+#status { position: absolute; left: max(16px, env(safe-area-inset-left, 0px)); top: calc(env(safe-area-inset-top, 0px) + 12px); width: min(320px, calc(100% - 32px)); display: grid; gap: 4px; }
+.bar { height: 10px; background: color-mix(in srgb, var(--blood) 25%, var(--soot)); }
+.bar > i { display: block; height: 100%; background: var(--blood); width: 100%; transition: width .2s; }
+.dim { color: var(--dust); font-size: 12px; font-variant-numeric: tabular-nums; }
+.warn { color: var(--ember); }
+.danger { color: #e0574b; }
+#notices { position: absolute; right: max(16px, env(safe-area-inset-right, 0px)); top: calc(env(safe-area-inset-top, 0px) + 12px); display: grid; gap: 6px; justify-items: end; max-width: min(420px, 60vw); }
+#notices .panel { padding: 6px 10px; }
+#big { position: absolute; left: 0; right: 0; top: 22%; text-align: center; font-family: var(--font-display); font-size: clamp(22px, 4vw, 40px); color: #e0574b; text-shadow: 0 2px 12px #000; padding-inline: 16px; text-wrap: balance; }
+#cross { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; background: var(--bone); }
+#target { position: absolute; left: 50%; top: calc(50% + 28px); transform: translateX(-50%); min-width: 260px; display: grid; gap: 2px; }
+#tactical { position: absolute; inset: 0; background: rgba(60, 8, 4, .25); display: grid; place-items: center; }
+#tactical .panel { width: min(640px, calc(100% - 32px)); display: grid; gap: 6px; }
+#journal { position: absolute; left: max(16px, env(safe-area-inset-left, 0px)); top: 190px; width: min(860px, calc(100% - 32px)); display: grid; gap: 4px; max-height: 50vh; overflow: auto; pointer-events: auto; }
+#help { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(640px, calc(100% - 32px)); display: grid; gap: 4px; }
+h2 { font-family: var(--font-display); font-weight: 400; font-size: 20px; margin: 0 0 4px; color: var(--ember); letter-spacing: .02em; }
+kbd { font-family: var(--font-body); font-size: 11px; border: 1px solid color-mix(in srgb, var(--dust) 50%, transparent); padding: 0 4px; margin-right: 2px; }
+/* Startbildschirm */
+#start { position: fixed; inset: 0; display: grid; place-items: center; overflow: auto; pointer-events: auto;
+  background: radial-gradient(ellipse at 50% 70%, rgba(217, 130, 43, .18), transparent 60%), var(--soot);
+  padding: calc(env(safe-area-inset-top, 0px) + 24px) max(16px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 24px) max(16px, env(safe-area-inset-left, 0px)); }
+.card { width: min(680px, 100%); display: grid; gap: 18px; }
+.card h1 { font-family: var(--font-display); font-weight: 400; font-size: clamp(36px, 7vw, 68px); line-height: 1; margin: 0; letter-spacing: .01em; text-wrap: balance; }
+.card h1 small { display: block; font-size: .42em; color: var(--ember); margin-top: 8px; letter-spacing: .08em; }
+.card p { margin: 0; color: var(--dust); max-width: 62ch; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; }
+button { font: 600 15px var(--font-body); color: var(--soot); background: var(--ember); border: 0; padding: 12px 22px; cursor: pointer; }
+button.ghost { background: transparent; color: var(--bone); border: 1px solid color-mix(in srgb, var(--dust) 60%, transparent); }
+button:focus-visible { outline: 2px solid var(--bone); outline-offset: 2px; }
+button:disabled { opacity: .45; cursor: default; }
+.keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 4px 18px; font-size: 13px; color: var(--dust); }
+.facts { font-size: 12px; color: var(--dust); border-top: 1px solid color-mix(in srgb, var(--dust) 25%, transparent); padding-top: 12px; display: grid; gap: 4px; }
+#err { color: #e0574b; white-space: pre-wrap; }
+@media (prefers-reduced-motion: reduce) { .bar > i { transition: none; } }
+</style>
+
+<canvas id="view" aria-label="Spielwelt"></canvas>
+
+<div class="hud" id="hud" hidden>
+  <div id="cross"></div>
+  <div id="status" class="panel">
+    <div class="bar"><i id="hp"></i></div>
+    <div id="st-line"></div>
+    <div id="st-region"></div>
+    <div id="st-meta" class="dim"></div>
+    <div id="st-battle" class="danger" hidden>GEFECHT – <kbd>T</kbd> taktische Übersicht</div>
+  </div>
+  <div id="notices"></div>
+  <div id="big"></div>
+  <div id="target" class="panel" hidden></div>
+  <div id="tactical" hidden><div class="panel" id="tac-panel"></div></div>
+  <div id="journal" class="panel" hidden></div>
+  <div id="help" class="panel" hidden>
+    <h2>Steuerung</h2>
+    <div class="keys">
+      <span><kbd>W A S D</kbd> laufen</span><span><kbd>Maus</kbd> umsehen</span>
+      <span><kbd>Leertaste</kbd> springen</span><span><kbd>Linksklick</kbd> zuschlagen</span>
+      <span><kbd>V</kbd> 1./3. Person</span><span><kbd>T</kbd> taktische Übersicht</span>
+      <span><kbd>1</kbd>–<kbd>4</kbd> Befehle</span><span><kbd>H</kbd> Verband</span>
+      <span><kbd>E</kbd> Ausbruch</span><span><kbd>J</kbd> Journal</span>
+      <span><kbd>K</kbd> speichern · <kbd>L</kbd> laden</span><span><kbd>Tab</kbd> diese Hilfe</span>
+    </div>
+    <p class="dim">Wachen sind neutral, bis du eine angreifst. Hinter dem Tor liegen das Milizlager und weiter östlich die Ruinen der Untoten. Nachrichten aus der Ferne bringt nur ein Bote ins Umland.</p>
+  </div>
+</div>
+
+<section id="start">
+  <div class="card">
+    <h1>Stadt der Verlorenen<small>ASCHE UND BLUT · BROWSER-SLICE</small></h1>
+    <p>Ein Prototyp des Vertical Slice im Browser. Er nutzt dieselben Canon-Daten und Regeln wie das Unreal-Projekt: 279 Registerpositionen, 19 Fraktionen, Niederlage ohne Game Over, Rivalen, Gefecht mit taktischer Übersicht und ein Journal, das nur weiß, was du erfahren hast.</p>
+    <div class="row">
+      <button id="btn-new" disabled>Lädt Canon-Daten …</button>
+      <button id="btn-load" class="ghost" disabled>Spielstand laden</button>
+    </div>
+    <div class="keys">
+      <span><kbd>W A S D</kbd> laufen · <kbd>Maus</kbd> umsehen</span><span><kbd>Linksklick</kbd> zuschlagen</span>
+      <span><kbd>V</kbd> Perspektive · <kbd>T</kbd> Übersicht</span><span><kbd>Tab</kbd> alle Tasten</span>
+    </div>
+    <div class="facts">
+      <span id="reg-info">Register wird geprüft …</span>
+      <span>Grafik aus Grundformen, ohne Animationen und Ton. Lebenspunkte, Schaden und Zeiten sind Platzhalter, kein Canon. Spielstände liegen nur in diesem Browser.</span>
+      <span>Benötigt Tastatur und Maus.</span>
+    </div>
+    <div id="err"></div>
+  </div>
+</section>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+<script src="sdv-core.js" charset="utf-8"></script>
+<script src="game.js" charset="utf-8"></script>

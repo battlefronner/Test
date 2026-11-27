@@ -1,0 +1,23 @@
+fraktion_id;nr;typ;name_canon;register_kategorien
+f01;01;FRAKTION;Königreich Draevenmark;Königreich|Königreich Draevenmark|01 Königreich Draevenmark
+f02;02;FRAKTION;Orden;Orden|02 Orden
+f03;03;FRAKTION;Graf / Herrschaft des Grafen;Der Graf|03 Der Graf
+f04;04;FRAKTION;Graue Legion;Graue Legion|04 Graue Legion
+f05;05;FRAKTION;Eiserne Garde;Eiserne Garde|05 Eiserne Garde
+f06;06;FRAKTION;Maschinen-Clan;Maschinen-Clan|06 Maschinen-Clan
+f07;07;FRAKTION;Arkanisten;Arkanisten (Magierzirkel)|07 Arkanisten
+f08;08;FRAKTION;Archonen;Archonen|08 Archonen
+f09;09;FRAKTION;Nachtschatten;Nachtschatten|09 Nachtschatten
+f10;10;FRAKTION;Barbaren / Blutstämme;Barbaren / Blutstämme|10 Barbaren / Blutstämme
+f11;11;FRAKTION;Falken von Durnach;Falken von Durnach|11 Falken von Durnach
+f12;12;FRAKTION;Söldner und Kopfgeldjäger;Söldner & Kopfgeldjäger|12 Söldner und Kopfgeldjäger
+f13;13;FRAKTION;Unterstadt;Unterstadt|13 Unterstadt
+f14;14;FRAKTION;Goldene Konklave;Goldene Konklave (Bankenclan)|14 Goldene Konklave
+f15;15;FRAKTION;Stille Bruderschaft;Stille Bruderschaft|15 Stille Bruderschaft
+f16;16;FRAKTION;Zyklopenschmiede;Zyklopenschmiede|16 Zyklopenschmiede
+f17;17;FRAKTION;Miliz und Städter;Miliz & Städter|17 Miliz und Städter
+f18;18;FRAKTION;Dorfbewohner;Dorfbewohner|18 Dorfbewohner
+f19;19;FRAKTION;Nekromanten und Untote;Nekromanten & Untote|19 Nekromanten und Untote
+g20;20;GRUPPE_OHNE_FRAKTION;Fraktionslose;20 Fraktionslose
+g21;21;GRUPPE_OHNE_FRAKTION;Fauna;21 Fauna
+g22;22;GRUPPE_OHNE_FRAKTION;Flora;22 Flora
