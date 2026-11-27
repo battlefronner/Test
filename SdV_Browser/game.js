@@ -28,6 +28,8 @@
       $('btn-new').textContent = 'Neues Spiel';
       $('btn-new').disabled = false;
       $('btn-load').disabled = !readSave();
+      $('btn-best').disabled = false;
+      initBestiary();
     } catch (e) {
       $('err').textContent = 'Canon-Daten konnten nicht geladen werden: ' + e.message;
     }
@@ -514,6 +516,47 @@
     $('help').hidden = !state.help;
   }
 
+  // ------------------------------------------------------------ Bestiarium (nur Registerdaten)
+  function initBestiary() {
+    const sel = $('best-f');
+    sel.innerHTML = '<option value="">Alle Fraktionen und Gruppen</option>' +
+      REG.factions.map((f) => '<option value="' + f.id + '">' + f.nr + ' ' + esc(f.name) + '</option>').join('');
+    ['best-q', 'best-f', 'best-o'].forEach((id) => $(id).addEventListener('input', renderBestiary));
+    $('best-close').addEventListener('click', () => toggleBestiary(false));
+    $('btn-best').addEventListener('click', () => toggleBestiary(true));
+    renderBestiary();
+  }
+  function renderBestiary() {
+    const q = $('best-q').value.trim().toLowerCase(), f = $('best-f').value, o = $('best-o').value;
+    const rows = REG.entities.filter((e) => (!f || e.factionId === f) && (!o || (o === 'orig') === e.original_) &&
+      (!q || e.name.toLowerCase().includes(q) || REG.field(e, 'beschreibung').toLowerCase().includes(q)));
+    $('best-count').textContent = rows.length + ' von ' + REG.entities.length + ' Registerpositionen';
+    $('best-list').innerHTML = rows.map((e) => {
+      const fac = REG.faction(e.factionId);
+      const tags = (e.role ? '<span class="tag">' + esc(e.role) + '</span>' : '') + (e.optional ? '<span class="tag opt">optional</span>' : '');
+      return '<div class="best-row"><strong>' + esc(e.name) + tags + '</strong><span class="fx dim">' + esc(fac ? fac.nr + ' ' + fac.name : e.factionId) +
+        '</span><span class="st">Stufe ' + esc(e.stage ? e.stage.raw : '?') + '</span><span class="ds">' + esc(REG.field(e, 'beschreibung')) +
+        ' <span class="dim">(' + (e.original_ ? 'Originalbestand' : 'Erweiterung') + ')</span></span></div>';
+    }).join('');
+  }
+  function toggleBestiary(open) {
+    const el = $('bestiary');
+    el.hidden = open === undefined ? !el.hidden : !open;
+    if (!el.hidden) { if (document.exitPointerLock) document.exitPointerLock(); setTimeout(() => $('best-q').focus(), 0); }
+  }
+
+  // ------------------------------------------------------------ Einstellungen (nur dieser Browser)
+  const settings = { sens: 1, invert: false };
+  try { Object.assign(settings, JSON.parse(localStorage.getItem('sdv-browser-einstellungen') || '{}')); } catch (e) { /* Standard */ }
+  function saveSettings() { try { localStorage.setItem('sdv-browser-einstellungen', JSON.stringify(settings)); } catch (e) { /* egal */ } }
+  $('set-sens').value = settings.sens; $('set-inv').checked = settings.invert;
+  $('set-sens').addEventListener('input', () => { settings.sens = parseFloat($('set-sens').value) || 1; saveSettings(); });
+  $('set-inv').addEventListener('change', () => { settings.invert = $('set-inv').checked; saveSettings(); });
+  function look(dx, dy) {
+    state.yaw -= dx * 0.0025 * settings.sens;
+    state.pitch = Math.max(-1.2, Math.min(0.9, state.pitch - dy * 0.0025 * settings.sens * (settings.invert ? -1 : 1)));
+  }
+
   // ------------------------------------------------------------ Hauptschleife
   let last = 0, looping = false;
   function frame(t) {
@@ -528,8 +571,9 @@
     const P = playerMesh.position;
     const speed = W.player.wounded ? 3.8 : 6;
     if (!tactical) {
-      const f = (state.keys.KeyW ? 1 : 0) - (state.keys.KeyS ? 1 : 0);
-      const s = (state.keys.KeyD ? 1 : 0) - (state.keys.KeyA ? 1 : 0);
+      let f = (state.keys.KeyW ? 1 : 0) - (state.keys.KeyS ? 1 : 0);
+      let s = (state.keys.KeyD ? 1 : 0) - (state.keys.KeyA ? 1 : 0);
+      if (touch.active) { f += -touch.y; s += touch.x; }
       state.moving = !!(f || s);
       if (f || s) {
         const fx = -Math.sin(state.yaw), fz = -Math.cos(state.yaw);
@@ -577,6 +621,8 @@
 
   // ------------------------------------------------------------ Eingabe
   function onKey(e, down) {
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) { if (e.code === 'Escape' && down) toggleBestiary(false); return; }
+    if (e.code === 'KeyB' && down && !e.repeat && REG) { toggleBestiary(); return; }
     if (!started) return;
     if (['Tab', 'Space', 'KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)) e.preventDefault();
     state.keys[e.code] = down;
@@ -622,6 +668,7 @@
     rebuild();
     $('start').hidden = true;
     $('hud').hidden = false;
+    $('touch').hidden = !coarse;
     started = true;
     notice('Tab: Steuerung anzeigen', 10);
     big('STADT DER VERLORENEN', 3);
@@ -633,7 +680,7 @@
   const canvas = $('view');
   let dragging = false;
   canvas.addEventListener('mousedown', (e) => {
-    if (!started) return;
+    if (!started || coarse) return;
     if (document.pointerLockElement !== canvas) {
       try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (err) { /* Ziehen als Ersatz */ }
       dragging = true;
@@ -643,9 +690,34 @@
   window.addEventListener('mouseup', () => { dragging = false; });
   window.addEventListener('mousemove', (e) => {
     if (!started || (document.pointerLockElement !== canvas && !dragging)) return;
-    state.yaw -= e.movementX * 0.0025;
-    state.pitch = Math.max(-1.2, Math.min(0.9, state.pitch - e.movementY * 0.0025));
+    look(e.movementX, e.movementY);
   });
+  // ------------------------------------------------------------ Touch-Steuerung
+  const touch = { active: false, x: 0, y: 0, stickId: null, lookId: null, lx: 0, ly: 0 };
+  const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  const stick = $('stick'), knob = $('knob');
+  stick.addEventListener('pointerdown', (e) => { touch.stickId = e.pointerId; try { stick.setPointerCapture(e.pointerId); } catch (err) { /* ohne Capture */ } moveStick(e); });
+  stick.addEventListener('pointermove', (e) => { if (e.pointerId === touch.stickId) moveStick(e); });
+  const endStick = (e) => { if (e.pointerId !== touch.stickId) return; touch.stickId = null; touch.active = false; touch.x = touch.y = 0; knob.style.transform = ''; };
+  stick.addEventListener('pointerup', endStick); stick.addEventListener('pointercancel', endStick);
+  function moveStick(e) {
+    const r = stick.getBoundingClientRect();
+    let dx = (e.clientX - r.left - r.width / 2) / (r.width / 2), dy = (e.clientY - r.top - r.height / 2) / (r.height / 2);
+    const len = Math.hypot(dx, dy); if (len > 1) { dx /= len; dy /= len; }
+    touch.x = dx; touch.y = dy; touch.active = true;
+    knob.style.transform = 'translate(' + dx * 40 + 'px,' + dy * 40 + 'px)';
+  }
+  canvas.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'touch' || !started) return; touch.lookId = e.pointerId; touch.lx = e.clientX; touch.ly = e.clientY; });
+  canvas.addEventListener('pointermove', (e) => { if (e.pointerId !== touch.lookId) return; look((e.clientX - touch.lx) * 2, (e.clientY - touch.ly) * 2); touch.lx = e.clientX; touch.ly = e.clientY; });
+  canvas.addEventListener('pointerup', (e) => { if (e.pointerId === touch.lookId) touch.lookId = null; });
+  canvas.style.touchAction = 'none';
+  $('tbtns').addEventListener('pointerdown', (e) => {
+    const k = e.target && e.target.dataset ? e.target.dataset.k : null;
+    if (!k) return;
+    e.preventDefault();
+    if (k === 'attack') attack(); else window.__sdv.key(k);
+  });
+
   $('btn-new').addEventListener('click', () => begin(S.createSliceWorld()));
   $('btn-load').addEventListener('click', () => loadGame(false));
 
