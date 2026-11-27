@@ -1,0 +1,12 @@
+{
+	"FileVersion": 3,
+	"Category": "",
+	"Description": "Stadt der Verlorenen: Asche und Blut - Vertical Slice (UNGETESTET, siehe Docs/BUILD_STATUS.md)",
+	"Modules": [
+		{ "Name": "SdVCore", "Type": "Runtime", "LoadingPhase": "Default" },
+		{ "Name": "SdVGame", "Type": "Runtime", "LoadingPhase": "Default", "AdditionalDependencies": [ "Engine", "SdVCore" ] }
+	],
+	"Plugins": [
+		{ "Name": "EnhancedInput", "Enabled": true }
+	]
+}

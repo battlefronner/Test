@@ -1,0 +1,15 @@
+[OK]     CSV-Parser
+[OK]     Stufen-Parser
+[OK]     Registerimport
+[OK]     Canon-Regeln
+[OK]     Fehlerhafte Daten
+[OK]     Perspektivwechsel
+[OK]     NPC-Gedaechtnis + Persistenz
+[OK]     Fernereignis + Journal
+[OK]     Deterministische Fortsetzung
+[OK]     Lokale Region
+[OK]     Savegame-Robustheit
+[OK]     Welt gegen Register
+
+514 Pruefungen, 0 fehlgeschlagen
+exit=0
