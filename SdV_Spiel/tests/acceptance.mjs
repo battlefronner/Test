@@ -14,12 +14,13 @@ import { decide, canSee } from '../src/core/ai.js';
 import { startRecipe, cancelRecipe, finishRecipe } from '../src/core/craft.js';
 import { materialize, learn, knows, relKey, addEvent, DAY } from '../src/core/world.js';
 import { checksum } from '../src/core/rng.js';
+import * as PO from '../src/core/politics.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const D = await loadData(async (f) => JSON.parse(fs.readFileSync(path.join(here, '..', 'data', f), 'utf8')));
 const results = [];
 function T(id, fn) {
-  const spec = D.tests.find((t) => t.id === id);
+  const spec = D.tests.find((t) => t.id === id) || { milestone: 'Zusatz', domain: 'Reisen', expected: 'Schnellreise nur ueber bekannte Wege, Zeit vergeht, Ueberfall moeglich (Decision Log D-050)' };
   const checks = [];
   const check = (c, what) => checks.push({ ok: !!c, what });
   let status, note = '';
@@ -397,9 +398,123 @@ T('T035', (check) => {
 });
 
 // ------------------------------------------------------------------ nicht auf Kern-Ebene ausfuehrbar
-const later = { T020: 'M3 Besitz/Betriebe noch nicht implementiert', T021: 'M3 Recht/Zeugen noch nicht implementiert', T023: 'M4 Taktik folgt', T024: 'M4 Schlacht folgt',
-  T026: 'M4 Nachfolge folgt', T027: 'M4 Belagerung folgt', T028: 'M5 Fraktionsinhalte folgen', T029: 'M5 Oekologie folgt', T030: 'M5 Ereignisse folgen', T031: 'M5 Bossvergleich braucht Spieltests',
-  T032: 'M6 vollstaendige Hauptstory im Spiel folgt', T036: 'M6 Ritual folgt', T037: 'M7 Leistungsmessung im Browser folgt', T038: 'M7 Release-Paket folgt', T039: 'M7 Migration ueber Inhaltsupdate folgt', T040: 'M7 Tastenbelegung/Zugaenglichkeit folgt' };
+
+// ------------------------------------------------------------------ M3/M4/M6/M7 (politics.js, interact.js)
+T('T020', (check) => {
+  const W = newGame(D, 20);
+  W.player.cash = 10000;
+  const props = PO.propertiesFor(D, W, 'miliz_hq');
+  check(props.length > 0, 'kaufbare Gebaeude am Miliz-HQ vorhanden');
+  const id = props.find((p) => p.kind === 'workshop').id;
+  check(PO.buyProperty(D, W, id).ok, 'Werkstatt gekauft');
+  check(!PO.buyProperty(D, W, id).ok, 'Titel nicht doppelt verkaufbar');
+  const ent = Object.values(W.entities).find((e) => e.location === 'miliz_hq' && e.alive);
+  check(PO.delegate(D, W, id, ent.id, 12).ok, 'Verwaltung delegiert');
+  W.player.inventory = {}; advanceTime(D, W, 3 * DAY);
+  const p = W.properties[id];
+  check(p.paidDays === 3, 'genau ein Lohn pro Tag (' + p.paidDays + ')');
+  check((p.stock.tools || 0) >= 3, 'Produktion offscreen');
+  const owner = p.owner, ctrlBefore = W.locations.miliz_hq.controller;
+  W.player.rep[13] = -60; PO.setController(D, W, 'miliz_hq', 13);
+  check(W.properties[id].owner === owner && W.locations.miliz_hq.controller === 13 && ctrlBefore !== 13, 'Eigentum getrennt von Kontrolle');
+  const stock = p.stock.tools; advanceTime(D, W, DAY);
+  check(p.paused && p.stock.tools === stock, 'Betrieb pausiert bei verweigertem Zugang');
+  check(!Object.values(W.properties).some((x) => x.loc === 'village_w'), 'kein automatischer Dorfbesitz');
+});
+T('T021', (check) => {
+  const W = newGame(D, 21);
+  const a = PO.commitCrime(D, W, { type: 'theft', location: 'market', witnesses: [] });
+  check(!a.reported && W.events.every((e) => e.type !== 'crime_reported'), 'ohne Zeuge keine Meldung');
+  const ctrl = W.locations.market.controller, rep0 = W.player.rep[ctrl];
+  const b = PO.commitCrime(D, W, { type: 'theft', location: 'market', witnesses: ['ent:x'] });
+  const strict = D.factionById.get(ctrl).law_strictness_0_10;
+  check(b.reported && b.fine === Math.round(40 * (0.5 + strict / 10)), 'Bussgeld nach Strenge (' + b.fine + ')');
+  check(W.player.rep[ctrl] === rep0 - 10, 'Rufverlust -10 bei Zustaendigkeit');
+  const other = W.locations.castle.controller;
+  check(other === ctrl || PO.bounty(W, other) === 0, 'anderer Rechtsraum kennt die Tat nicht');
+  W.player.cash = 500; check(PO.payFine(D, W, ctrl).ok && PO.bounty(W, ctrl) === 0, 'Busse bezahlt');
+  PO.commitCrime(D, W, { type: 'theft', location: 'market', witnesses: ['ent:y'] });
+  advanceTime(D, W, 8 * DAY);
+  check(PO.bounty(W, ctrl) === 0, 'kleines Delikt nach 7 Tagen verjaehrt');
+});
+T('T026', (check) => {
+  const W = newGame(D, 26);
+  const fid = Object.keys(W.factions).map(Number).find((f) => W.factions[f].leader && !/Nekromant/.test(W.entities[W.factions[f].leader].role));
+  const old = W.factions[fid].leader;
+  const r = PO.leaderDeath(D, W, old);
+  check(r.leader && r.successor && W.factions[fid].leader === r.successor && r.successor !== old, 'Nachfolger bestimmt');
+  check(W.entities[r.successor].faction === fid && W.entities[r.successor].alive, 'Nachfolger aus derselben Fraktion');
+  check(W.factions[fid] && W.factions[fid].treasury >= 0, 'Fraktion besteht weiter');
+  const nek = Object.values(W.entities).find((e) => e.role === 'Meister-Nekromant');
+  if (nek) { const r2 = PO.leaderDeath(D, W, nek.id); check(r2.retreated && nek.alive, 'geschuetzte Figur zieht sich zurueck'); }
+  else check(false, 'Meister-Nekromant im Bestand');
+});
+T('T027', (check) => {
+  const W = newGame(D, 27);
+  const fid = 17, oldHq = W.factions[fid].hq;
+  const r = PO.setController(D, W, oldHq, 13);
+  check(r.ok && W.locations[oldHq].controller === 13, 'Kontrolle gewechselt');
+  check(W.locations[oldHq].historicHq === fid, 'historische Markierung bleibt');
+  const nh = W.factions[fid].hq;
+  check(nh === null || (nh !== oldHq && W.locations[nh].controller === fid), 'Sitz an eigenen bestehenden Ort verlegt (' + nh + ')');
+  const q = D.quests.find((x) => x.faction_id === fid && x.offer_location === oldHq);
+  if (q && nh) check(PO.activeOfferLocation(D, W, q) === nh, 'Questrouting nutzt aktives HQ');
+  // Belagerung: 60 s halten ohne Verteidiger
+  const W2 = newGame(D, 28), loc = 'west_gate';
+  check(!PO.siegeTick(D, W2, loc, 13, 2, 30).captured, 'Verteidiger verhindern Einnahme');
+  PO.siegeTick(D, W2, loc, 13, 0, 30);
+  check(PO.siegeTick(D, W2, loc, 13, 0, 31).captured && W2.locations[loc].controller === 13, 'Einnahme nach 60 s Halten');
+});
+T('T032', (check) => {
+  // Drei Endwege von Q10 beenden die Plage; keine neuen Untoten danach; keine Mitgliedschaft noetig
+  for (const path of ['defeat', 'deal', 'coalition']) {
+    const W = newGame(D, 32);
+    for (const id of ['Q01', 'Q02', 'Q03', 'Q04', 'Q05', 'Q06', 'Q07', 'Q08', 'Q09']) { W.quests[id].status = ST.DONE; }
+    W.quests.Q10.status = ST.ACTIVE; W.quests.Q10.step = 1;
+    if (path === 'defeat') W.flags.necromancer_subdued = true;
+    if (path === 'deal') { learn(W, 'plague_origin', { source: 't' }); W.flags.workshop_disabled = true; }
+    if (path === 'coalition') { W.flags.workshop_disabled = true; W.contracts.push({ type: 'support', faction: 1, until: W.time + 9e9 }, { type: 'support', faction: 3, until: W.time + 9e9 }); }
+    questEvent(D, W, { type: 'choice', choice: 'q10_end', option: path, id: 'c' });
+    questEvent(D, W, { type: 'interact', object: 'final_ritual_control', location: 'crypt', held: 9, id: 'i' });
+    if (W.quests.Q10.status === ST.READY) complete(D, W, 'Q10');
+    check(W.quests.Q10.status === ST.DONE && !W.flags.active_plague, path + ': Plage beendet');
+    check(W.player.faction === 0, path + ': keine Mitgliedschaft erzwungen');
+    const before = Object.values(W.population).reduce((s, p) => s + Object.entries(p).filter(([k]) => /Zombie|Skelett|Ghul/.test(D.profileById.get(k).name)).reduce((a, [, n]) => a + n, 0), 0);
+    advanceTime(D, W, 10 * DAY);
+    const after = Object.values(W.population).reduce((s, p) => s + Object.entries(p).filter(([k]) => /Zombie|Skelett|Ghul/.test(D.profileById.get(k).name)).reduce((a, [, n]) => a + n, 0), 0);
+    check(after <= before, path + ': keine neuen Untoten nach dem Finale (' + before + ' -> ' + after + ')');
+  }
+});
+T('T039', (check) => {
+  const W = newGame(D, 39);
+  learn(W, 'q03_market_report', { source: 't' }); W.quests.Q01.status = ST.DONE;
+  const st = memoryStorage(); writeSlot(st, 'slot1', W, {});
+  // Inhaltsupdate simulieren: alte Inhaltsversion im Spielstand, fehlende neuere Felder
+  const raw = JSON.parse(st.get('sdv17:slot1')); const payload = JSON.parse(raw.payload);
+  payload.content = 'v17.0-browser.0'; delete payload.properties; delete payload.recoverable;
+  raw.payload = JSON.stringify(payload); raw.header.checksum = checksum(raw.payload); st.set('sdv17:slot1', JSON.stringify(raw));
+  const r = readSlot(st, 'slot1');
+  check(r.ok, 'laedt nach Inhaltsupdate');
+  check(Object.keys(r.W.entities).join() === Object.keys(W.entities).join(), 'Entity-IDs erhalten');
+  check(r.W.quests.Q01.status === ST.DONE && !!r.W.knowledge.q03_market_report, 'Quests und Wissen erhalten');
+  check(JSON.stringify(r.W.locations.market.stocks) === JSON.stringify(W.locations.market.stocks), 'Wirtschaft erhalten');
+  check(r.W.properties && r.W.content !== 'v17.0-browser.0', 'fehlende Felder ergaenzt, Inhaltsversion aktualisiert');
+  check(D.profiles.every((p) => p.source_status === undefined || typeof p.source_status === 'string'), 'Quellstufen unveraendert (Datenbasis)');
+});
+T('T050', (check) => {
+  const W = newGame(D, 50);
+  W.knownLocations.miliz_hq = true;
+  const plan = PO.travelPlan(D, W, 'start', 'miliz_hq');
+  check(plan.ok && plan.hours > 0 && plan.path[0] === 'start' && plan.path.at(-1) === 'miliz_hq', 'Reiseplan ueber bekannte Wege');
+  check(!PO.travelPlan(D, W, 'start', 'crypt').ok, 'unbekannter Ort nicht bereisbar');
+  const t0 = W.time; const r = PO.travel(D, W, 'miliz_hq');
+  check(r.ok && W.time > t0, 'Zeit vergeht beim Reisen');
+  check(r.interrupted ? W.player.location === null : W.player.location === 'miliz_hq', 'Ankunft oder Ueberfall unterwegs');
+});
+
+const later = { T023: 'M4 Taktik folgt', T024: 'M4 Schlacht folgt',
+  T028: 'M5 Fraktionsinhalte folgen', T029: 'M5 Oekologie folgt', T030: 'M5 Ereignisse folgen', T031: 'M5 Bossvergleich braucht Spieltests',
+  T036: 'M6 Ritual folgt', T037: 'M7 Leistungsmessung im Browser folgt', T038: 'M7 Release-Paket folgt', T040: 'M7 Tastenbelegung/Zugaenglichkeit folgt' };
 for (const [id, why] of Object.entries(later)) T(id, () => ({ notRun: why }));
 
 // ------------------------------------------------------------------ Bericht

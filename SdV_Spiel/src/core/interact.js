@@ -3,6 +3,7 @@
 import { ST, acceptQuest, questEvent, currentStep, CHOICES, refreshOffers, complete } from './quests.js';
 import { learn, knows, ensureRole, addEvent, changeRep, DAY, hourOf } from './world.js';
 import { advanceTime } from './sim.js';
+import { activeOfferLocation, bounty, payFine, propertiesFor } from './politics.js';
 
 // ------------------------------------------------------------ Rollenbedarf
 // Rollen, die fuer angebotene/aktive Auftraege und Wissensquellen an Orten verfuegbar sein muessen.
@@ -37,7 +38,7 @@ export function questRoleNeeds(D, W) {
   }
   return out;
 }
-function hqOr(D, W, q) { return q.offer_location; }
+function hqOr(D, W, q) { return activeOfferLocation(D, W, q); }
 
 export function ensureQuestRoles(D, W) {
   let n = 0;
@@ -58,7 +59,7 @@ export function dialogueOptions(D, W, npc, ctx) {
   // 1) Auftraege anbieten
   for (const q of D.quests) {
     const s = W.quests[q.id];
-    if (s.status === ST.OFFERED && q.giver_role === npc.role && (loc === q.offer_location || (q.faction_id && W.factions[q.faction_id] && W.factions[q.faction_id].hq === loc))) {
+    if (s.status === ST.OFFERED && q.giver_role === npc.role && (loc === q.offer_location || loc === activeOfferLocation(D, W, q) || (q.faction_id && W.factions[q.faction_id] && W.factions[q.faction_id].hq === loc))) {
       opts.push({ kind: 'offer', quest: q.id, label: 'Auftrag: ' + q.title, text: q.offer_dialogue });
     }
   }
@@ -113,6 +114,11 @@ export function dialogueOptions(D, W, npc, ctx) {
   if (npc.role === 'Lichtpriester' && (W.flags.unlocks.visiting_light_priest_teacher || loc === 'order')) opts.push({ kind: 'teach', label: 'Unterrichten (Magie des Ordens)' });
   if (/Runenmagier|Hofmagier/.test(npc.role)) opts.push({ kind: 'teach', label: 'Unterrichten (Arkane Magie)' });
   if (npc.role === 'Kanallotse') opts.push({ kind: 'guide', label: 'Weg zum Schinder erfragen' });
+  // Recht: offene Bussgelder bei Vertretern der zustaendigen Fraktion begleichen
+  const b = bounty(W, npc.faction);
+  if (b > 0 && isFactionVoice(D, W, npc) || (b > 0 && /Wache|Milizsoldat|Gardist|Basarwache|Gerichtswache/.test(npc.role))) opts.push({ kind: 'fine', label: 'Bußgeld begleichen (' + b + ' Kupfer)', disabled: W.player.cash < b, reason: 'Zu wenig Kupfer' });
+  // Besitz: Immobilien am Ort (Haendler, Hauptleute, Dorfvorsteher als vorhandene Ansprechrollen)
+  if (propertiesFor(D, W, loc).length && /Händler|Hauptmann|Dorfveteran|Quartiermeister|Schuldbuchführer|Kreditwächter/.test(npc.role)) opts.push({ kind: 'property', label: 'Immobilien und Betriebe' });
   opts.push({ kind: 'leave', label: 'Verlassen' });
   return opts;
 }
@@ -216,6 +222,8 @@ export function chooseDialogue(D, W, npc, opt, ctx) {
       return { text: '„Die Treppe dort hinten. Unten links halten, dem Wasser nach. Und fass nichts an, was sich bewegt.“' };
     }
     case 'trade': return { open: 'trade' };
+    case 'property': return { open: 'property' };
+    case 'fine': { const r = payFine(D, W, npc.faction); return { text: r.ok ? '„Bezahlt. Die Sache ist erledigt – fürs Erste.“ (' + r.paid + ' Kupfer)' : r.why }; }
     case 'train': return { open: 'train' };
     case 'teach': return { open: 'teach' };
     default: return { close: true };

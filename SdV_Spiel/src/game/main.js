@@ -9,6 +9,9 @@ import { writeSlot, readSlot, listSlots, autosaveSlot } from '../core/save.js';
 import { applySpell, receiveHit } from '../core/combat.js';
 import { ensureQuestRoles, activeFixtures, useFixture, onEnterLocation, enterSubzone, WORKSHOP_RADIUS_M, stationTick, takeQ02Food, rest } from '../core/interact.js';
 import { UNDEAD } from '../core/sim.js';
+import { commitCrime, travel, travelPlan } from '../core/politics.js';
+import { makeEntity } from '../core/world.js';
+import { canSee } from '../core/ai.js';
 import { Terrain, WorldScene, toV, mat } from './scene.js';
 import { Player } from './player.js';
 import { Actors } from './actors.js';
@@ -97,6 +100,7 @@ class Game {
     const q = this.settings.quality;
     this.renderer.setPixelRatio(q === 'low' ? 0.75 : q === 'high' ? Math.min(2, devicePixelRatio || 1) : 1);
     this.renderer.shadowMap.enabled = q !== 'low';
+    const ms = q === 'high' ? 2048 : 1024; if (this.world.sun.shadow.mapSize.x !== ms) { this.world.sun.shadow.mapSize.set(ms, ms); if (this.world.sun.shadow.map) { this.world.sun.shadow.map.dispose(); this.world.sun.shadow.map = null; } }
     document.body.style.fontSize = this.settings.bigText ? '17px' : '';
   }
   resize() { this.renderer.setSize(innerWidth, innerHeight); this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix(); }
@@ -283,6 +287,31 @@ class Game {
     return l ? { x: l.x_m, y: l.y_m } : null;
   }
 
+  // ------------------------------------------------------------ Schnellreise (D-050)
+  fastTravel(to) {
+    const D = this.D, W = this.W;
+    if (this.actors && [...this.actors.live.values()].some((a) => a.intent === 'engage' && a.target && a.target.isPlayer)) { this.ui.notify('Nicht während eines Kampfes.'); return; }
+    if (this.player.underground) { this.ui.notify('Erst zurück an die Oberfläche.'); return; }
+    if (!W.player.location) W.player.location = nearestId(D, this.player.f.x, this.player.f.y);
+    this.actors.flushAll(); this.player.syncToWorld();
+    const r = travel(D, W, to);
+    if (!r.ok) { this.ui.notify(r.why); return; }
+    this.ui.close();
+    this.actors.clear(); this.player.loadFromWorld(); this.lastLoc = null;
+    if (r.interrupted) {
+      this.ui.notify('Überfall unterwegs! (' + r.hours.toFixed(1) + ' Stunden gereist)');
+      // Begegnung aus vorhandenem Bestand: bei aktiver Plage Untote, sonst feindlich gesinnte Fraktion in Reichweite
+      const prof = W.flags.active_plague ? D.profiles.find((p) => p.name === 'Zombie') : null;
+      if (prof) for (let i = 0; i < 2; i++) {
+        const id = 'amb:' + W.time + ':' + i, near = nearestId(D, W.player.pos.x, W.player.pos.y);
+        const e = makeEntity(D, W, id, prof, near, false);
+        e.pos = { x: W.player.pos.x + 8 + i * 3, y: W.player.pos.y + 6 - i * 4 }; e.hostile = true; e.home = near;
+        W.entities[id] = e;
+      }
+    } else this.ui.notify('Angekommen: ' + D.locationById.get(to).name + ' (' + r.hours.toFixed(1) + ' Stunden)');
+    this.autosave();
+  }
+
   // ------------------------------------------------------------ Kampf-Rueckmeldungen
   carryLoad() {
     const D = this.D, P = this.W.player;
@@ -322,20 +351,36 @@ class Game {
     if (a.e.spar) { if (r.damage > 0 || r.result === 'stagger') this.training('hit'); return; }
     // Angriff auf Friedliche: Ruf und Feindseligkeit (nur bei echtem Schaden)
     if (!this.actors.hostileToPlayer(a) && r.damage > 0) {
-      a.e.hostile = true; changeRep(W, a.e.faction, -10);
-      addEvent(W, { type: 'assault', faction: a.e.faction, location: W.player.location, key: 'assault:' + a.e.id + ':' + Math.floor(W.time / 3600) });
-      this.ui.notify('Du hast ' + a.e.role + ' angegriffen. ' + ((this.D.factionById.get(a.e.faction) || {}).name || '') + ' wird sich erinnern.');
+      a.e.hostile = true;
+      this.crime('assault', a);
       for (const o of this.actors.live.values()) if (o !== a && o.e.faction === a.e.faction && Math.hypot(o.f.x - a.f.x, o.f.y - a.f.y) < 30) o.e.hostile = true;
     }
   }
+  witnesses(victim) {
+    const W = this.W, D = this.D, pf = this.player.f, out = [];
+    const los = (o, t) => !this.world.segmentBlocked(o.x, o.y, this.terrain.height(o.x, o.y) + 1.6, t.x, t.y, this.player.z + 1.4);
+    for (const o of this.actors.live.values()) {
+      if (o.f.state === 'downed' || UNDEAD.test(o.e.role) || o.p.ai_role === 'animal') continue;
+      if (o === victim || Math.hypot(o.f.x - pf.x, o.f.y - pf.y) < 4 || canSee(W, D, { x: o.f.x, y: o.f.y, yaw: o.f.yaw }, pf, los)) out.push(o.e.id);
+    }
+    return out;
+  }
+  crime(type, victim) {
+    const W = this.W;
+    const wit = this.witnesses(victim).filter((id) => !(type === 'kill' && victim && id === victim.e.id));
+    const c = commitCrime(this.D, W, { type, location: W.player.location, witnesses: wit, victimFaction: victim ? victim.e.faction : null });
+    if (c.reported) this.ui.notify({ assault: 'Körperverletzung', kill: 'Tötung', theft: 'Diebstahl', trespass: 'Unbefugter Zutritt' }[type] + ' wurde bezeugt. Bußgeld ' + c.fine + ' Kupfer bei ' + ((this.D.factionById.get(c.jurisdiction) || {}).name || '?') + '.');
+    else this.ui.notify('Niemand hat es gesehen.');
+  }
   onNpcKilled(a) {
     const W = this.W, D = this.D;
+    if (!UNDEAD.test(a.e.role) && !a.e.hostile && !a.e.spar) this.crime('kill', a);
     addEvent(W, { type: 'npc_killed', role: a.e.role, faction: a.e.faction, location: W.player.location, key: 'kill:' + a.e.id, report: { to: [W.factions[a.e.faction] ? W.factions[a.e.faction].hq : W.player.location], hours: [2, 12] } });
     if (UNDEAD.test(a.e.role) || a.e.hostile) {
       // Bedrohung beseitigt: naechste Wegverbindung wird sicherer (Platzhalter, Decision Log D-041)
       let best = null, bd = 120;
       for (const e of D.edges) {
-        const A = D.locationById.get(e.from), B = D.locationById.get(e.to);
+        const A = D.locationById.get(e.a), B = D.locationById.get(e.b);
         const d = segDist(a.f.x, a.f.y, A.x_m, A.y_m, B.x_m, B.y_m);
         if (d < bd) { bd = d; best = e; }
       }

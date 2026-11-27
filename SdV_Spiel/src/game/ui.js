@@ -3,7 +3,8 @@
 import { dayOf, hourOf, removeItem } from '../core/world.js';
 import { ST, currentStep } from '../core/quests.js';
 import { tradeQuote, trade, describeEvent } from '../core/sim.js';
-import { dialogueOptions, chooseDialogue, teachable, learnSpell, trainSkill } from '../core/interact.js';
+import { dialogueOptions, chooseDialogue, teachable, learnSpell, trainSkill, rest } from '../core/interact.js';
+import { propertiesFor, buyProperty, collectProperty, delegate, PROPERTY_TYPES, travelPlan, bounty } from '../core/politics.js';
 import { listSlots } from '../core/save.js';
 
 const $ = (s) => document.querySelector(s);
@@ -43,7 +44,7 @@ export class UI {
     const spell = P.spells.length ? D.spellById.get(P.spells[this.g.player.spellIndex % P.spells.length]).name : '–';
     $('#info').innerHTML = esc(w.name) + (w.kind === 'ranged' ? (f.loaded ? ' (geladen)' : ' (leer – R)') + ' · Munition ' + (P.inventory[w.ammo_id] || 0) : '') +
       '<br>Zauber: ' + esc(spell) + ' · ' + money(P.cash) + ' · Stufe ' + P.level + (P.learnPoints ? ' · ' + P.learnPoints + ' LP' : '') +
-      (P.injuries.length ? '<br><span class="bad">Verletzt</span>' : '') + (P.escort ? '<br>Geleit aktiv' : '');
+      (P.injuries.length ? '<br><span class="bad">Verletzt</span>' : '') + (P.escort ? '<br>Geleit aktiv' : '') + (() => { const L = W.locations[P.location]; const b = L ? bounty(W, L.controller) : 0; return b ? '<br><span class="bad">Gesucht: ' + b + ' K Bußgeld</span>' : ''; })();
     this.compass();
   }
   extraObjective(qid) {
@@ -114,6 +115,7 @@ export class UI {
       if (r.open === 'trade') return this.trade(actor);
       if (r.open === 'train') return this.train(actor);
       if (r.open === 'teach') return this.teach(actor);
+      if (r.open === 'property') return this.property(actor);
       if (r.close) { this.close(); if (r.text) this.notify(r.text); return; }
       render(r.text);
     };
@@ -156,6 +158,29 @@ export class UI {
         '<div class="opts"><button data-a="back">Zurück</button></div>', (a) => a === 'back' ? this.dialogue(actor) : draw(learnSpell(D, W, actor.e.role, a)));
     };
     draw(); this.g.dialogOpen = true;
+  }
+
+  property(actor) {
+    const D = this.D, W = this.W, loc = W.player.location;
+    const draw = (msg) => {
+      const list = propertiesFor(D, W, loc);
+      const own = Object.values(W.properties).filter((p) => p.owner === 'player');
+      this.open('<h2>Immobilien – ' + esc(D.locationById.get(loc).name) + '</h2><div class="dim">Eigentum ist unabhängig davon, wer den Ort kontrolliert. ' + money(W.player.cash) + '</div>' + (msg ? '<div class="speech">' + esc(msg) + '</div>' : '') +
+        list.map((p) => '<div class="row"><span>' + esc(p.name) + ' <span class="dim">' + money(p.price) + (p.income ? ' · Ertrag bis ' + p.income + ' K/Tag' : '') + (p.output ? ' · fertigt Werkzeug (mit Verwalter)' : '') + '</span></span>' +
+          (p.owner === 'player' ? '<span class="good">dein Eigentum</span>' : p.owner ? '<span class="dim">vergeben</span>' : '<button data-a="buy:' + p.id + '"' + (W.player.cash < p.price ? ' disabled' : '') + '>Kaufen</button>') + '</div>').join('') +
+        (own.length ? '<h3>Dein Besitz</h3>' + own.map((p) => '<div class="row"><span>' + esc(PROPERTY_TYPES[p.kind].name) + ' · ' + esc(D.locationById.get(p.loc).name) + ' <span class="dim">' + (p.paused ? 'pausiert (kein Zugang) · ' : '') + 'Kasse ' + p.cash + ' K' + (Object.keys(p.stock).length ? ' · Lager ' + Object.entries(p.stock).map(([k, n]) => D.itemName(k) + ' ' + n).join(', ') : '') + (p.worker ? ' · Verwalter: ' + esc((W.entities[p.worker] || {}).role) + ' (' + p.wage + ' K/Tag)' : '') + '</span></span><span>' +
+          (p.loc === loc ? '<button data-a="collect:' + p.id + '">Einnehmen</button> ' + (!p.worker ? '<button data-a="hire:' + p.id + '">' + esc(actor.e.role) + ' als Verwalter (12 K/Tag)</button> ' : '') + (p.kind === 'dwelling' ? '<button data-a="rest:' + p.id + '">Ausruhen (8 h)</button>' : '') : '') + '</span></div>').join('') : '') +
+        '<div class="opts"><button data-a="back">Zurück</button></div>', (a) => {
+          if (a === 'back') return this.dialogue(actor);
+          const [c, ...rest] = a.split(':'); const id = rest.join(':');
+          if (c === 'buy') { const r = buyProperty(D, W, id); return draw(r.ok ? 'Gekauft. Der Titel ist eingetragen.' : r.why); }
+          if (c === 'collect') return draw('Eingenommen: ' + collectProperty(D, W, id) + ' Kupfer (und Lagerbestand ins Inventar).');
+          if (c === 'hire') { const r = delegate(D, W, id, actor.e.id, 12); return draw(r.ok ? 'Vertrag geschlossen.' : r.why); }
+          if (c === 'rest') { this.g.actors.flushAll(); this.g.player.syncToWorld(); const t = rest(D, W, 8, { location: loc }); this.g.actors.clear(); this.g.player.loadFromWorld(); this.close(); this.notify(t); }
+        });
+      this.g.dialogOpen = true;
+    };
+    draw();
   }
 
   journal(tab = 'quests') {
@@ -202,7 +227,13 @@ export class UI {
     const t = this.g.questTarget();
     const tp = t ? '<span class="pin q" style="left:' + px(t.x) + '%;top:' + py(t.y) + '%">◆</span>' : '';
     const me = '<span class="pin me" style="left:' + px(P.pos.x) + '%;top:' + py(P.pos.y) + '%">▲</span>';
-    this.open('<h2>Karte</h2><div class="dim">Bekannte Orte (' + Object.keys(W.knownLocations).length + '/' + D.locations.length + ') · ◆ Ziel des verfolgten Auftrags · ▲ du</div><div id="mapwrap"><img src="data/world_map.svg" alt="Weltkarte">' + pins + tp + me + '</div><div class="opts"><button data-a="close">Schließen (M)</button></div>', () => this.close());
+    const here = W.player.location || null;
+    const trips = D.locations.filter((l) => W.knownLocations[l.id] && l.id !== here && l.type !== 'interior' && l.id !== 'schinder').map((l) => ({ l, plan: here ? travelPlan(D, W, here, l.id) : { ok: false, why: 'Erst einen Ort erreichen' } }))
+      .sort((a, b) => (a.plan.hours || 99) - (b.plan.hours || 99));
+    this.open('<h2>Karte</h2><div class="dim">Bekannte Orte (' + Object.keys(W.knownLocations).length + '/' + D.locations.length + ') · ◆ Ziel des verfolgten Auftrags · ▲ du</div><div id="mapwrap"><img src="data/world_map.svg" alt="Weltkarte">' + pins + tp + me + '</div>' +
+      '<h3>Reisen</h3><div class="dim">Zu Fuß über bekannte Wege. Die Zeit läuft weiter; auf unsicheren Wegen droht ein Überfall.</div>' +
+      trips.map(({ l, plan }) => '<div class="row"><span>' + esc(l.name) + ' <span class="dim">' + (plan.ok ? plan.hours.toFixed(1) + ' h · Überfallrisiko ' + Math.round(plan.risk * 100) + ' %' : esc(plan.why)) + '</span></span><button data-a="go:' + l.id + '"' + (plan.ok ? '' : ' disabled') + '>Reisen</button></div>').join('') +
+      '<div class="opts"><button data-a="close">Schließen (M)</button></div>', (a) => { if (a.startsWith('go:')) return this.g.fastTravel(a.slice(3)); this.close(); });
     this.kind = 'map';
   }
 

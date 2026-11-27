@@ -89,6 +89,26 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   console.log('nutze:', await ev(() => T.useNearest()));
   ok(await ev(() => window.__sdv.W.player.location) === 'schinder', 'Treppe in den Schinderraum');
   await ev(() => T.frames(20)); await p.screenshot({ path: out + '/b10_schinder.png' });
+  // Schnellreise ueber die Karte
+  await ev(() => { const g = window.__sdv; g.ui.close(); g.useStairs('sewer'); g.W.knownLocations.market = true; T.frames(3); });
+  await ev(() => { window.__sdv.ui.map(); });
+  await p.screenshot({ path: out + '/b11_reisen.png' });
+  const t0 = await ev(() => window.__sdv.W.time);
+  ok(await ev(() => { const b = [...document.querySelectorAll('.panel button')].find((x) => x.dataset.a === 'go:market'); if (!b || b.disabled) return false; b.click(); return true; }), 'Reise-Knopf Markt');
+  await ev(() => T.frames(5));
+  ok(await ev((t) => window.__sdv.W.time > t, t0), 'Reisezeit vergangen');
+  console.log('nach Reise:', await ev(() => window.__sdv.W.player.location + ' ' + JSON.stringify(window.__sdv.W.player.pos)));
+  // Recht: bezeugter Angriff auf Friedliche
+  const crime = await ev(() => { const g = window.__sdv; T.tpLoc('market', 3, 3); g.actors.scan(g.now); const v = [...g.actors.live.values()].find((a) => !g.actors.hostileToPlayer(a) && a.e.role !== 'Fahrender Händler'); if (!v) return 'kein Opfer';
+    g.onPlayerHitNpc(v, { result: 'hit', damage: 5 }); return g.W.crimes.length + ':' + g.W.crimes.at(-1).reported; });
+  console.log('Delikt:', crime);
+  ok(/^1:/.test(crime), 'Delikt erfasst');
+  // Besitz
+  await ev(() => { window.__sdv.W.player.cash = 5000; });
+  console.log(await ev(() => T.talk('Fahrender Händler')));
+  ok(await ev(() => T.pick('Immobilien')), 'Immobilien-Option');
+  await p.screenshot({ path: out + '/b12_besitz.png' });
+  ok(await ev(() => { const b = [...document.querySelectorAll('.panel button')].find((x) => (x.dataset.a || '').startsWith('buy:prop:market:dwelling')); if (!b) return false; b.click(); return !!window.__sdv.W.properties['prop:market:dwelling']; }), 'Wohnung gekauft');
   console.log('Fehler im Browser:', errs.length ? errs.slice(0, 10).join(' | ') : 'keine');
   ok(errs.length === 0, 'keine Browserfehler');
   console.log(fails ? fails + ' FEHLER' : 'ALLE PASS');

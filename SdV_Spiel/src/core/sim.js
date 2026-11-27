@@ -4,6 +4,7 @@ import { addEvent, learn, DAY, dayOf, hourOf, relKey } from './world.js';
 import { marketPrice, clamp } from './rules.js';
 import { shortestPath } from './data.js';
 import { questEvent } from './quests.js';
+import { propertyDay } from './politics.js';
 
 const FOOD_KINDS = ['food', 'fish', 'fruit', 'meat'];
 const UNDEAD = /Zombie|Skelett|Ghul|Fleischmutant/;
@@ -276,6 +277,7 @@ function weatherTick(D, W) {
 
 // ---------------------------------------------------------------- Karriere (taeglich)
 function careerTick(D, W) {
+  propertyDay(D, W);
   for (const e of Object.values(W.entities)) {
     if (!e.alive || !e.named || e.unique) continue;
     const score = e.successes * 3 + e.skill / 10 + e.loyalty / 20 - e.failures * 2;

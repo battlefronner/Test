@@ -5,6 +5,7 @@ import { makeFighter, startAttack, startBlock, stopBlock, update as updFighter, 
 import { decide, canSee, reactionTime } from '../core/ai.js';
 import { materialize, hourOf } from '../core/world.js';
 import { UNDEAD } from '../core/sim.js';
+import { wanted } from '../core/politics.js';
 const THREE = window.THREE;
 
 // Fraktionsoptik als Implementierungsdefault (10_ART): Farben/Silhouetten, keine Logos
@@ -119,6 +120,9 @@ export class Actors {
     const W = this.W, e = a.e;
     if (e.hostile || e.spar) return true;
     if (UNDEAD.test(e.role)) return W.flags.active_plague;
+    // Verhaftungsversuch: Wachen der zustaendigen Kontrolle bei schwerem bekanntem Delikt (02: Recht)
+    const L = W.locations[W.player.location];
+    if (L && L.controller === e.faction && a.p.ai_role !== 'civilian' && a.p.ai_role !== 'merchant' && wanted(W, e.faction)) return true;
     return (W.player.rep[e.faction] || 0) <= -50;
   }
 
