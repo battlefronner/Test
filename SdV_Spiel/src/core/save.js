@@ -28,6 +28,8 @@ export function migrate(W, fromSchema) {
   W.properties = W.properties || {};
   W.crimes = W.crimes || [];
   W.recoverable = W.recoverable || [];
+  W.units = W.units || {};
+  W.eventState = W.eventState || {};
   W.content = CONTENT_VERSION;
   return W;
 }

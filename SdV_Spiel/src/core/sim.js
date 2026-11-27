@@ -5,6 +5,8 @@ import { marketPrice, clamp } from './rules.js';
 import { shortestPath } from './data.js';
 import { questEvent } from './quests.js';
 import { propertyDay } from './politics.js';
+import { ecologyDay, eventHourTick } from './living.js';
+import { retinueDay } from './military.js';
 
 const FOOD_KINDS = ['food', 'fish', 'fruit', 'meat'];
 const UNDEAD = /Zombie|Skelett|Ghul|Fleischmutant/;
@@ -114,6 +116,7 @@ export function deliverInfo(D, W, playerLocation) {
 const isSoldierRole = (p) => p && !['civilian', 'merchant', 'worker', 'animal', 'plant'].includes(p.ai_role);
 
 function ecoTick(D, W) {
+  eventHourTick(D, W);
   const E = D.sim.economy;
   const weatherF = { clear: 1, cloud: 0.95, rain: 0.85, fog: 0.9 }[W.weather.state] || 1;
   for (const [id, L] of Object.entries(W.locations)) {
@@ -278,6 +281,8 @@ function weatherTick(D, W) {
 // ---------------------------------------------------------------- Karriere (taeglich)
 function careerTick(D, W) {
   propertyDay(D, W);
+  ecologyDay(D, W);
+  retinueDay(D, W);
   for (const e of Object.values(W.entities)) {
     if (!e.alive || !e.named || e.unique) continue;
     const score = e.successes * 3 + e.skill / 10 + e.loyalty / 20 - e.failures * 2;

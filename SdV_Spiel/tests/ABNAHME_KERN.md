@@ -1,8 +1,8 @@
 # Abnahmetests v17 – Kern-Ebene (Browser-Projekt)
 
-Befehl: `node tests/acceptance.mjs` · Node v22.23.5 · 2026-11-27T22:22:39.278Z
+Befehl: `node tests/acceptance.mjs` · Node v22.23.5 · 2026-11-27T22:36:27.633Z
 
-**31 PASS · 0 FAIL · 10 NOT_RUN** (von 41)
+**35 PASS · 3 PARTIAL · 0 FAIL · 3 NOT_RUN** (von 41)
 
 Kern-Ebene bedeutet: Spiellogik ohne Darstellung. Darstellungsbezogene Teile (z. B. Kamera-Sichtlinie) werden im Browser-Spieltest geprueft.
 
@@ -30,20 +30,20 @@ Kern-Ebene bedeutet: Spiellogik ohne Darstellung. Darstellungsbezogene Teile (z.
 | T020 | M3 | Property | PASS | 9 |  |
 | T021 | M3 | Law | PASS | 6 |  |
 | T022 | M3 | Craft | PASS | 4 |  |
-| T023 | M4 | Tactics | NOT_RUN | 0 | M4 Taktik folgt |
-| T024 | M4 | Battle | NOT_RUN | 0 | M4 Schlacht folgt |
+| T023 | M4 | Tactics | PASS | 7 |  |
+| T024 | M4 | Battle | PASS | 7 |  |
 | T025 | M4 | Diplomacy | PASS | 4 |  |
 | T026 | M4 | Succession | PASS | 4 |  |
 | T027 | M4 | Siege | PASS | 6 |  |
-| T028 | M5 | Content | NOT_RUN | 0 | M5 Fraktionsinhalte folgen |
-| T029 | M5 | Ecology | NOT_RUN | 0 | M5 Oekologie folgt |
-| T030 | M5 | Events | NOT_RUN | 0 | M5 Ereignisse folgen |
-| T031 | M5 | Boss | NOT_RUN | 0 | M5 Bossvergleich braucht Spieltests |
+| T028 | M5 | Content | PARTIAL | 6 | Abschluss mit Abkuerzungen fuer Reise/Kampf; manuelles Durchspielen aller 57 steht aus |
+| T029 | M5 | Ecology | PASS | 4 |  |
+| T030 | M5 | Events | PASS | 7 |  |
+| T031 | M5 | Boss | PARTIAL | 6 | nur Bot-Vergleich; echte Spielerversuche sind ein manueller Test |
 | T032 | M6 | Story | PASS | 9 |  |
 | T033 | M6 | Endgame | PASS | 4 |  |
 | T034 | M6 | Endgame | PASS | 4 |  |
 | T035 | M6 | Endgame | PASS | 3 |  |
-| T036 | M6 | Ritual | NOT_RUN | 0 | M6 Ritual folgt |
+| T036 | M6 | Ritual | PARTIAL | 7 | Kernlogik; Darstellung in beiden Kameras wird im Browser-Test geprueft |
 | T037 | M7 | Performance | NOT_RUN | 0 | M7 Leistungsmessung im Browser folgt |
 | T038 | M7 | Release | NOT_RUN | 0 | M7 Release-Paket folgt |
 | T039 | M7 | Regression | PASS | 6 |  |

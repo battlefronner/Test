@@ -15,6 +15,10 @@ import { startRecipe, cancelRecipe, finishRecipe } from '../src/core/craft.js';
 import { materialize, learn, knows, relKey, addEvent, DAY } from '../src/core/world.js';
 import { checksum } from '../src/core/rng.js';
 import * as PO from '../src/core/politics.js';
+import * as MI from '../src/core/military.js';
+import * as LV from '../src/core/living.js';
+import { execSync } from 'child_process';
+import { ensureRole } from '../src/core/world.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const D = await loadData(async (f) => JSON.parse(fs.readFileSync(path.join(here, '..', 'data', f), 'utf8')));
@@ -27,11 +31,12 @@ function T(id, fn) {
   try {
     const r = fn(check);
     if (r && r.notRun) { status = 'NOT_RUN'; note = r.notRun; }
+    else if (r && r.partial) { status = checks.length && checks.every((c) => c.ok) ? 'PARTIAL' : 'FAIL'; note = r.partial; }
     else status = checks.length && checks.every((c) => c.ok) ? 'PASS' : 'FAIL';
   } catch (e) { status = 'FAIL'; note = 'Ausnahme: ' + e.message; }
   const failed = checks.filter((c) => !c.ok).map((c) => c.what);
   results.push({ id, milestone: spec.milestone, domain: spec.domain, status, checks: checks.length, failed, note, expected: spec.expected });
-  console.log((status === 'PASS' ? '[PASS]   ' : status === 'NOT_RUN' ? '[NOT_RUN]' : '[FAIL]   ') + ' ' + id + ' ' + spec.domain + (note ? ' – ' + note : '') + (failed.length ? ' – ' + failed.join('; ') : ''));
+  console.log((status === 'PASS' ? '[PASS]   ' : status === 'NOT_RUN' ? '[NOT_RUN]' : status === 'PARTIAL' ? '[PARTIAL]' : '[FAIL]   ') + ' ' + id + ' ' + spec.domain + (note ? ' – ' + note : '') + (failed.length ? ' – ' + failed.join('; ') : ''));
 }
 const hashWorld = (W) => checksum(JSON.stringify({ t: W.time, f: W.flags, l: W.locations, q: W.quests, p: W.player, e: W.events.map((e) => e.key || e.type), n: Object.keys(W.entities).length, rel: W.relations }));
 const roundtrip = (W) => deserialize(serialize(W)).W;
@@ -512,19 +517,148 @@ T('T050', (check) => {
   check(r.interrupted ? W.player.location === null : W.player.location === 'miliz_hq', 'Ankunft oder Ueberfall unterwegs');
 });
 
-const later = { T023: 'M4 Taktik folgt', T024: 'M4 Schlacht folgt',
-  T028: 'M5 Fraktionsinhalte folgen', T029: 'M5 Oekologie folgt', T030: 'M5 Ereignisse folgen', T031: 'M5 Bossvergleich braucht Spieltests',
-  T036: 'M6 Ritual folgt', T037: 'M7 Leistungsmessung im Browser folgt', T038: 'M7 Release-Paket folgt', T040: 'M7 Tastenbelegung/Zugaenglichkeit folgt' };
+T('T023', (check) => {
+  const W = newGame(D, 23);
+  materialize(D, W, 'miliz_hq', 10);
+  const ids = Object.values(W.entities).filter((e) => e.faction === 17 && e.alive).slice(0, 6).map((e) => e.id);
+  const u = MI.createUnit(D, W, 17, ids);
+  check(u.roster.length >= 2, 'Einheit aus bestehenden Personen (' + u.roster.length + ')');
+  const r = MI.issueOrder(D, W, u.id, 'retreat', { commanderPos: { x: 0, y: 0 }, unitPos: { x: 50, y: 0 }, now: 10 });
+  check(r.ok && r.delay >= 1 && r.delay <= 3 && r.via === 'signal', 'Signal mit 1-3 s Verzoegerung (' + r.delay.toFixed(2) + ')');
+  check(MI.tacticalStep(W, 100, true).length === 0 && u.order.type === 'hold', 'taktische Pause fuehrt nichts aus');
+  check(MI.tacticalStep(W, 10.5, false).length === 0, 'vor Ablauf der Verzoegerung nichts');
+  MI.tacticalStep(W, 14, false);
+  check(u.order.type === 'retreat', 'Befehl nach Fortsetzen ausgefuehrt');
+  check(!MI.issueOrder(D, W, u.id, 'attack', { target: 'ent:verdeckt', visibleTargets: [], commanderPos: { x: 0, y: 0 }, unitPos: { x: 0, y: 0 }, now: 20 }).ok, 'kein Angriff auf unbeobachtetes Ziel');
+  const far = MI.issueOrder(D, W, u.id, 'hold', { commanderPos: { x: 0, y: 0 }, unitPos: { x: 1000, y: 0 }, now: 20 });
+  check(far.via === 'messenger' && far.delay > 100, 'ausser Reichweite per Bote (' + Math.round(far.delay) + ' s)');
+});
+T('T024', (check) => {
+  const W = newGame(D, 24);
+  materialize(D, W, 'miliz_hq', 12); materialize(D, W, 'prison', 12);
+  const a = MI.createUnit(D, W, 17, Object.values(W.entities).filter((e) => e.faction === 17 && e.alive && !e.mandatory).map((e) => e.id));
+  const b = MI.createUnit(D, W, 13, Object.values(W.entities).filter((e) => e.faction === 13 && e.alive && !e.mandatory).map((e) => e.id));
+  check(a.roster.length >= 3 && b.roster.length >= 3, 'zwei Einheiten (' + a.roster.length + '/' + b.roster.length + ')');
+  for (let i = 0; i < 3; i++) MI.battleRound(D, W, a.id, b.id, 'r' + i);
+  const localIds = MI.localize(W, a.id);
+  check(localIds.every((id) => a.roster.includes(id)), 'lokale Akteure sind dieselben Records');
+  if (localIds[0]) { MI.killEntity(W, localIds[0], 'local'); check(!MI.killEntity(W, localIds[0], 'aggregate'), 'kein doppelter Tod'); }
+  MI.battleRound(D, W, a.id, b.id, 'local');
+  check((W.deathLog || []).filter((d) => a.roster.includes(d.id) && d.cause === 'aggregate:local').length === 0, 'lokale Einheit nicht zusaetzlich aggregiert verbucht');
+  MI.aggregate(W, a.id);
+  for (let i = 0; i < 4; i++) MI.battleRound(D, W, a.id, b.id, 'z' + i);
+  const ids = (W.deathLog || []).map((d) => d.id);
+  check(ids.length > 0, 'Verluste verbucht (' + ids.length + ')');
+  check(new Set(ids).size === ids.length, 'jede Person hoechstens einmal tot');
+  check(ids.every((id) => W.entities[id].history.some((h) => h.what === 'gefallen')), 'Historie bleibt erhalten');
+});
+T('T028', (check) => {
+  const fq = D.quests.filter((q) => /^F\d\d/.test(q.id));
+  check(fq.length === 57, '57 Fraktionsauftraege (' + fq.length + ')');
+  check(fq.every((q) => D.factionById.has(q.faction_id)), 'nur bestehende Fraktionen');
+  const W = newGame(D, 28);
+  for (const q of fq) ensureRole(D, W, q.giver_role, q.offer_location);
+  check(fq.every((q) => Object.values(W.entities).some((e) => e.role === q.giver_role && e.alive)), 'jeder Questgeber als bestehende Rolle verfuegbar');
+  const fx = new Set(D.raw.quests.required_fixtures.map((f) => f.id));
+  const needs = fq.flatMap((q) => q.steps.filter((s) => ['inspect', 'retrieve', 'interact'].includes(s.event)).map((s) => s.args.object));
+  check(needs.every((o) => fx.has(o)), 'alle Questobjekte definiert');
+  const out = (() => { try { return execSync('node ' + path.join(here, 'allquests.mjs'), { encoding: 'utf8' }); } catch (e) { return e.stdout || ''; } })();
+  check(/Abgeschlossen: 70\/70/.test(out), 'alle Auftraege ueber Interaktionsschicht abschliessbar (' + (out.match(/Abgeschlossen: \d+\/\d+/) || ['?'])[0] + ')');
+  const W2 = newGame(D, 29); PO.setController(D, W2, 'merc_hq', 13);
+  check(PO.activeOfferLocation(D, W2, D.questById.get('F12')) !== 'merc_hq' || W2.factions[12].hq === null, 'Auftrag folgt dem verlegten Sitz');
+  return { partial: 'Abschluss mit Abkuerzungen fuer Reise/Kampf; manuelles Durchspielen aller 57 steht aus' };
+});
+T('T029', (check) => {
+  const W = newGame(D, 29);
+  const ids = new Set([...D.raw.ecology.animals, ...D.raw.ecology.plants].map((x) => x.id));
+  const loc = Object.keys(W.ecology.animals)[0], an = Object.keys(W.ecology.animals[loc])[0];
+  const ploc = Object.keys(W.ecology.plants)[0], pl = Object.keys(W.ecology.plants[ploc])[0];
+  let hunted = 0, harvested = 0, blocked = 0;
+  for (let d = 0; d < 30; d++) {
+    if (LV.hunt(D, W, loc, an).ok) hunted++;
+    const h = LV.harvest(D, W, ploc, pl); if (h.ok) harvested++; else blocked++;
+    advanceTime(D, W, DAY);
+  }
+  const all = Object.values(W.ecology.animals).flatMap((p) => Object.keys(p)).concat(Object.values(W.ecology.plants).flatMap((p) => Object.keys(p)));
+  check(all.length > 0 && all.every((id) => ids.has(id)), 'nur freigegebene Arten (' + all.length + ' Bestaende)');
+  check(Object.values(W.ecology.animals).every((p) => Object.entries(p).every(([id, n]) => n >= 0 && n <= D.raw.ecology.animals.find((a) => a.id === id).per_square_km_budget)), 'Bestaende begrenzt');
+  check(hunted > 0 && harvested > 0 && blocked > 0, 'Jagd/Ernte mit Nachwachszeit (' + hunted + ' Jagd, ' + harvested + ' Ernte, ' + blocked + ' gesperrt)');
+  check(!D.quests.some((q) => q.steps.some((s) => /animal|fauna|hunt/i.test(JSON.stringify(s.args)))), 'keine verpflichtende Fauna-Bekaempfung');
+});
+T('T030', (check) => {
+  const W = newGame(D, 30);
+  W.player.location = 'start';
+  const mloc = [...D.economyByLoc.keys()].find((l) => D.economyByLoc.get(l).market_open && LV.merchantsAt(D, W, l) >= 2);
+  check(!!mloc, 'Markt mit >= 2 Haendlern vorhanden (' + mloc + ')');
+  advanceTime(D, W, 3600 * 2);
+  check(LV.eventToday(W, 'market', mloc) === 'held', 'Markt findet statt');
+  W.locations[mloc].safety = 20;
+  advanceTime(D, W, DAY);
+  check(LV.eventToday(W, 'market', mloc) === 'cancelled', 'bei Sicherheit < 35 abgesagt');
+  const ev = W.events.find((e) => e.type === 'event_cancelled' && e.location === mloc);
+  check(ev && /Sicherheit/.test(ev.reason), 'Absage begruendet');
+  const known = () => Object.keys(W.knowledge).some((k) => k.includes(ev.id));
+  check(!known(), 'Spieler weiss es nicht ohne Nachricht');
+  advanceTime(D, W, 3 * 3600, { playerLocation: mloc }); deliverInfo(D, W, mloc);
+  check(known(), 'Kenntnis erst nach Nachricht am Ort');
+  const W2 = newGame(D, 31); advanceTime(D, W2, 2 * DAY + 8 * 3600);
+  check(['held', 'cancelled'].includes(LV.eventToday(W2, 'arena', 'aetherdom')), 'Arena an Tag 3 geprueft (' + LV.eventToday(W2, 'arena', 'aetherdom') + ')');
+});
+T('T031', (check) => {
+  const byName = (n) => D.profiles.find((p) => p.name === n);
+  const duel = (pa, pb, seed) => {
+    const mk = (p, id, x) => makeFighter(D, { id: id + seed, x, y: 0, yaw: x < 0 ? Math.PI / 2 : -Math.PI / 2, hp: p.hp, stamina: p.stamina, weaponId: p.weapon_id, armorId: p.armor_id, shieldId: p.shield_id, combatSkill: p.combat_skill, poiseBonus: p.poise_bonus || 0, construct: p.body_kind === 'construct', tier: p.runtime_balance_tier });
+    const A = mk(pa, 'a', -1), B = mk(pb, 'b', 1);
+    let rs = seed * 7919; const rnd = () => ((rs = (rs * 9301 + 49297) % 233280) / 233280);
+    for (let t = 0, now = 0; t < 8000; t++, now += 0.05) {
+      for (const [F, O] of [[A, B], [B, A]]) {
+        update(D, F, 0.05, now, { onActive: () => { receiveHit(D, O, meleeHit(D, F), now, F); } });
+        const w = D.weaponById.get(F.weaponId); if (w.kind === 'ranged' && !F.loaded && F.state === 'idle') F.loaded = true;
+        if (F.state === 'idle' && rnd() < 0.08) { if (rnd() < 0.25) startBlock(D, F, now); else startAttack(D, F, rnd() < 0.2, now); }
+        else if (F.state === 'block' && rnd() < 0.2) F.state = 'idle';
+      }
+      if (A.state === 'downed' || B.state === 'downed') return A.state === 'downed' ? 'b' : 'a';
+    }
+    return A.hp / A.hpMax > B.hp / B.hpMax ? 'a' : 'b';
+  };
+  const rate = (a, b, n = 24) => { let w = 0; for (let i = 1; i <= n; i++) if (duel(byName(a), byName(b), i) === 'a') w++; return w / n; };
+  const r1 = rate('Milizsoldat', 'Zombie'), r2 = rate('Gardist', 'Milizsoldat'), r3 = rate('Präfekt der Eisenwacht', 'Gardist'), r4 = rate('Blut-Berserker', 'Präfekt der Eisenwacht'), r5 = rate('Torwächter-Golem', 'Kommandant der Garde');
+  check(r1 >= 0.6, 'Milizsoldat (3,5) > Zombie (1): ' + r1.toFixed(2));
+  check(r2 >= 0.6, 'Gardist (7) > Milizsoldat (3,5): ' + r2.toFixed(2));
+  check(r3 >= 0.5, 'Praefekt (8,9) >= Gardist (7): ' + r3.toFixed(2));
+  check(r4 >= 0.75, 'Blut-Berserker (10) aussergewoehnlich stark vs Praefekt: ' + r4.toFixed(2));
+  check(r5 >= 0.75, 'Torwaechter-Golem (10) aussergewoehnlich stark vs Kommandant (8): ' + r5.toFixed(2));
+  const W = newGame(D, 31), hp0 = byName('Zombie').hp; W.player.level = 30;
+  check(byName('Zombie').hp === hp0 && D.profiles.every((p) => !('level_scaling' in p)), 'keine Skalierung mit Spielerstufe');
+  return { partial: 'nur Bot-Vergleich; echte Spielerversuche sind ein manueller Test' };
+});
+T('T036', (check) => {
+  const W = newGame(D, 36);
+  check(!LV.performRitual(D, W, { confirm: true }).ok, 'ohne Voraussetzungen gesperrt');
+  W.player.rep[9] = 85; W.flags.shadow_ritual_access = true; W.player.skills.twohand = 92;
+  W.quests.F09_3.status = ST.DONE; W.quests.Q06.status = ST.DONE;
+  W.population.shadow = W.population.shadow || {}; const sp = D.profiles.find((p) => p.faction_id === 9 && p.enabled !== false && p.unique_cap !== 1); W.population.shadow[sp.id] = Math.max(5, W.population.shadow[sp.id] || 0);
+  const dead = Object.values(W.entities).find((e) => !e.unique); dead.alive = false; dead.status = 'dead';
+  check(LV.performRitual(D, W).needsConfirm, 'ausdrueckliche Bestaetigung noetig');
+  check(LV.performRitual(D, W, { confirm: true }).ok && W.player.transformed === 'blood_berserker', 'Verwandlung');
+  check(W.player.hpMax === 320 && W.player.staminaMax === 200 && W.player.trustModifier === -25, 'Werte laut Spezifikation');
+  check(!LV.performRitual(D, W, { confirm: true }).ok, 'nur einmal pro Kampagne');
+  check(!dead.alive, 'keine allgemeine NPC-Wiederbelebung');
+  check(Object.values(W.entities).filter((e) => e.role === 'Blut-Berserker').length <= 1, 'kein automatischer neuer Blut-Berserker-NPC');
+  return { partial: 'Kernlogik; Darstellung in beiden Kameras wird im Browser-Test geprueft' };
+});
+
+const later = { T037: 'M7 Leistungsmessung im Browser folgt', T038: 'M7 Release-Paket folgt', T040: 'M7 Tastenbelegung/Zugaenglichkeit folgt' };
 for (const [id, why] of Object.entries(later)) T(id, () => ({ notRun: why }));
 
 // ------------------------------------------------------------------ Bericht
 results.sort((a, b) => a.id.localeCompare(b.id));
 const count = (s) => results.filter((r) => r.status === s).length;
 const md = ['# Abnahmetests v17 – Kern-Ebene (Browser-Projekt)', '', 'Befehl: `node tests/acceptance.mjs` · Node ' + process.version + ' · ' + new Date().toISOString(), '',
-  `**${count('PASS')} PASS · ${count('FAIL')} FAIL · ${count('NOT_RUN')} NOT_RUN** (von ${results.length})`, '',
+  `**${count('PASS')} PASS · ${count('PARTIAL')} PARTIAL · ${count('FAIL')} FAIL · ${count('NOT_RUN')} NOT_RUN** (von ${results.length})`, '',
   'Kern-Ebene bedeutet: Spiellogik ohne Darstellung. Darstellungsbezogene Teile (z. B. Kamera-Sichtlinie) werden im Browser-Spieltest geprueft.', '',
   '| Test | M | Bereich | Ergebnis | Pruefungen | Hinweis |', '|---|---|---|---|---|---|',
   ...results.map((r) => `| ${r.id} | ${r.milestone} | ${r.domain} | ${r.status} | ${r.checks} | ${(r.note || r.failed.join('; ')).replace(/\|/g, '/')} |`)];
 fs.writeFileSync(path.join(here, 'ABNAHME_KERN.md'), md.join('\n') + '\n');
-console.log(`\n${count('PASS')} PASS, ${count('FAIL')} FAIL, ${count('NOT_RUN')} NOT_RUN`);
+console.log(`\n${count('PASS')} PASS, ${count('PARTIAL')} PARTIAL, ${count('FAIL')} FAIL, ${count('NOT_RUN')} NOT_RUN`);
 process.exit(count('FAIL') ? 1 : 0);
