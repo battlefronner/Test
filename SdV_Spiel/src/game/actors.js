@@ -113,8 +113,11 @@ export class Actors {
     if (a.e.location === 'schinder' && ug) h = ug.base;
     a.h.group.position.copy(toV(a.f.x, a.f.y, h));
     a.h.group.rotation.y = -a.f.yaw + Math.PI;
-    a.h.root.rotation.x = a.f.state === 'downed' ? -Math.PI / 2 : (a.h.hunch ? 0.32 : 0);
-    a.h.root.position.y = a.f.state === 'downed' ? 0.2 : 0;
+    // Zu-Boden-Gehen ueber ca. 0,6 s statt sofortigem Umkippen; Taumeln bei stagger
+    const tgt = a.f.state === 'downed' ? -Math.PI / 2 : (a.h.hunch ? 0.32 : 0) + (a.f.state === 'stagger' ? -0.25 : 0);
+    a.h.fall = a.h.fall ?? tgt; a.h.fall += (tgt - a.h.fall) * Math.min(1, 0.12);
+    a.h.root.rotation.x = a.h.fall;
+    a.h.root.position.y = a.f.state === 'downed' ? 0.2 * Math.min(1, -a.h.fall / (Math.PI / 2)) : 0;
   }
 
   hostileToPlayer(a) {

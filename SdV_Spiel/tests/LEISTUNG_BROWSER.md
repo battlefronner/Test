@@ -3,11 +3,11 @@
 Gemessen im Testcontainer: Chromium headless mit **Software-Rendering (SwiftShader)**, keine echte Grafikkarte. Die Zahlen sind deshalb kein Zielwert und sagen nichts über die Leistung auf einem Spiele-PC aus.
 
 - Renderer: ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)
-- Draw Calls: 221, Dreiecke: 60082
-- Bildzeit (Simulation + Darstellung inkl. GPU-Abschluss per gl.finish, 60 Bilder, Miliz-HQ): p50 3.9 ms, p95 11.7 ms, p99 14.4 ms
-- KI-Aktualisierung 80 Akteure: p50 0.3 ms, p95 2.3 ms
-- KI-Aktualisierung 160 Akteure: p50 0.4 ms, p95 2.8 ms
-- Speichern: p50 6.1 ms, max 8.0 ms, Größe 225 KB
+- Draw Calls: 222, Dreiecke: 61042
+- Bildzeit (Simulation + Darstellung inkl. GPU-Abschluss per gl.finish, 60 Bilder, Miliz-HQ): p50 4.3 ms, p95 12.3 ms, p99 13.9 ms
+- KI-Aktualisierung 80 Akteure: p50 0.3 ms, p95 1.6 ms
+- KI-Aktualisierung 160 Akteure: p50 0.8 ms, p95 2.5 ms
+- Speichern: p50 4.5 ms, max 9.6 ms, Größe 225 KB
 
 ## Prüfschritte
 - PASS Einstellungen mit Tastenbelegung

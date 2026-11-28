@@ -194,6 +194,10 @@ export class Player {
     this.h.group.position.copy(toV(f.x, f.y, this.z));
     this.h.group.rotation.y = -this.yaw + Math.PI;
     this.h.root.position.y = this.crouch ? -0.35 : 0;
+    // Ausweichrolle sichtbar (Verfolgerkamera) und Riposte-Hinweis nach erfolgreicher Parade
+    this.h.root.rotation.x = f.state === 'dodge' ? (this.dodgeDir && this.dodgeDir.back ? -1 : 1) * Math.sin(Math.min(1, f.t / this.D.combat.dodge_duration_s) * Math.PI) * 0.9 : 0;
+    if (f.riposte && !this._ripo) this.g.ui.notify('Riposte bereit: jetzt angreifen (×1,3)');
+    this._ripo = f.riposte;
     animate(this.h, this.moving, dt, f.state === 'windup' || f.state === 'active', f.state === 'block');
     this.updateCamera(dt);
   }

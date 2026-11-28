@@ -40,7 +40,7 @@ class Game {
     this.input = {}; this.now = 0; this.lastAuto = 0; this.fixtureMeshes = new Map(); this.tracers = [];
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.shadowMap.enabled = true;
-    this.renderer.outputEncoding = THREE.sRGBEncoding; this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.25;
+    this.renderer.outputEncoding = THREE.sRGBEncoding; this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.0;
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     document.body.prepend(this.renderer.domElement);
     this.camera = new THREE.PerspectiveCamera(80, innerWidth / innerHeight, 0.1, 3000);
@@ -622,14 +622,14 @@ class Game {
     const wf = { clear: 1, cloud: 0.75, rain: 0.55, fog: 0.6 }[W.weather.state] || 1;
     const ug = this.player.underground;
     const light = Math.min(1, day * 1.6); // Morgen/Abend nicht zu frueh dunkel
-    this.world.sun.intensity = ug ? 0 : (0.1 + 1.1 * light) * wf;
-    this.world.hemi.intensity = ug ? 0.45 : 0.45 + 0.55 * light * wf;
+    this.world.sun.intensity = ug ? 0 : (0.1 + 0.85 * light) * wf;
+    this.world.hemi.intensity = ug ? 0.45 : 0.4 + 0.35 * light * wf;
     if (this.world.amb) this.world.amb.intensity = ug ? 0.25 : 0.18 + 0.25 * light;
     const c = new THREE.Color().setHSL(0.08, 0.12, ug ? 0.02 : 0.03 + 0.3 * light * wf);
     S.background = c; S.fog.color = c;
     const su = this.sky.material.uniforms;
     su.night.value = ug ? 0 : 1 - light;
-    su.top.value.setHSL(0.6, 0.3, 0.02 + 0.32 * light * wf); su.bottom.value.copy(c);
+    su.top.value.setHSL(0.6, 0.35, 0.02 + 0.38 * light * wf); su.bottom.value.copy(c);
     su.sunDir.value.set(Math.cos((h - 6) / 12 * Math.PI), Math.sin((h - 6) / 12 * Math.PI), -0.4);
     this.sky.visible = !ug;
     // Fackeln an den naechsten Orten, nachts (Siedlungsorte, keine Wildnis)

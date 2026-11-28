@@ -109,6 +109,7 @@ export class WorldScene {
 
   build() {
     const D = this.D, S = this.scene;
+    if (!TEX.stone) makeTextures();
     S.background = new THREE.Color(0x6f675f);
     S.fog = new THREE.Fog(0x6f675f, 120, 900);
     this.hemi = new THREE.HemisphereLight(0x9a8c7c, 0x2a2018, 0.55); S.add(this.hemi);
@@ -131,7 +132,7 @@ export class WorldScene {
       const x = pos.getX(i) + size / 2, y = -pos.getZ(i) + size / 2;
       const h = this.T.height(x, y);
       pos.setXYZ(i, x, h, -y);
-      const c = !this.T.inside(x, y) ? [0.2, 0.25, 0.22] : inCity(x, y) ? [0.33, 0.31, 0.29] : y > 5600 ? [0.36, 0.38, 0.33] : y < 2000 ? [0.45, 0.4, 0.3] : [0.3, 0.36, 0.24];
+      const c = (!this.T.inside(x, y) ? [0.2, 0.25, 0.22] : inCity(x, y) ? [0.33, 0.31, 0.29] : y > 5600 ? [0.36, 0.38, 0.33] : y < 2000 ? [0.45, 0.4, 0.3] : [0.3, 0.36, 0.24]).map((v) => v * 0.6);
       col.push(...c);
     }
     geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
@@ -282,7 +283,112 @@ export class WorldScene {
         this.interactables.push({ id: 'schinder_stairs', kind: 'stairs', x: x - 6, y: y - 4, h: base + 0.6, label: 'Treppe hinauf (Kanaleingang)', data: { to: 'sewer' } });
         break;
       }
-      default: this.genericLocation(g, l);
+      default: if (!this.layout(g, l)) this.genericLocation(g, l);
+    }
+  }
+
+  // ---------------------------------------------------------------- Ortsaufbau nach world.json-"layout" (Greybox, generische Bauformen)
+  compound(g, x, y, w, d, h, color, gate = 6) {
+    this.wallWithGap(g, x, y - d / 2, w, 2, h, color, true, gate);
+    this.wallWithGap(g, x, y + d / 2, w, 2, h, color, true, 0);
+    this.wallWithGap(g, x - w / 2, y, d, 2, h, color, false, 0);
+    this.wallWithGap(g, x + w / 2, y, d, 2, h, color, false, 0);
+    for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) this.addBox(g, x + sx * w / 2, y + sy * d / 2, 5, 5, h + 3, color);
+  }
+  tower(g, x, y, r, h, color, roof = 0x3a2a24) {
+    const g0 = this.T.height(x, y);
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.08, h, 12), mat(color)); m.position.copy(toV(x, y, g0 + h / 2)); m.castShadow = m.receiveShadow = true; g.add(m);
+    const c = new THREE.Mesh(new THREE.ConeGeometry(r * 1.25, r * 1.6, 12), mat(roof, 0.92, 'roof')); c.position.copy(toV(x, y, g0 + h + r * 0.8)); c.castShadow = true; g.add(c);
+    this.colliders.push({ minX: x - r, maxX: x + r, minY: y - r, maxY: y + r, bottom: g0, top: g0 + h });
+  }
+  disc(g, x, y, r, color, lift = 0.05) {
+    const m = new THREE.Mesh(new THREE.CircleGeometry(r, 24), mat(color, 0.6, 'plain')); m.rotation.x = -Math.PI / 2; m.position.copy(toV(x, y, this.T.height(x, y) + lift)); m.receiveShadow = true; g.add(m); return m;
+  }
+  tent(g, x, y, r, color) {
+    const m = new THREE.Mesh(new THREE.ConeGeometry(r, r * 1.6, 8), mat(color)); m.position.copy(toV(x, y, this.T.height(x, y) + r * 0.8)); m.castShadow = true; g.add(m);
+    this.colliders.push({ minX: x - r * 0.7, maxX: x + r * 0.7, minY: y - r * 0.7, maxY: y + r * 0.7, bottom: this.T.height(x, y), top: this.T.height(x, y) + r * 1.6 });
+  }
+  trees(g, x, y, n, spread, seed = 1) {
+    for (let i = 0; i < n; i++) {
+      const a = (i * 2.399 + seed) % 6.283, r = spread * (0.3 + ((i * 7919 + seed * 13) % 100) / 140);
+      const tx = x + Math.sin(a) * r, ty = y + Math.cos(a) * r, h0 = this.T.height(tx, ty), hh = 5 + (i % 4) * 1.5;
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.3, hh * 0.45, 6), mat(0x4a3420)); trunk.position.copy(toV(tx, ty, h0 + hh * 0.22)); g.add(trunk);
+      const crown = new THREE.Mesh(new THREE.ConeGeometry(1.6 + (i % 3) * 0.5, hh * 0.75, 7), mat(i % 2 ? 0x2a3a22 : 0x34422a, 0.95, 'plain')); crown.position.copy(toV(tx, ty, h0 + hh * 0.6)); crown.castShadow = true; g.add(crown);
+    }
+  }
+  layout(g, l) {
+    const x = l.x_m, y = l.y_m, stone = 0x6a645c, dark = 0x4a4642;
+    switch (l.id) {
+      case 'harbor': { // Kaimauer, Gueterlager
+        this.addBox(g, x, y + 30, 90, 4, 3, 0x5a5650);
+        for (let i = 0; i < 3; i++) this.house(g, x - 30 + i * 30, y - 5, 20, 12, 1, 0x7a6a55, { door: 's' });
+        for (let i = 0; i < 8; i++) this.addBox(g, x - 35 + i * 10, y + 20, 1.6, 1.6, 1.4, 0x6a4a30, { solid: false });
+        return true;
+      }
+      case 'conclave': { // Kassenhalle, Tresor, kontrollierter Hof
+        this.compound(g, x, y, 80, 60, 8, 0x7a746a);
+        this.house(g, x, y + 12, 36, 20, 3, 0x8a8478, { door: 's', roofColor: 0x2a2a3a });
+        this.addBox(g, x + 28, y + 18, 10, 10, 6, dark);
+        return true;
+      }
+      case 'castle': { // Turm, innerer Hof, Audienz, Kaserne
+        this.compound(g, x, y, 140, 140, 14, 0x7a746c, 8);
+        this.tower(g, x, y + 20, 9, 38, 0x7a746c);
+        this.house(g, x - 35, y - 25, 30, 14, 2, 0x6a645c, { door: 'e' });
+        this.house(g, x + 30, y + 30, 26, 18, 2, 0x8a8478, { door: 's', roofColor: 0x5a1a14 });
+        for (const [dx, dy] of [[-70, -70], [70, -70], [-70, 70], [70, 70]]) this.tower(g, x + dx, y + dy, 5, 20, 0x7a746c);
+        return true;
+      }
+      case 'order': { // Halle, Behandlungsraum, Katakombenzugang
+        this.house(g, x, y + 10, 22, 44, 4, 0xa09888, { door: 's', roofColor: 0x3a3a44 });
+        this.tower(g, x, y + 36, 5, 26, 0xa09888, 0x3a3a44);
+        this.house(g, x + 24, y, 14, 12, 1, 0x9a9282, { door: 'w' });
+        this.addBox(g, x - 20, y - 12, 5, 5, 1.2, dark, { solid: false });
+        return true;
+      }
+      case 'court': { this.compound(g, x, y, 90, 70, 9, 0x5a5a5a); this.house(g, x, y + 10, 34, 24, 3, 0x6a6a6a, { door: 's', roofColor: 0x2a2a2a }); for (let i = 0; i < 4; i++) this.addBox(g, x + 25 + i * 4.5, y - 20, 4, 6, 3, 0x3a3a3a); return true; }
+      case 'guard': { this.compound(g, x, y, 80, 60, 8, 0x5a5a62); this.house(g, x - 20, y + 15, 26, 14, 2, 0x6a6a72, { door: 's' }); this.house(g, x + 22, y + 15, 22, 14, 2, 0x6a6a72, { door: 's' }); for (let i = 0; i < 5; i++) this.addBox(g, x - 15 + i * 7, y - 10, 0.4, 0.4, 1.8, 0x5a4020, { solid: false }); return true; }
+      case 'arkaneum': { this.compound(g, x, y, 80, 70, 8, 0x6a6474, 7); this.tower(g, x - 15, y + 15, 8, 30, 0x7a7484, 0x2a2a4a); this.house(g, x + 18, y + 10, 26, 20, 2, 0x7a7484, { door: 's', roofColor: 0x2a2a4a }); return true; }
+      case 'aetherdom': { // Oeffentliche Halle, Arena
+        this.disc(g, x, y - 5, 22, 0x8a7a5a);
+        for (let i = 0; i < 20; i++) { const a = i / 20 * Math.PI * 2; if (i === 15) continue; this.addBox(g, x + Math.sin(a) * 24, y - 5 + Math.cos(a) * 24, 7.5, 2, 2.2 + (i % 2), 0xb8b0a0, { yaw: -a }); }
+        this.house(g, x, y + 34, 34, 16, 3, 0xc0b8a8, { door: 's', roofColor: 0x5a6a8a });
+        return true;
+      }
+      case 'shadow': { // Ruinenhof, versteckte Kammern, Blutbecken
+        for (let i = 0; i < 9; i++) this.addBox(g, x - 24 + (i % 3) * 22, y - 20 + Math.floor(i / 3) * 18, 6 + (i % 3), 1.4, 1.5 + (i % 4) * 1.4, 0x3a3634);
+        this.disc(g, x, y + 4, 5.5, 0x3a0606, 0.08); this.disc(g, x, y + 4, 6.4, 0x2a2624, 0.04);
+        this.house(g, x + 20, y + 18, 12, 10, 1, 0x3a3634, { door: 'w', roofColor: 0x1a1414 });
+        return true;
+      }
+      case 'library': { this.house(g, x, y, 28, 18, 2, 0x5a524a, { door: 's', roofColor: 0x2a2420 }); for (let i = 0; i < 6; i++) this.addBox(g, x - 10 + i * 4, y + 4, 0.6, 3, 2.6, 0x4a3420); for (let i = 0; i < 5; i++) this.addBox(g, x - 30 + i * 12, y - 16, 5, 1.2, 1 + (i % 3), 0x4a4440); return true; }
+      case 'machine': { this.compound(g, x, y, 90, 70, 9, 0x5a5650, 10); this.house(g, x, y + 12, 44, 24, 3, 0x6a645c, { door: 's', roofColor: 0x3a3a3a }); for (let i = 0; i < 4; i++) this.addBox(g, x - 30 + i * 8, y - 18, 5, 5, 3, 0x5a4a3a); this.tower(g, x + 34, y + 25, 2, 18, 0x4a4440, 0x2a2a2a); return true; }
+      case 'graf': { this.compound(g, x, y, 100, 80, 9, 0x5a4a40, 7); this.house(g, x, y + 18, 40, 20, 3, 0x6a5a4a, { door: 's', roofColor: 0x3a1a14 }); this.house(g, x - 32, y - 18, 18, 12, 1, 0x6a5040, { door: 'e' }); this.tower(g, x + 40, y + 30, 5, 20, 0x5a4a40); return true; }
+      case 'barbaren': { for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283; this.tent(g, x + Math.sin(a) * 28, y + Math.cos(a) * 28, 3.5, 0x6a5038); } this.disc(g, x, y, 4, 0x2a2018); this.trees(g, x, y, 14, 70, 3); return true; }
+      case 'durnach': { this.compound(g, x, y, 90, 70, 6, 0xa89070, 10); for (let i = 0; i < 8; i++) this.addBox(g, x - 28 + (i % 4) * 18, y - 8 + Math.floor(i / 4) * 16, 6, 4, 2.6, 0x8a6a40); this.house(g, x, y + 24, 40, 14, 2, 0xb09a78, { door: 's', roofColor: 0x7a5a30 }); return true; }
+      case 'forge': { this.compound(g, x, y, 80, 60, 10, 0x4a4440, 12); this.house(g, x, y + 10, 36, 26, 3, 0x5a524a, { door: 's', roofColor: 0x2a2420 }); this.tower(g, x + 12, y + 18, 2.5, 22, 0x3a3430, 0x1a1414); for (let i = 0; i < 6; i++) this.addBox(g, x - 30 + i * 5, y - 20, 4, 4, 1.5 + (i % 2), 0x2a2420, { solid: false }); return true; }
+      case 'crypt': { // Abgelegene Anlage; Werkstatt im Innern (Teilzone "workshop" <= 15 m)
+        this.compound(g, x, y, 70, 60, 5, 0x4a4842, 6);
+        this.house(g, x, y + 2, 26, 20, 2, 0x3e3c38, { door: 's', roofColor: 0x1e1c1a });
+        for (let i = 0; i < 10; i++) this.addBox(g, x - 28 + (i % 5) * 12, y - 22 + Math.floor(i / 5) * 6, 1.2, 0.4, 1.4, 0x5a5850, { solid: false });
+        this.addBox(g, x - 4, y + 8, 3, 1.4, 1, 0x4a2a1a, { solid: false });
+        const lamp = new THREE.PointLight(0x7aff9a, 0.8, 18); lamp.position.copy(toV(x, y + 2, this.T.height(x, y) + 3)); g.add(lamp);
+        return true;
+      }
+      case 'ruin_court': { for (let i = 0; i < 12; i++) this.addBox(g, x - 26 + (i % 4) * 17, y - 18 + Math.floor(i / 4) * 16, 5 + (i % 3) * 2, 1.2, 1 + (i % 4) * 1.6, 0x5a5550); this.facade(g, x + 22, y + 20, 10, 8, 2, 0x4a4642); return true; }
+      case 'village_w': case 'village_n': case 'village_s': case 'village_e': {
+        for (let i = 0; i < 14; i++) { const a = i * 2.4, r = 18 + (i % 5) * 8, hx = x + Math.sin(a) * r, hy = y + Math.cos(a) * r; if (i % 2 === 0) this.house(g, hx, hy, 8, 7, 1, 0x8a7a62, { door: 's' }); else this.facade(g, hx, hy, 7, 6, 1, 0x7a6a55); }
+        this.tower(g, x, y, 1.2, 1.1, 0x5a5650, 0x4a3420); // Brunnen
+        this.trees(g, x, y, 10, 90, l.id.length);
+        return true;
+      }
+      case 'wood': case 'marsh': case 'north_pass': case 'south_hills': {
+        this.trees(g, x, y, l.id === 'wood' ? 40 : l.id === 'marsh' ? 18 : 10, l.id === 'wood' ? 120 : 80, l.id.length);
+        if (l.id === 'marsh') for (let i = 0; i < 6; i++) this.disc(g, x - 30 + i * 12, y + ((i * 17) % 30) - 15, 4 + (i % 3), 0x2a3428, 0.08);
+        if (l.id !== 'wood' && l.id !== 'marsh') for (let i = 0; i < 8; i++) this.addBox(g, x - 30 + i * 9, y + ((i * 13) % 20) - 10, 3 + (i % 3), 3, 1.5 + (i % 3), 0x6a6458);
+        return true;
+      }
+      default: return false;
     }
   }
 
