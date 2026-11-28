@@ -218,11 +218,19 @@ export class Actors {
       const t = a.target.f; const dx = f.x - t.x, dy = f.y - t.y, d = Math.hypot(dx, dy) || 1;
       go(f.x + dx / d * 10, f.y + dy / d * 10, a.run, 0);
     } else {
-      // Routine: am Posten bleiben oder in der Naehe umhergehen
+      // Routine nach 06-Tagesplan: Arbeit am Platz, 18-22 Uhr Treffpunkt am Ortszentrum (Taverne/Feuer),
+      // Ruhe/Vorbereitung langsam am Heim, Soldaten patrouillieren zwischen zwei Punkten.
+      const routine = (a.intent || '').split(':')[1] || 'work';
+      const civ = ['civilian', 'merchant', 'worker'].includes(a.p.ai_role);
       if (!a.wander || now > a.wander.until) {
-        const r = a.e.mandatory ? 2 : 8;
-        a.wander = { x: a.home.x + (Math.random() - 0.5) * r * 2, y: a.home.y + (Math.random() - 0.5) * r * 2, until: now + 6 + Math.random() * 8 };
+        const L = this.D.locationById.get(a.e.location) || { x_m: a.home.x, y_m: a.home.y };
+        let cx = a.home.x, cy = a.home.y, r = a.e.mandatory ? 2 : 8, stay = 6 + Math.random() * 8;
+        if (routine === 'social' && civ && !a.e.mandatory) { cx = L.x_m + 4; cy = L.y_m - 6; r = 5; stay = 15; }
+        else if ((routine === 'rest' || routine === 'prepare') && !a.e.mandatory) { r = 3; stay = 12; }
+        else if (!civ && !a.e.mandatory && !a.e.following) { a.patrol = !a.patrol; cx = a.home.x + (a.patrol ? 12 : -12); cy = a.home.y + (a.patrol ? 6 : -6); r = 2; stay = 10; }
+        a.wander = { x: cx + (Math.random() - 0.5) * r * 2, y: cy + (Math.random() - 0.5) * r * 2, until: now + stay };
       }
+      a.routine = routine;
       go(a.wander.x, a.wander.y, a.speed * 0.6, 0.5);
     }
   }

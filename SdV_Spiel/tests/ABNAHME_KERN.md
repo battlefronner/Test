@@ -1,6 +1,6 @@
 # Abnahmetests v17 – Kern-Ebene (Browser-Projekt)
 
-Befehl: `node tests/acceptance.mjs` · Node v22.23.5 · 2026-11-28T02:44:38.087Z
+Befehl: `node tests/acceptance.mjs` · Node v22.23.5 · 2026-11-28T07:41:34.355Z
 
 **36 PASS · 5 PARTIAL · 0 FAIL · 0 NOT_RUN** (von 41)
 
