@@ -64,6 +64,7 @@ class Game {
     this.W.player.difficulty = this.settings.difficulty;
     this.begin();
     this.ui.notify('Vor dir liegt die Metropole. Folge dem Weg nach Osten zum Westtor.');
+    if (this.settings.hints !== false) this.hintQueue = ['Bewegen: WASD · Sprinten: Shift · Springen: Leertaste', 'Angriff: linke Maustaste (halten = schwer) · Block: rechte Maustaste, antippen = Parade', 'Interagieren/Sprechen: E · Waffe ziehen: F · Perspektive: V', 'Journal: J · Karte und Reisen: M · Inventar: I · Sammeln: H · Taktik: Tab', 'Schnellspeichern: K · Laden: L · Pause/Einstellungen: Esc (Hinweise dort abschaltbar)'];
   }
   begin() {
     if (this.actors) this.actors.clear();
@@ -571,6 +572,7 @@ class Game {
       questTick(D, W, W.player.location, dt, { detected: [...this.actors.live.values()].some((a) => a.engagedPlayer && a.intent === 'engage') });
       if ((this._qt = (this._qt || 0) + dt) > 1) { this._qt = 0; this.afterQuestChange(); this.syncFixtures(); if (W.flags.q01_recovery_requested && !W.flags.militia_recovery_arrived && W.time >= W.flags.q01_recovery_eta && W.player.location === 'west_farm') { W.flags.militia_recovery_arrived = true; this.ui.notify('Der Bergungstrupp der Miliz ist am Westhof eingetroffen.'); } }
       if (this.now - this.lastAuto > 300) { this.autosave(); this.lastAuto = this.now; }
+      if (this.hintQueue && this.hintQueue.length && this.now - (this._hintT || 0) > 6) { this._hintT = this.now; this.ui.notify(this.hintQueue.shift()); }
       if (f.state === 'downed') this.handleDefeat();
       // Interaktionshinweis
       const c = this.ui.panel ? null : this.candidates();

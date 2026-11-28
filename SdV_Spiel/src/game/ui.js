@@ -344,6 +344,7 @@ export class UI {
       '<div class="row"><span>Grafik</span><select data-k="quality"><option value="low">niedrig</option><option value="mid">mittel</option><option value="high">hoch</option></select></div>' +
       '<div class="row"><span>Lautstärke</span><input type="range" min="0" max="1" step="0.05" value="' + s.volume + '" data-k="volume"></div>' +
       '<div class="row"><span>Schwierigkeit</span><select data-k="difficulty"><option value="easy">leicht</option><option value="normal">normal</option><option value="hard">schwer</option></select></div>' +
+      '<div class="row"><span>Einstiegshinweise bei neuem Spiel</span><input type="checkbox" id="set-hints" data-k="hints"' + (s.hints !== false ? ' checked' : '') + '></div>' +
       '<div class="row"><span>Untertitel / Hinweise groß</span><input type="checkbox" data-k="bigText"' + (s.bigText ? ' checked' : '') + '></div>' +
       '<div class="dim">Tasten: WASD, Shift Sprint, C Ducken, Leertaste Springen, LMT Angriff (halten = schwer), RMT Block (antippen = Parade), Alt Ausweichen, R Laden, F Waffe ziehen, E Interagieren (halten bei Vorgängen), V Perspektive, Q Zauber wählen, X Zauber wirken, M Karte, J Journal, I Inventar, K Schnellspeichern, L Schnellladen, Esc Pause.</div>' +
       '<h3>Tastenbelegung</h3><div class="dim">Klicke eine Aktion und drücke dann die neue Taste. Esc bleibt Pause. Gamepad wird automatisch erkannt.</div>' +

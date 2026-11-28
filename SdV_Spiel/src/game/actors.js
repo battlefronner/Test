@@ -2,7 +2,7 @@
 // als Figuren dargestellt (Hysterese 230 m, 10 s). Kampf ueber dasselbe Kernmodell wie der Spieler.
 import { mat, toV } from './scene.js';
 import { TEX, makeTextures } from './look.js';
-import { makeFighter, startAttack, startBlock, stopBlock, update as updFighter, meleeHit, receiveHit, weaponOf } from '../core/combat.js';
+import { makeFighter, startAttack, startBlock, stopBlock, startReload, startCast, applySpell, update as updFighter, meleeHit, receiveHit, weaponOf } from '../core/combat.js';
 import { decide, canSee, reactionTime } from '../core/ai.js';
 import { materialize, hourOf } from '../core/world.js';
 import { UNDEAD } from '../core/sim.js';
@@ -139,6 +139,7 @@ export class Actors {
       const f = a.f;
       updFighter(D, f, dt, now, {
         onActive: (att) => this.resolveAttack(a, now),
+        onCastComplete: (ff, cast) => this.castDone(a, cast, now),
       });
       if (f.state === 'downed') { this.downed(a); this.place(a); continue; }
       // Entscheidung mit 5 Hz und Reaktionszeit
@@ -207,8 +208,12 @@ export class Actors {
       const w = weaponOf(this.D, f);
       const range = w.kind === 'ranged' ? 18 : w.range_m;
       const d = Math.hypot(t.x - f.x, t.y - f.y);
-      if (!a.target.isPlayer || slotFree() || d > 4) go(t.x, t.y, a.e.role.includes('Zombie') ? a.speed * 0.8 : a.run, Math.max(0.9, range * 0.8));
+      const pref = w.kind === 'ranged' ? Math.max(8, a.p.preferred_combat_range_m || 12) : 0;
+      if (pref && d < pref * 0.6) { const dx = f.x - t.x, dy = f.y - t.y; go(f.x + dx / d * 6, f.y + dy / d * 6, a.run, 0); } // Fernkaempfer halten Abstand
+      else if (!a.target.isPlayer || slotFree() || d > 4) go(t.x, t.y, a.e.role.includes('Zombie') ? a.speed * 0.8 : a.run, pref ? pref : Math.max(0.9, range * 0.8));
       f.yaw = Math.atan2(t.x - f.x, t.y - f.y);
+      if (w.kind === 'ranged' && !f.loaded && f.state === 'idle') startReload(this.D, f, () => true, now); // abstrakte NPC-Munition
+      if (this.tryCast(a, d, now)) return;
       if (d <= range + 0.2 && f.state === 'idle' && (!a.lastAttack || now - a.lastAttack > 0.9 + a.reaction)) {
         if (a.p.runtime_balance_tier >= 5 && G.player.f.state === 'windup' && Math.random() < 0.5) { startBlock(this.D, f, now); a.blockUntil = now + 0.6; }
         else { startAttack(this.D, f, Math.random() < 0.2, now); a.lastAttack = now; }
@@ -233,6 +238,36 @@ export class Actors {
       a.routine = routine;
       go(a.wander.x, a.wander.y, a.speed * 0.6, 0.5);
     }
+  }
+
+  // NPC-Zauber: nur die dem Profil zugewiesenen (04); 'raise' laeuft ausschliesslich ueber die Plage-Regeln.
+  tryCast(a, d, now) {
+    const f = a.f, sp = (a.p.spells || []).filter((x) => x !== 'raise');
+    if (!sp.length || f.state !== 'idle' || (a.nextCast || 0) > now) return false;
+    const S = (id) => this.D.spellById.get(id);
+    const hurt = f.hp < f.hpMax * 0.6, tu = a.target && a.target.f && a.target.f.undead;
+    let pick = null;
+    if (hurt && sp.includes('heal')) pick = 'heal';
+    else if (!f.effects.ward && sp.includes('ward') && d < 12) pick = 'ward';
+    else if (!f.effects.field && sp.includes('defense') && d < 10) pick = 'defense';
+    else if (!f.effects.boost && sp.includes('blood_boost') && d < 10) pick = 'blood_boost';
+    else if (tu && sp.includes('banish') && d <= S('banish').range_m) pick = 'banish';
+    else if (sp.includes('flame') && d <= S('flame').range_m && d > 2) pick = 'flame';
+    else if (sp.includes('bind') && d <= S('bind').range_m && !a.target.f.effects.bind) pick = 'bind';
+    else if (sp.includes('blood_weaken') && d <= S('blood_weaken').range_m && !a.target.f.effects.weaken) pick = 'blood_weaken';
+    if (!pick) return false;
+    const r = startCast(this.D, f, pick, now, { skillMagic: 60 });
+    a.nextCast = now + 2.5 + Math.random() * 2;
+    return r.ok;
+  }
+  castDone(a, cast, now) {
+    const G = this.g, f = a.f, id = cast.spell.id;
+    const self = ['heal', 'ward', 'defense', 'blood_boost'].includes(id);
+    const t = self ? null : a.target && a.target.f;
+    const los = (c, tt) => !G.world.segmentBlocked(c.x, c.y, G.terrain.height(c.x, c.y) + 1.5, tt.x, tt.y, G.terrain.height(tt.x, tt.y) + 1.2);
+    const r = applySpell(this.D, f, cast, t, now, { los });
+    if (r.ok && r.hit && a.target) { if (a.target.isPlayer) G.player.receiveSpell ? G.player.receiveSpell(r.hit, a) : G.fx.hit(G.player.f, r.hit, true); else G.fx.hit(a.target.f, r.hit); }
+    if (r.ok && !self && a.target && a.target.isPlayer && ['bind', 'blood_weaken'].includes(id)) G.ui.notify(a.e.role + ': ' + cast.spell.name + ' auf dich');
   }
 
   resolveAttack(a, now) {
