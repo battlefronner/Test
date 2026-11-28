@@ -8,6 +8,8 @@ import { ritualRequirements, performRitual, plantsAt, animalsAt, harvest, hunt }
 import { advanceTime } from '../core/sim.js';
 import { propertiesFor, buyProperty, collectProperty, delegate, PROPERTY_TYPES, travelPlan, bounty } from '../core/politics.js';
 import { listSlots } from '../core/save.js';
+import { joinRequirements, joinFaction, leaveFaction, nextRank, promote, RANK_NAMES, factionSuccesses, stationOf, recipesAt, craftNow } from '../core/career.js';
+import { practice } from '../core/world.js';
 import { ACTIONS } from './keys.js';
 
 const $ = (s) => document.querySelector(s);
@@ -47,7 +49,7 @@ export class UI {
     const spell = P.spells.length ? D.spellById.get(P.spells[this.g.player.spellIndex % P.spells.length]).name : '–';
     $('#info').innerHTML = esc(w.name) + (w.kind === 'ranged' ? (f.loaded ? ' (geladen)' : ' (leer – R)') + ' · Munition ' + (P.inventory[w.ammo_id] || 0) : '') +
       '<br>Zauber: ' + esc(spell) + ' · ' + money(P.cash) + ' · Stufe ' + P.level + (P.learnPoints ? ' · ' + P.learnPoints + ' LP' : '') +
-      (P.injuries.length ? '<br><span class="bad">Verletzt</span>' : '') + (P.escort ? '<br>Geleit aktiv' : '') + (() => { const L = W.locations[P.location]; const b = L ? bounty(W, L.controller) : 0; return b ? '<br><span class="bad">Gesucht: ' + b + ' K Bußgeld</span>' : ''; })();
+      (P.injuries.length ? '<br><span class="bad">Verletzt</span>' : '') + (P.escort ? '<br>Geleit aktiv' : '') + ((this.g.detect || 0) > 1 || this.g.player.crouch ? '<br>' + ((this.g.detect || 0) >= 100 ? '<span class="bad">Entdeckt</span>' : 'Entdeckung ' + Math.round(this.g.detect || 0) + ' %') : '') + (this.g.siegeInfo ? '<br><span class="bad">Eroberung – ' + this.g.siegeInfo + '</span>' : '') + (P.faction ? '<br>' + esc((this.D.factionById.get(P.faction) || {}).name) + ' · ' + ['', 'Anwärter', 'Mitglied', 'Veteran', 'Offizier', 'Oberhaupt'][P.rank || 0] : '') + (() => { const L = W.locations[P.location]; const b = L ? bounty(W, L.controller) : 0; return b ? '<br><span class="bad">Gesucht: ' + b + ' K Bußgeld</span>' : ''; })();
     this.compass();
   }
   extraObjective(qid) {
@@ -112,8 +114,12 @@ export class UI {
       if (!o) return;
       if (o.disabled) { this.notify(o.reason); return; }
       if (o.kind === 'offer' && !this._confirm) { this._confirm = o; this.open('<h2>' + esc(D.questById.get(o.quest).title) + '</h2><div class="speech">' + esc(o.text) + '</div><div class="opts"><button data-a="y">Annehmen</button><button data-a="n">Ablehnen</button></div>', (a) => { const c = this._confirm; this._confirm = null; if (a === 'y') { const r = chooseDialogue(D, W, npc, c, ctx); this.g.afterQuestChange(); render(r.text); } else render(); }); this.g.dialogOpen = true; return; }
+      if (o.kind === 'treat') { this.g.actors.flushAll(); this.g.player.syncToWorld(); }
       const r = chooseDialogue(D, W, npc, o, ctx);
+      if (r.reload) { this.g.actors.clear(); this.g.player.loadFromWorld(); }
       this.g.afterQuestChange();
+      if (r.open === 'join') return this.career(actor);
+      if (r.open === 'craft') return this.craft(actor);
       if (r.spar) { this.close(); this.g.startSpar(actor, o.quest, { arena: !!r.arena }); return; }
       if (r.open === 'ritual') return this.ritual(actor);
       if (r.open === 'trade') return this.trade(actor);
@@ -187,6 +193,41 @@ export class UI {
     draw();
   }
 
+  career(actor) {
+    const D = this.D, W = this.W, fid = actor.e.faction, F = D.factionById.get(fid);
+    const draw = (msg) => {
+      const member = W.player.faction === fid;
+      const req = member ? (nextRank(D, W) || { req: [], name: null }) : { req: joinRequirements(D, W, fid) };
+      this.open('<h2>' + esc(F.name) + '</h2><div class="dim">' + esc(F.goal || '') + '</div>' + (msg ? '<div class="speech">' + esc(msg) + '</div>' : '') +
+        '<div class="row"><span>Dein Stand</span><span>' + (member ? RANK_NAMES[W.player.rank] : 'kein Mitglied') + ' · Ruf ' + (W.player.rep[fid] || 0) + ' · Erfolge ' + factionSuccesses(D, W, fid) + '</span></div>' +
+        (member && req.name ? '<h3>Nächster Rang: ' + req.name + '</h3>' : member ? '<div class="dim">Höchster erreichbarer Rang. Oberhaupt wird man nur durch ein politisches Nachfolgeereignis.</div>' : '<h3>Aufnahme</h3>') +
+        req.req.map((r) => '<div class="row"><span>' + esc(r.text) + '</span><span class="' + (r.ok ? 'good' : 'bad') + '">' + (r.ok ? 'erfüllt' : 'fehlt') + '</span></div>').join('') +
+        '<div class="opts">' + (member ? (req.name ? '<button data-a="promote"' + (req.req.every((r) => r.ok) ? '' : ' disabled') + '>Beförderung erbitten</button>' : '') + '<button data-a="leave">Austreten (Ruf −10)</button>' : '<button data-a="join"' + (req.req.every((r) => r.ok) ? '' : ' disabled') + '>Beitreten</button>') + '<button data-a="back">Zurück</button></div>', (a) => {
+          if (a === 'back') return this.dialogue(actor);
+          if (a === 'join') { const r = joinFaction(D, W, fid); return draw(r.ok ? 'Du gehörst nun dazu. Verträge mit anderen bleiben erlaubt.' : r.why); }
+          if (a === 'promote') { const r = promote(D, W); return draw(r.ok ? 'Befördert: ' + RANK_NAMES[r.rank] : r.why); }
+          if (a === 'leave') { leaveFaction(D, W); return draw('Du hast die Fraktion verlassen.'); }
+        });
+      this.g.dialogOpen = true;
+    };
+    draw();
+  }
+  craft(actor) {
+    const D = this.D, W = this.W, st = stationOf(actor.e.role), loc = W.player.location;
+    const draw = (msg) => {
+      this.open('<h2>Werkstatt</h2><div class="dim">Handwerk ' + W.player.skills.craft + ' · Die Arbeit kostet Zeit; Material wird beim Beginn verbraucht.</div>' + (msg ? '<div class="speech">' + esc(msg) + '</div>' : '') +
+        recipesAt(D, st).map((r) => { const have = Object.entries(r.inputs).every(([k, n]) => (W.player.inventory[k] || 0) >= n), sk = W.player.skills.craft >= r.skill;
+          return '<div class="row"><span>' + esc(D.itemName(r.output)) + ' ×' + r.quantity + ' <span class="dim">' + Object.entries(r.inputs).map(([k, n]) => D.itemName(k) + ' ' + (W.player.inventory[k] || 0) + '/' + n).join(', ') + ' · Handwerk ' + r.skill + ' · ' + Math.round(r.seconds * 12 / 60) + ' Min.</span></span><button data-a="' + r.id + '"' + (have && sk ? '' : ' disabled') + '>Herstellen</button></div>'; }).join('') +
+        '<div class="opts"><button data-a="back">Zurück</button></div>', (a) => {
+          if (a === 'back') return this.dialogue(actor);
+          const r = craftNow(D, W, a, st, loc);
+          if (r.ok) practice(W, 'craft', 'recipe:' + a);
+          draw(r.ok ? 'Hergestellt: ' + D.itemName(r.output) + ' ×' + r.quantity : r.why);
+        });
+      this.g.dialogOpen = true;
+    };
+    draw();
+  }
   ritual(actor) {
     const D = this.D, W = this.W;
     const draw = (msg, confirm) => {

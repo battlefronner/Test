@@ -71,7 +71,7 @@ export class Actors {
     // Personen aus Bevoelkerung materialisieren, wenn Ort in Naehe (persistente IDs)
     for (const l of D.locations) {
       const d = Math.hypot(l.x_m - P.pos.x, l.y_m - P.pos.y);
-      if (d < lod.near_enter_m + 60) materialize(D, W, l.id, l.type === 'hq' ? 10 : 6);
+      if (d < lod.near_enter_m + 60) materialize(D, W, l.id, l.type === 'hq' ? 16 : 8);
     }
     for (const e of Object.values(W.entities)) {
       if (!e.alive || e.status === 'captured' || e.status === 'inactive') continue;

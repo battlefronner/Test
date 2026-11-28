@@ -16,6 +16,7 @@ import { materialize, learn, knows, relKey, addEvent, DAY } from '../src/core/wo
 import { checksum } from '../src/core/rng.js';
 import * as PO from '../src/core/politics.js';
 import * as MI from '../src/core/military.js';
+import * as CA from '../src/core/career.js';
 import * as LV from '../src/core/living.js';
 import { execSync } from 'child_process';
 import { ensureRole } from '../src/core/world.js';
@@ -24,7 +25,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const D = await loadData(async (f) => JSON.parse(fs.readFileSync(path.join(here, '..', 'data', f), 'utf8')));
 const results = [];
 function T(id, fn) {
-  const spec = D.tests.find((t) => t.id === id) || { milestone: 'Zusatz', domain: 'Reisen', expected: 'Schnellreise nur ueber bekannte Wege, Zeit vergeht, Ueberfall moeglich (Decision Log D-050)' };
+  const spec = D.tests.find((t) => t.id === id) || { milestone: 'Zusatz', domain: ({ T050: 'Reisen', T051: 'Laufbahn', T052: 'Handwerk/Heiler' })[id] || 'Zusatz', expected: 'eigener Zusatztest (Decision Log)' };
   const checks = [];
   const check = (c, what) => checks.push({ ok: !!c, what });
   let status, note = '';
@@ -649,6 +650,35 @@ T('T036', (check) => {
   const cams = /- PASS Sonderform sichtbar \(Verfolgerkamera\)/.test(brx) && /- PASS Egoperspektive funktioniert in Sonderform/.test(brx);
   if (!cams) return { partial: 'Kernlogik; Darstellung in beiden Kameras laut Browser-Test noch nicht bestaetigt' };
   check(cams, 'beide Kameras im Browser bestaetigt (tests/LEISTUNG_BROWSER.md)');
+});
+
+
+T('T051', (check) => {
+  const W = newGame(D, 51), fid = 17;
+  check(!CA.joinFaction(D, W, fid).ok, 'ohne Ruf und Aufnahmeauftrag kein Beitritt');
+  W.player.rep[fid] = 20; const eq = D.quests.find((q) => q.faction_id === fid && /^F\d\d$/.test(q.id)); W.quests[eq.id].status = ST.DONE;
+  check(CA.joinFaction(D, W, fid).ok && W.player.faction === fid && W.player.rank === 1, 'Beitritt als Anwaerter');
+  W.player.rep[5] = 90; check(!CA.joinFaction(D, W, 5).ok, 'nur eine formale Mitgliedschaft');
+  check(!CA.promote(D, W).ok, 'Befoerderung braucht Ruf 25 und Faehigkeit 30');
+  W.player.rep[fid] = 30; W.player.skills.onehand = 35; check(CA.promote(D, W).ok && W.player.rank === 2, 'Rang 2');
+  W.player.rep[fid] = 60; W.player.skills.onehand = 80; check(!CA.promote(D, W).ok, 'Rang 3 braucht 3 Erfolge');
+  for (const q of D.quests.filter((x) => x.faction_id === fid && /^F/.test(x.id))) W.quests[q.id].status = ST.DONE;
+  check(CA.factionSuccesses(D, W, fid) >= 3 && CA.promote(D, W).ok && W.player.rank === 3, 'Rang 3 mit Erfolgen');
+  CA.promote(D, W); check(W.player.rank <= 4 && !CA.nextRank(D, W) === (W.player.rank >= 4), 'Oberhaupt nie automatisch');
+  check(CA.leaveFaction(D, W).ok && W.player.faction === 0, 'Austritt moeglich');
+});
+T('T052', (check) => {
+  const W = newGame(D, 52);
+  W.player.inventory = { cloth: 1, herbs: 1 };
+  const t0 = W.time, r = CA.craftNow(D, W, 'bandage', 'healer', 'miliz_hq');
+  check(r.ok && W.player.inventory.bandage === 2 && !W.player.inventory.cloth, 'Verband hergestellt, Material verbraucht');
+  check(W.time > t0, 'Herstellung kostet Zeit');
+  check(!CA.craftNow(D, W, 'bandage', 'healer', 'miliz_hq').ok, 'ohne Material kein Ergebnis');
+  check(!CA.craftNow(D, W, 'sword', 'healer', 'miliz_hq').ok, 'falsche Werkstatt abgelehnt');
+  check(CA.stationOf('Dorf-Schmied') === 'smith' && CA.stationOf('Lichtpriester') === 'healer' && CA.stationOf('Bürger') === null, 'Stationen ueber vorhandene Rollen');
+  W.player.injuries = [{ kind: 'heavy', until: W.time + 9e5 }]; W.player.cash = 100;
+  const o = CA.healerOffer(W); check(o.copper === 80 && o.hours === 6, 'schwere Wunde: 80 Kupfer, 6 h');
+  check(CA.healerTreat(D, W, 'miliz_hq').ok && W.player.injuries.length === 0 && W.player.cash === 20, 'Behandlung heilt Verletzung');
 });
 
 // M7: Ergebnisse des Browser-Tests (tests/browser/m7.cjs schreibt tests/LEISTUNG_BROWSER.md)

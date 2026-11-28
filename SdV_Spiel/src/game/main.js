@@ -9,11 +9,11 @@ import { writeSlot, readSlot, listSlots, autosaveSlot } from '../core/save.js';
 import { applySpell, receiveHit } from '../core/combat.js';
 import { ensureQuestRoles, activeFixtures, useFixture, onEnterLocation, enterSubzone, WORKSHOP_RADIUS_M, stationTick, takeQ02Food, rest } from '../core/interact.js';
 import { UNDEAD } from '../core/sim.js';
-import { commitCrime, travel, travelPlan } from '../core/politics.js';
+import { commitCrime, travel, travelPlan, siegeTick } from '../core/politics.js';
 import { createUnit, issueOrder, tacticalStep } from '../core/military.js';
 import { arenaReward } from '../core/living.js';
 import { makeEntity } from '../core/world.js';
-import { canSee } from '../core/ai.js';
+import { canSee, updateDetection } from '../core/ai.js';
 import { Terrain, WorldScene, toV, mat } from './scene.js';
 import { makeSky, makeRain, updateRain, makeTorches, makeBlood } from './look.js';
 import { Player } from './player.js';
@@ -569,7 +569,28 @@ class Game {
       let note = null;
       for (const s of this.world.stations) if (Math.hypot(s.x - f.x, s.y - f.y) < s.r) note = stationTick(D, W, s, dt) || note;
       if (note) { this.ui.notify(note); }
-      questTick(D, W, W.player.location, dt, { detected: [...this.actors.live.values()].some((a) => a.engagedPlayer && a.intent === 'engage') });
+      // Entdeckung (06): steigt, solange jemand den Spieler sieht; Ducken daempft. Untote und Gefolge zaehlen nicht.
+      if ((this._detT = (this._detT || 0) + dt) > 0.2) {
+        const pf = f, los = (o, t) => !this.world.segmentBlocked(o.x, o.y, this.terrain.height(o.x, o.y) + 1.6, t.x, t.y, this.player.z + (this.player.crouch ? 0.9 : 1.4));
+        let vis = false, near = false;
+        for (const a of this.actors.live.values()) {
+          if (a.f.state === 'downed' || a.e.following || !a.h.group.visible || UNDEAD.test(a.e.role)) continue;
+          if (canSee(W, D, { x: a.f.x, y: a.f.y, yaw: a.f.yaw }, pf, los)) { vis = true; if (Math.hypot(a.f.x - pf.x, a.f.y - pf.y) < 10) near = true; }
+        }
+        this.detect = updateDetection(this.detect || 0, { visible: vis, near, crouch: this.player.crouch, cover: false }, this._detT);
+        this._detT = 0;
+      }
+      questTick(D, W, W.player.location, dt, { detected: (this.detect || 0) >= 100 || [...this.actors.live.values()].some((a) => a.engagedPlayer && a.intent === 'engage') });
+      // Eroberung (08): Mitglied haelt die Ortsmitte eines feindlich kontrollierten Ortes 60 s ohne kampffaehige Verteidiger
+      if (loc && W.player.faction && !this.player.underground) {
+        const L = W.locations[loc], ctrl = L.controller, c = D.locationById.get(loc);
+        if (ctrl && ctrl !== W.player.faction && (W.player.rep[ctrl] || 0) <= -50 && Math.hypot(c.x_m - f.x, c.y_m - f.y) < 25) {
+          const def = [...this.actors.live.values()].filter((a) => a.e.faction === ctrl && a.f.state !== 'downed' && !['civilian', 'merchant', 'worker'].includes(a.p.ai_role) && Math.hypot(a.f.x - f.x, a.f.y - f.y) < 80).length;
+          const r = siegeTick(D, W, loc, W.player.faction, def, dt);
+          this.siegeInfo = def ? 'Verteidiger: ' + def : 'Halten: ' + Math.floor(r.hold || 0) + '/60 s';
+          if (r.captured) { this.siegeInfo = null; this.ui.notify(c.name + ' gehört jetzt ' + D.factionById.get(W.player.faction).name + '.'); changeRep(W, W.player.faction, 10); }
+        } else this.siegeInfo = null;
+      } else this.siegeInfo = null;
       if ((this._qt = (this._qt || 0) + dt) > 1) { this._qt = 0; this.afterQuestChange(); this.syncFixtures(); if (W.flags.q01_recovery_requested && !W.flags.militia_recovery_arrived && W.time >= W.flags.q01_recovery_eta && W.player.location === 'west_farm') { W.flags.militia_recovery_arrived = true; this.ui.notify('Der Bergungstrupp der Miliz ist am Westhof eingetroffen.'); } }
       if (this.now - this.lastAuto > 300) { this.autosave(); this.lastAuto = this.now; }
       if (this.hintQueue && this.hintQueue.length && this.now - (this._hintT || 0) > 6) { this._hintT = this.now; this.ui.notify(this.hintQueue.shift()); }

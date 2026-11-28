@@ -5,6 +5,7 @@ import { learn, knows, ensureRole, addEvent, changeRep, DAY, hourOf } from './wo
 import { advanceTime } from './sim.js';
 import { activeOfferLocation, bounty, payFine, propertiesFor } from './politics.js';
 import { recruit } from './military.js';
+import { RANK_NAMES, stationOf, healerOffer, healerTreat } from './career.js';
 import { eventToday } from './living.js';
 
 // ------------------------------------------------------------ Rollenbedarf
@@ -121,6 +122,13 @@ export function dialogueOptions(D, W, npc, ctx) {
   if (b > 0 && isFactionVoice(D, W, npc) || (b > 0 && /Wache|Milizsoldat|Gardist|Basarwache|Gerichtswache/.test(npc.role))) opts.push({ kind: 'fine', label: 'Bußgeld begleichen (' + b + ' Kupfer)', disabled: W.player.cash < b, reason: 'Zu wenig Kupfer' });
   // Besitz: Immobilien am Ort (Haendler, Hauptleute, Dorfvorsteher als vorhandene Ansprechrollen)
   if (propertiesFor(D, W, loc).length && /Händler|Hauptmann|Dorfveteran|Quartiermeister|Schuldbuchführer|Kreditwächter/.test(npc.role)) opts.push({ kind: 'property', label: 'Immobilien und Betriebe' });
+  // Laufbahn, Handwerk, Heiler
+  if (isFactionVoice(D, W, npc) && npc.faction && npc.faction !== 19) {
+    if (!W.player.faction) opts.push({ kind: 'join', label: 'Beitritt zu ' + (D.factionById.get(npc.faction) || {}).name });
+    else if (W.player.faction === npc.faction) opts.push({ kind: 'rank', label: 'Rang und Beförderung (' + RANK_NAMES[W.player.rank || 0] + ')' });
+  }
+  if (stationOf(npc.role)) opts.push({ kind: 'craft', label: 'Werkstatt nutzen (' + { smith: 'Schmiede', healer: 'Heilstube', machine: 'Maschinenwerkstatt' }[stationOf(npc.role)] + ')' });
+  if (stationOf(npc.role) === 'healer' && healerOffer(W)) { const o = healerOffer(W); opts.push({ kind: 'treat', label: 'Wunden behandeln lassen (' + o.copper + ' Kupfer, ' + o.hours + ' h)', disabled: W.player.cash < o.copper, reason: 'Zu wenig Kupfer' }); }
   const ent = W.entities[npc.entityId], prof = ent && D.profileById.get(ent.profile);
   if (ent && prof && !ent.unique && !ent.mandatory && !ent.following && !['civilian', 'merchant', 'worker', 'animal'].includes(prof.ai_role) && !/Zombie|Skelett|Ghul|Nekromant/.test(npc.role)) {
     opts.push({ kind: 'recruit', label: 'Anwerben (Gefolge, Lohn ' + Math.max(5, Math.min(30, Math.round(5 + (prof.runtime_balance_tier || 1) * 2.5))) + ' K/Tag)' });
@@ -236,6 +244,10 @@ export function chooseDialogue(D, W, npc, opt, ctx) {
     case 'dismiss': { const e = W.entities[npc.entityId]; e.following = false; e.retainer = null; W.player.retinue = (W.player.retinue || []).filter((x) => x !== npc.entityId); e.home = loc; return { text: '„Wie du willst.“' }; }
     case 'arena': return opt.disabled ? { text: opt.reason } : { text: '„In den Ring. Bis einer am Boden liegt – nicht länger.“', spar: true, arena: true, close: true };
     case 'ritual': return { open: 'ritual' };
+    case 'join': return { open: 'join' };
+    case 'rank': return { open: 'join' };
+    case 'craft': return { open: 'craft' };
+    case 'treat': { const r = healerTreat(D, W, loc); return { text: r.ok ? '„Halt still.“ (' + r.hours + ' Stunden später sind die Wunden versorgt.)' : r.why, reload: r.ok }; }
     case 'fine': { const r = payFine(D, W, npc.faction); return { text: r.ok ? '„Bezahlt. Die Sache ist erledigt – fürs Erste.“ (' + r.paid + ' Kupfer)' : r.why }; }
     case 'train': return { open: 'train' };
     case 'teach': return { open: 'teach' };
