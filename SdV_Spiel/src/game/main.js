@@ -15,6 +15,7 @@ import { arenaReward } from '../core/living.js';
 import { makeEntity } from '../core/world.js';
 import { canSee } from '../core/ai.js';
 import { Terrain, WorldScene, toV, mat } from './scene.js';
+import { makeSky, makeRain, updateRain, makeTorches, makeBlood } from './look.js';
 import { Player } from './player.js';
 import { Actors } from './actors.js';
 import { UI } from './ui.js';
@@ -39,11 +40,14 @@ class Game {
     this.input = {}; this.now = 0; this.lastAuto = 0; this.fixtureMeshes = new Map(); this.tracers = [];
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.shadowMap.enabled = true;
+    this.renderer.outputEncoding = THREE.sRGBEncoding; this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.25;
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     document.body.prepend(this.renderer.domElement);
     this.camera = new THREE.PerspectiveCamera(80, innerWidth / innerHeight, 0.1, 3000);
     this.terrain = new Terrain(D);
     this.world = new WorldScene(D, this.terrain, this.renderer);
+    this.sky = makeSky(this.world.scene); this.rain = makeRain(this.world.scene); this.torches = makeTorches(this.world.scene); this.blood = makeBlood(this.world.scene);
+    this.shake = 0; this.hitstop = 0;
     this.world.scene.add(this.camera);
     this.world.amb = new THREE.AmbientLight(0xb0a090, 0.3); this.world.scene.add(this.world.amb);
     this.ui = new UI(this);
@@ -152,6 +156,7 @@ class Game {
     });
     addEventListener('blur', () => { this.input = {}; });
     cv.addEventListener('mousedown', (e) => {
+      try { if (!this.audio) this.audio = new AudioContext(); } catch (er) { /* */ }
       if (!this.started || this.paused) return;
       if (!document.pointerLockElement) { this.requestLock(); return; }
       if (e.button === 0) this.player.lmb(true, this.now);
@@ -340,9 +345,29 @@ class Game {
     const m = new THREE.Mesh(new THREE.SphereGeometry(r.result === 'hit' ? 0.12 : 0.2, 6, 4), new THREE.MeshBasicMaterial({ color: col }));
     m.position.copy(toV(f.x, f.y, (isPlayer ? this.player.z : this.terrain.height(f.x, f.y)) + 1.3));
     this.world.scene.add(m); this.tracers.push({ m, until: this.now + 0.25 });
+    if ((r.result === 'hit' || r.result === 'stagger' || r.result === 'guardbreak') && r.damage > 0) {
+      const gp = toV(f.x + (Math.random() - 0.5) * 0.8, f.y + (Math.random() - 0.5) * 0.8, isPlayer ? this.player.z : this.terrain.height(f.x, f.y));
+      this.blood.add(gp, Math.min(2, 0.5 + r.damage / 25)); if (r.downed) this.blood.add(gp, 2.4);
+      this.hitstop = Math.max(this.hitstop, this.D.combat.hitstop_s || 0.05);
+      if (isPlayer) this.shake = Math.min(0.5, this.shake + r.damage / 60);
+    }
     if (r.result === 'parried') this.ui.notify('Parade!');
     if (r.result === 'guardbreak' && isPlayer) this.ui.notify('Deckung gebrochen!');
     this.sound(r.result === 'hit' ? 160 : r.result === 'blocked' ? 420 : 700, 0.06);
+  }
+  // Umgebungsklang: gefiltertes Rauschen fuer Wind/Regen (startet nach erster Nutzeraktion)
+  ambience() {
+    if (!this.audio || !this.W) return;
+    const a = this.audio;
+    if (!this.amb) {
+      const buf = a.createBuffer(1, a.sampleRate * 2, a.sampleRate), d = buf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      const mk = (type, freq) => { const src = a.createBufferSource(); src.buffer = buf; src.loop = true; const f = a.createBiquadFilter(); f.type = type; f.frequency.value = freq; const g = a.createGain(); g.gain.value = 0; src.connect(f).connect(g).connect(a.destination); src.start(); return g; };
+      this.amb = { wind: mk('lowpass', 380), rain: mk('highpass', 2500) };
+    }
+    const v = this.settings.volume, ug = this.player.underground, st = this.W.weather.state;
+    this.amb.wind.gain.value = ug ? 0.01 * v : (0.025 + (st === 'cloud' ? 0.02 : 0) + Math.sin(this.now * 0.3) * 0.01) * v;
+    this.amb.rain.gain.value = st === 'rain' && !ug ? 0.035 * v : 0;
   }
   sound(freq, dur) {
     try {
@@ -524,6 +549,7 @@ class Game {
     this.now += dt;
     if (!this.started) { this.renderer.render(this.world.scene, this.camera); return; }
     this.pollGamepad(dt);
+    if (this.hitstop > 0) { this.hitstop -= dt; dt *= 0.15; } // Trefferstopp (combat_rules.hitstop_s)
     if (!this.paused) {
       for (const [uid, type] of tacticalStep(W, this.now, false)) if (uid === 'retinue') { const inv = { move: 'follow', hold: 'hold', attack: 'attack', retreat: 'retreat' }; W.player.retinueOrder = inv[type] || 'follow'; this.ui.notify('Gefolge: ' + ({ follow: 'folgt', hold: 'hält die Stellung', attack: 'greift an', retreat: 'zieht sich zu dir zurück' }[W.player.retinueOrder])); }
       advanceTime(D, W, dt * TIME_SCALE);
@@ -599,8 +625,28 @@ class Game {
     this.world.sun.intensity = ug ? 0 : (0.1 + 1.1 * light) * wf;
     this.world.hemi.intensity = ug ? 0.45 : 0.45 + 0.55 * light * wf;
     if (this.world.amb) this.world.amb.intensity = ug ? 0.25 : 0.18 + 0.25 * light;
-    const c = new THREE.Color().setHSL(0.08, 0.15, ug ? 0.02 : 0.06 + 0.42 * light * wf);
+    const c = new THREE.Color().setHSL(0.08, 0.12, ug ? 0.02 : 0.03 + 0.3 * light * wf);
     S.background = c; S.fog.color = c;
+    const su = this.sky.material.uniforms;
+    su.night.value = ug ? 0 : 1 - light;
+    su.top.value.setHSL(0.6, 0.3, 0.02 + 0.32 * light * wf); su.bottom.value.copy(c);
+    su.sunDir.value.set(Math.cos((h - 6) / 12 * Math.PI), Math.sin((h - 6) / 12 * Math.PI), -0.4);
+    this.sky.visible = !ug;
+    // Fackeln an den naechsten Orten, nachts (Siedlungsorte, keine Wildnis)
+    if (!this._torchT || this.now - this._torchT > 2) {
+      this._torchT = this.now;
+      const pf = this.player.f, night = light < 0.45 && !ug;
+      const near = this.D.locations.filter((l) => !['wild', 'farm', 'interior', 'road'].includes(l.type) && l.id !== 'schinder').map((l) => ({ l, d: Math.hypot(l.x_m - pf.x, l.y_m - pf.y) })).filter((x) => x.d < 300).sort((a, b) => a.d - b.d);
+      const spots = [];
+      for (const { l } of near) for (const [dx, dy] of [[6, -10], [-8, -12], [10, 8]]) spots.push([l.x_m + dx, l.y_m + dy]);
+      this.torches.forEach((t, i) => {
+        const sp = spots[i];
+        t.g.visible = !!(night && sp);
+        if (sp) t.g.position.copy(toV(sp[0], sp[1], this.terrain.height(sp[0], sp[1])));
+      });
+    }
+    const fl = 1.6 + Math.sin(this.now * 13) * 0.25 + Math.sin(this.now * 7.3) * 0.2;
+    for (const t of this.torches) t.light.intensity = t.g.visible ? fl : 0;
     S.fog.far = ug ? 30 : W.weather.state === 'fog' ? 160 : W.weather.state === 'rain' ? 450 : 900;
     const f = this.player.f, a = (h - 6) / 12 * Math.PI;
     this.world.sun.position.copy(toV(f.x + Math.cos(a) * 150, f.y + 60, this.player.z + 30 + Math.sin(Math.max(0.1, a)) * 140));

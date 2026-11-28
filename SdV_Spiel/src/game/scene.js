@@ -2,6 +2,7 @@
 // Detaillierte Blockouts fuer die Startregion (Westweg bis Unterstadt) nach den Massen der Spezifikation,
 // vereinfachte Blockouts fuer alle uebrigen 40 Orte. Alles Platzhaltergeometrie (Greybox), keine finalen Assets.
 const THREE = window.THREE;
+import { TEX, makeTextures, texFor, worldUV } from './look.js';
 export const toV = (x, y, h) => new THREE.Vector3(x, h, -y);
 
 export class Terrain {
@@ -38,9 +39,11 @@ export class Terrain {
 }
 
 const mats = {};
-export function mat(color, rough = 0.92) {
-  const key = color + ':' + rough;
-  if (!mats[key]) mats[key] = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0.02 });
+export function mat(color, rough = 0.92, role = null) {
+  if (!TEX.stone) makeTextures();
+  const map = role === 'plain' ? null : texFor(color, role);
+  const key = color + ':' + rough + ':' + (role || '');
+  if (!mats[key]) mats[key] = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0.02, map });
   return mats[key];
 }
 
@@ -58,7 +61,8 @@ export class WorldScene {
 
   addBox(group, x, y, w, d, h, color, { base = null, solid = true, yaw = 0 } = {}) {
     const g0 = base ?? this.T.height(x, y);
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(color));
+    const geo = new THREE.BoxGeometry(w, h, d); worldUV(geo, w, h, d);
+    const m = new THREE.Mesh(geo, mat(color));
     m.position.copy(toV(x, y, g0 + h / 2));
     m.rotation.y = yaw;
     m.castShadow = m.receiveShadow = true;
@@ -79,7 +83,7 @@ export class WorldScene {
     }
   }
   roof(group, x, y, w, d, base, color) {
-    const m = new THREE.Mesh(new THREE.ConeGeometry(Math.hypot(w, d) / 2, 3, 4), mat(color));
+    const m = new THREE.Mesh(new THREE.ConeGeometry(Math.hypot(w, d) / 2, 3, 4), mat(color, 0.92, 'roof'));
     m.position.copy(toV(x, y, base + 1.5));
     m.rotation.y = Math.PI / 4;
     m.scale.set(w / Math.hypot(w, d) * 1.42, 1, d / Math.hypot(w, d) * 1.42);
@@ -132,7 +136,10 @@ export class WorldScene {
     }
     geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     geo.computeVertexNormals();
-    const ground = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
+    // Welt-UVs fuer Bodenmuster (1 Wiederholung je 6 m)
+    const uvs = []; for (let i = 0; i < pos.count; i++) uvs.push(pos.getX(i) / 6, pos.getZ(i) / 6);
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    const ground = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, map: TEX.ground }));
     ground.receiveShadow = true; S.add(ground);
     // Wege als Baender
     for (const e of D.edges) {
@@ -150,7 +157,10 @@ export class WorldScene {
       for (let i = 0; i < steps; i++) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3)); g.setIndex(idx); g.computeVertexNormals();
-      const m = new THREE.Mesh(g, mat(e.type === 'street' ? 0x5c5650 : 0x6a5a44, 1)); m.receiveShadow = true; S.add(m);
+      const uv = []; for (let i = 0; i <= steps; i++) { uv.push(0, i * len / steps / w, 1, i * len / steps / w); }
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      const rm = e.type === 'street' ? (this._street = this._street || new THREE.MeshStandardMaterial({ color: 0x8a847c, roughness: 1, map: TEX.cobble })) : (this._path = this._path || new THREE.MeshStandardMaterial({ color: 0x7a6a54, roughness: 1, map: TEX.ground }));
+      const m = new THREE.Mesh(g, rm); m.receiveShadow = true; S.add(m);
     }
     for (const l of D.locations) this.buildLocation(l);
     // Kuppel der Koenigsburg (nur innerer Ring, Radius 95 m)

@@ -1,6 +1,7 @@
 // Nahe Darstellung der Personen (06_NPC "Nah"): Records aus dem Weltzustand werden im Umkreis von 180 m
 // als Figuren dargestellt (Hysterese 230 m, 10 s). Kampf ueber dasselbe Kernmodell wie der Spieler.
 import { mat, toV } from './scene.js';
+import { TEX, makeTextures } from './look.js';
 import { makeFighter, startAttack, startBlock, stopBlock, update as updFighter, meleeHit, receiveHit, weaponOf } from '../core/combat.js';
 import { decide, canSee, reactionTime } from '../core/ai.js';
 import { materialize, hourOf } from '../core/world.js';
@@ -25,7 +26,7 @@ const GEAR = { spear: 'stange', pike: 'stange', halberd: 'stange', glaive: 'stan
 export function makeHumanoid({ cloth, accent, skin = 0xb08a70, weapon = 'fists', shield = 'none', hunch = false, scale = 1, helmet = false }) {
   const g = new THREE.Group(), root = new THREE.Group(); g.add(root);
   const meshes = [];
-  const part = (geo, color, parent, x, y, z) => { const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 0.9 })); m.position.set(x, y, z); m.castShadow = true; parent.add(m); meshes.push(m); return m; };
+  const part = (geo, color, parent, x, y, z) => { if (!TEX.cloth) makeTextures(); const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 0.9, map: TEX.cloth })); m.position.set(x, y, z); m.castShadow = true; parent.add(m); meshes.push(m); return m; };
   const pivot = (parent, x, y, z) => { const p = new THREE.Group(); p.position.set(x, y, z); parent.add(p); return p; };
   const torso = part(new THREE.BoxGeometry(0.46, 0.62, 0.26), cloth, root, 0, 1.18, 0);
   part(new THREE.BoxGeometry(0.48, 0.12, 0.28), accent, root, 0, 0.92, 0);
@@ -167,6 +168,10 @@ export class Actors {
         a.target = threat;
         if (a.intent === 'engage' && threat && threat.isPlayer) a.engagedPlayer = true;
       }
+      // 06: 00-06 Schlaf - Zivilisten sind im Haus (unsichtbar, nicht ansprechbar), Wachen bleiben im Dienst
+      const asleep = a.intent === 'routine:sleep' && ['civilian', 'merchant', 'worker'].includes(a.p.ai_role) && !a.e.following && !a.e.mandatory;
+      a.h.group.visible = !asleep;
+      if (asleep) { a.moving = false; continue; }
       this.act(a, dt, now, () => meleeOnPlayer++ < 3);
       this.place(a);
       animate(a.h, a.moving, dt, f.state === 'windup' || f.state === 'active', f.state === 'block');
@@ -273,7 +278,7 @@ export class Actors {
   nearestTalkable(px, py, maxD = 3) {
     let best = null, bd = maxD;
     for (const a of this.live.values()) {
-      if (a.f.state === 'downed' || UNDEAD.test(a.e.role) || a.intent === 'engage') continue;
+      if (a.f.state === 'downed' || UNDEAD.test(a.e.role) || a.intent === 'engage' || !a.h.group.visible) continue;
       const d = Math.hypot(a.f.x - px, a.f.y - py);
       if (d < bd) { bd = d; best = a; }
     }
