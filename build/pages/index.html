@@ -3,9 +3,6 @@
 
   <!-- ══════════ Bühne ══════════ -->
   <section class="hero">
-    <canvas class="hero__canvas" data-scene="network" aria-hidden="true"></canvas>
-    <div class="mesh" aria-hidden="true"></div>
-    <div class="hero__light" aria-hidden="true"></div>
     <div class="arc-field" aria-hidden="true">
       <svg class="arc-tl" aria-hidden="true" focusable="false" viewBox="0 0 800 800" fill="none" preserveAspectRatio="xMidYMid slice">
         <path d="M-40 690C170 690 430 520 520 250 570 100 640 20 800 -30" stroke="#D4A73C" stroke-opacity=".3" stroke-width="1.5"/>
@@ -32,16 +29,16 @@
           </p>
 
           <div class="hero__cta reveal d3">
-            <a class="btn btn--gold" href="/erstgespraech.html" data-magnetic>Erstgespräch vereinbaren</a>
+            <a class="btn btn--gold" href="/erstgespraech.html">Erstgespräch vereinbaren</a>
             <a class="btn btn--line" href="#bedarf">Wo stehe ich?</a>
           </div>
 
-          <p class="small faint reveal d3">Kostenfrei. Rund 45 Minuten. Ohne Vorbereitung.</p>
+          <p class="small faint reveal d3">Kostenfrei. 45 bis 60 Minuten. Ohne Vorbereitung.</p>
 
           <ul class="proof reveal d4">
             <li>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg>
-              {{?register.eigene_erlaubnis}}Von der IHK zugelassen{{/?}}{{!register.eigene_erlaubnis}}Bei der IHK registriert{{/!}}
+              {{?register.eigene_erlaubnis}}Von der IHK zugelassen{{/?}}{{!register.eigene_erlaubnis}}Im Vermittlerregister eingetragen{{/!}}
             </li>
             <li>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M9 15h6"/></svg>
@@ -65,11 +62,11 @@
       <div class="metrics metrics--duo reveal">
         <div class="metric">
           <span class="metric__value">0 €</span>
-          <span class="metric__label">für das Erstgespräch — inklusive Durchsicht Ihrer bestehenden Verträge</span>
+          <span class="metric__label">für das Erstgespräch und die Durchsicht Ihrer bestehenden Verträge</span>
         </div>
         <div class="metric">
-          <span class="metric__value" data-count="24" data-suffix=" h">24 h</span>
-          <span class="metric__label">bis Sie von uns hören, an Werktagen</span>
+          <span class="metric__value">1 Werktag</span>
+          <span class="metric__label">in der Regel, bis Sie von uns hören</span>
         </div>
       </div>
     </div>
@@ -157,7 +154,7 @@
           <h2 id="bedarf-titel">Vier Fragen. Dann wissen Sie mehr.</h2>
           <p class="lead">
             Vier Fragen, dann sehen Sie, welche Säule bei Ihnen zuerst zählt.
-            Ihre Antworten verlassen Ihren Browser nicht.
+            Ihre Antworten bleiben in Ihrem Browser, bis Sie eine Anfrage abschicken.
           </p>
           <ul class="proof mb-0">
             <li>
@@ -166,7 +163,7 @@
             </li>
             <li>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
-              bleibt in Ihrem Browser
+              bleibt bis zum Absenden im Browser
             </li>
           </ul>
         </div>
@@ -248,7 +245,7 @@
         <li class="track__step">
           <span class="track__no">Schritt 01</span>
           <h3>Kennenlernen</h3>
-          <p>Ihre Lage, Ihre Ziele, Ihre Sorgen. Eine knappe Stunde — vor Ort,
+          <p>Ihre Lage, Ihre Ziele, Ihre Sorgen. 45 bis 60 Minuten — vor Ort,
              am Telefon oder per Video.</p>
         </li>
         <li class="track__step">
@@ -286,7 +283,7 @@
             „Eine Empfehlung, die Sie nicht selbst erklären könnten, ist keine gute
             Empfehlung.“
           </blockquote>
-          <figcaption>Daran halten sich alle, die unter diesem Namen arbeiten.</figcaption>
+          <figcaption>Das gilt für alle, die unter diesem Namen arbeiten.</figcaption>
         </figure>
 
         <div class="section-head mb-0 reveal d1">
@@ -351,7 +348,7 @@
             <p>Das entscheiden Sie danach. Wir sehen uns an, was Sie haben, und
                sagen Ihnen, was auffällt. Passt alles, hören Sie das von uns —
                und haben es schwarz auf weiß.</p>
-            <p>Wechseln müssen Sie dafür nichts. Die meisten Lücken, die wir
+            <p>Wechseln müssen Sie dafür nichts. Viele Lücken, die wir
                finden, haben ohnehin nichts mit dem Berater zu tun, sondern mit
                einem Leben, das sich seit Vertragsabschluss verändert hat.</p>
           </div>
@@ -414,7 +411,7 @@
           wir Ihnen, wer die Richtigen sind.
         </p>
         <div class="hero__cta center-x mt-6">
-          <a class="btn btn--gold" href="/erstgespraech.html" data-magnetic>Erstgespräch vereinbaren</a>
+          <a class="btn btn--gold" href="/erstgespraech.html">Erstgespräch vereinbaren</a>
           <a class="btn btn--line" href="tel:{{@kontakt.telefon_link|+49}}">Anrufen</a>
         </div>
       </div>

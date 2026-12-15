@@ -80,7 +80,7 @@
       if (!r.length) r.push('Die Lücke zwischen dem, was später kommt, und dem, was gebraucht wird, sollte bekannt sein.');
     } else if (top === 'vermoegen') {
       if (a.sorgen.indexOf('vertraege') !== -1) r.push('Sie fragen sich selbst, ob Ihre Verträge taugen — genau da fangen wir an.');
-      if (a.vertraege === 'viele') r.push('Über Jahre gesammelte Verträge enthalten fast immer Doppelungen oder veraltete Bedingungen.');
+      if (a.vertraege === 'viele') r.push('Über Jahre gesammelte Verträge enthalten oft Doppelungen oder veraltete Bedingungen.');
       if (a.vertraege === 'unklar') r.push('Wenn der Überblick fehlt, ist die Bestandsaufnahme der erste Wert, den Sie bekommen.');
       if (!r.length) r.push('Bevor etwas Neues sinnvoll ist, gehört Bestehendes auf den Tisch.');
     } else {

@@ -2,7 +2,6 @@
 <main id="hauptinhalt">
 
   <section class="funnel-stage">
-    <div class="mesh" aria-hidden="true"></div>
     <div class="arc-field" aria-hidden="true">
       <svg class="arc-tl" aria-hidden="true" focusable="false" viewBox="0 0 800 800" fill="none" preserveAspectRatio="xMidYMid slice">
         <path d="M-40 690C170 690 430 520 520 250 570 100 640 20 800 -30" stroke="#D4A73C" stroke-opacity=".22" stroke-width="1.5"/>
@@ -129,9 +128,9 @@
             <h3 class="h-1">So geht es weiter</h3>
             <ul class="checklist mt-4">
               <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg>
-                  <span><strong>Eine knappe Stunde</strong> — am Telefon, per Video oder bei uns in {{hauptsitz.ort}}.</span></li>
+                  <span><strong>45 bis 60 Minuten</strong> — am Telefon, per Video oder bei uns in {{hauptsitz.ort}}.</span></li>
               <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg>
-                  <span><strong>Eine Übersicht zum Mitnehmen</strong> — Ihre Verträge und Lücken, schwarz auf weiß.</span></li>
+                  <span><strong>Danach eine Übersicht</strong> — Ihre Verträge und Lücken, schwarz auf weiß.</span></li>
               <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg>
                   <span><strong>Sie entscheiden danach</strong> — mit allen Unterlagen vor sich.</span></li>
             </ul>
@@ -139,7 +138,7 @@
 
           <div class="fnav">
             <button type="button" class="btn btn--sm btn--line" data-back>Antworten ändern</button>
-            <button type="button" class="btn btn--gold" data-next data-magnetic>Termin wünschen</button>
+            <button type="button" class="btn btn--gold" data-next>Termin wünschen</button>
           </div>
         </section>
 
@@ -216,7 +215,7 @@
 
             <div class="fnav">
               <button type="button" class="btn btn--sm btn--line" data-back>Zurück</button>
-              <button type="submit" class="btn btn--gold" data-magnetic>Termin anfragen</button>
+              <button type="submit" class="btn btn--gold">Termin anfragen</button>
             </div>
             <p class="small faint">Sie bekommen zwei Terminvorschläge, meist innerhalb eines Werktages. Kein Newsletter.</p>
           </form>
@@ -247,8 +246,8 @@
       <div class="grid grid--3">
         <div class="card reveal">
           <span class="mono small gold-dim">§ 34d GewO</span>
-          <h3>Erlaubnis und Register</h3>
-          <p>Erteilt von der {{ihk.name}}. Nachprüfbar unter <a href="https://www.vermittlerregister.info" rel="noopener noreferrer external" target="_blank">vermittlerregister.info</a>.</p>
+          <h3>{{?register.eigene_erlaubnis}}Erlaubnis und Register{{/?}}{{!register.eigene_erlaubnis}}Im Vermittlerregister eingetragen{{/!}}</h3>
+          <p>{{?register.eigene_erlaubnis}}Erteilt von der {{ihk.name}}. {{/?}}Nachprüfbar unter <a href="https://www.vermittlerregister.info" rel="noopener noreferrer external" target="_blank">vermittlerregister.info</a>.</p>
         </div>
         <div class="card reveal d1">
           <span class="mono small gold-dim">§ 61 VVG</span>

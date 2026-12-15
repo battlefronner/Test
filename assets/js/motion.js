@@ -17,7 +17,6 @@
     return systemRuhig.matches;
   }
   var reduced = aus();   // Zustand beim Laden — entscheidet über das Einblenden
-  var finePointer = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
 
   /* --- Einblenden beim Scrollen ---------------------------------------- */
   var targets = document.querySelectorAll('.reveal, .line-in');
@@ -56,59 +55,6 @@
     });
   }
 
-  /* --- Signet läuft beim Scrollen langsamer als die Seite ----------------
-     Nur eine sanfte Verschiebung, kein Ausblenden: Das Signet ist das
-     Markenzeichen — es beim Scrollen wegzublenden verschenkt es. Auf schmalen
-     Schirmen steht es unter dem Text, dort wäre die Verschiebung wirkungslos
-     und das frühere Ausblenden ließ es verschwinden, bevor es sichtbar war. */
-  var stage = document.querySelector('.hero__stage');
-  var wide = window.matchMedia('(min-width: 64rem)');
-
-  if (stage) {
-    var pRaf = false;
-
-    function parallax() {
-      if (pRaf) return; pRaf = true;
-      requestAnimationFrame(function () {
-        var y = window.scrollY;
-        if (aus()) { stage.style.transform = ''; }
-        else if (y < window.innerHeight * 1.2) {
-          stage.style.transform = 'translate3d(0,' + (y * 0.16).toFixed(1) + 'px,0)';
-        }
-        pRaf = false;
-      });
-    }
-
-    function applyParallax(on) {
-      if (on) {
-        window.addEventListener('scroll', parallax, { passive: true });
-        parallax();
-      } else {
-        window.removeEventListener('scroll', parallax);
-        stage.style.transform = '';
-      }
-    }
-
-    applyParallax(wide.matches);
-    wide.addEventListener('change', function (e) { applyParallax(e.matches); });
-  }
-
-  /* --- Lichtkegel folgt dem Zeiger über der Bühne ------------------------ */
-  var hero = document.querySelector('.hero');
-  var light = document.querySelector('.hero__light');
-  if (hero && light && finePointer) {
-    var lRaf = 0;
-    hero.addEventListener('pointermove', function (e) {
-      if (lRaf || aus()) return;
-      lRaf = requestAnimationFrame(function () {
-        var r = hero.getBoundingClientRect();
-        light.style.setProperty('--lx', ((e.clientX - r.left) / r.width * 100).toFixed(1) + '%');
-        light.style.setProperty('--ly', ((e.clientY - r.top) / r.height * 100).toFixed(1) + '%');
-        lRaf = 0;
-      });
-    });
-  }
-
   /* --- Handlungsleiste auf kleinen Schirmen ------------------------------- */
   var sticky = document.querySelector('[data-sticky-cta]');
   if (sticky && !document.querySelector('[data-funnel]')) {
@@ -144,99 +90,9 @@
     progress();
   }
 
-  /* --- Zahlen zählen hoch ----------------------------------------------- */
-  var counters = document.querySelectorAll('[data-count]');
-  if (counters.length) {
-    function run(el) {
-      var target = parseFloat(el.getAttribute('data-count'));
-      var suffix = el.getAttribute('data-suffix') || '';
-      var prefix = el.getAttribute('data-prefix') || '';
-      var decimals = parseInt(el.getAttribute('data-decimals') || '0', 10);
-
-      if (aus() || isNaN(target)) {
-        el.textContent = prefix + target.toLocaleString('de-DE', {
-          minimumFractionDigits: decimals, maximumFractionDigits: decimals
-        }) + suffix;
-        return;
-      }
-
-      var start = performance.now(), dur = 1500;
-      (function step(now) {
-        var p = Math.min(1, (now - start) / dur);
-        var eased = 1 - Math.pow(1 - p, 3);
-        el.textContent = prefix + (target * eased).toLocaleString('de-DE', {
-          minimumFractionDigits: decimals, maximumFractionDigits: decimals
-        }) + suffix;
-        if (p < 1) requestAnimationFrame(step);
-      })(start);
-    }
-
-    if (!('IntersectionObserver' in window)) {
-      counters.forEach(run);
-    } else {
-      var cio = new IntersectionObserver(function (entries) {
-        entries.forEach(function (e) {
-          if (!e.isIntersecting) return;
-          run(e.target);
-          cio.unobserve(e.target);
-        });
-      }, { threshold: 0.4 });
-      counters.forEach(function (el) { cio.observe(el); });
-    }
-  }
-
-  /* --- Karten kippen leicht in Richtung Zeiger --------------------------- */
-  // Nur auf Geräten mit echtem Zeiger; auf Touch wäre das nur störend.
-
-  if (finePointer) {
-    document.querySelectorAll('.tilt').forEach(function (card) {
-      var raf = 0;
-
-      card.addEventListener('pointermove', function (e) {
-        if (raf || aus()) return;
-        raf = requestAnimationFrame(function () {
-          var r = card.getBoundingClientRect();
-          var px = (e.clientX - r.left) / r.width  - 0.5;
-          var py = (e.clientY - r.top)  / r.height - 0.5;
-          card.style.transform =
-            'perspective(900px) rotateX(' + (-py * 7).toFixed(2) + 'deg) ' +
-            'rotateY(' + (px * 9).toFixed(2) + 'deg) translateY(-4px)';
-          raf = 0;
-        });
-      });
-
-      card.addEventListener('pointerleave', function () {
-        cancelAnimationFrame(raf); raf = 0;
-        card.style.transform = '';
-      });
-    });
-  }
-
-  /* --- Hauptschaltflächen folgen dem Zeiger leicht ----------------------- */
-  if (finePointer) {
-    document.querySelectorAll('[data-magnetic]').forEach(function (btn) {
-      var raf = 0;
-      btn.addEventListener('pointermove', function (e) {
-        if (raf || aus()) return;
-        raf = requestAnimationFrame(function () {
-          var r = btn.getBoundingClientRect();
-          var dx = (e.clientX - (r.left + r.width  / 2)) * 0.16;
-          var dy = (e.clientY - (r.top  + r.height / 2)) * 0.22;
-          btn.style.transform = 'translate(' + dx.toFixed(1) + 'px,' + dy.toFixed(1) + 'px)';
-          raf = 0;
-        });
-      });
-      btn.addEventListener('pointerleave', function () {
-        cancelAnimationFrame(raf); raf = 0;
-        btn.style.transform = '';
-      });
-    });
-  }
   /* --- Schalter in der Kopfzeile: beim Anhalten alles zurück in Ruhe ---- */
   window.addEventListener('fw:motionchange', function () {
     if (!aus()) return;
-    if (stage) stage.style.transform = '';
-    document.querySelectorAll('.tilt, [data-magnetic]').forEach(function (el) { el.style.transform = ''; });
     targets.forEach(function (el) { el.classList.add('shown'); });
   });
 })();

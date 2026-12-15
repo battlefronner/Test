@@ -36,9 +36,8 @@
 
     var lead = document.querySelector('[data-von-lead]');
     if (lead) {
-      lead.textContent = von + ' hat Ihnen unseren Namen genannt. Das ist der '
-        + 'ehrlichste Weg, wie wir zu neuen Mandaten kommen — und der Grund, '
-        + 'warum wir bei Empfehlungen besonders genau hinsehen.';
+      lead.textContent = von + ' hat Ihnen unseren Namen genannt. So kommen viele '
+        + 'Kunden zu uns — und darüber freuen wir uns.';
     }
   }
 
