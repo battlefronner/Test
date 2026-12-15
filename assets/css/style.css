@@ -302,6 +302,9 @@ h1, h2, h3, summary { hyphens: manual; }
 a { color: var(--gold-300); text-underline-offset: .22em; text-decoration-thickness: 1px; }
 a:hover { color: var(--gold-100); }
 
+/* Überschriften, die nur per Skript den Fokus bekommen, zeigen keinen Rahmen */
+[tabindex="-1"]:focus-visible { outline: none; }
+
 :focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 3px;
@@ -402,27 +405,20 @@ a:hover { color: var(--gold-100); }
 /* Waagerechte Haarlinie mit Goldverlauf */
 .rule { height: 1px; background: var(--grad-gold-line); border: 0; opacity: .5; }
 
-/* Eckwinkel — technisches Signal an hervorgehobenen Flächen */
 .bracket { position: relative; }
-.bracket::before, .bracket::after {
-  content: ""; position: absolute; width: 15px; height: 15px; pointer-events: none;
-  border-color: var(--gold-500); opacity: .8;
-}
-.bracket::before { top: -1px; left: -1px; border-top: 1.5px solid; border-left: 1.5px solid; }
-.bracket::after  { bottom: -1px; right: -1px; border-bottom: 1.5px solid; border-right: 1.5px solid; }
 
 /* --------------------------------------------------------------------------
    5. Typografische Hilfsklassen
    -------------------------------------------------------------------------- */
 .eyebrow {
   display: inline-flex; align-items: center; gap: var(--s3);
-  font-family: var(--f-mono); font-size: var(--t--2); font-weight: 500;
-  letter-spacing: .22em; text-transform: uppercase;
+  font-family: var(--f-mono); font-size: var(--t--1); font-weight: 500;
+  letter-spacing: .02em;
   color: var(--gold-300);
 }
 .eyebrow::before {
-  content: ""; width: 2rem; height: 1px; flex: none;
-  background: linear-gradient(90deg, transparent, var(--gold-500));
+  content: ""; width: 1.5rem; height: 1px; flex: none;
+  background: var(--gold-500);
 }
 .eyebrow--center { justify-content: center; }
 
@@ -1004,14 +1000,14 @@ a:hover { color: var(--gold-100); }
 .contact-cell:hover { background: var(--surface-2); color: var(--ink); }
 .contact-cell svg { width: 1.3rem; height: 1.3rem; color: var(--gold-500); margin-bottom: var(--s4); }
 .contact-cell .k { display: block; font-family: var(--f-mono); font-size: var(--t--2);
-                   letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); }
+                   letter-spacing: .02em; color: var(--ink-3); }
 .contact-cell .v { display: block; margin-top: .35rem; font-weight: 500; word-break: break-word; }
 
 /* --------------------------------------------------------------------------
    16. Formular
    -------------------------------------------------------------------------- */
 .form { display: grid; gap: var(--s5); }
-.form__row { display: grid; gap: var(--s5); grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
+.form__row { display: grid; align-items: start; gap: var(--s5); grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
 .field { display: grid; gap: var(--s2); }
 .field > label { font-size: .92rem; font-weight: 500; }
 .field .hint { font-size: var(--t--1); color: var(--ink-2); }
@@ -1076,7 +1072,7 @@ a:hover { color: var(--gold-100); }
 
 .toc { padding: var(--s5); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
 .toc h2 { font-size: var(--t--1) !important; margin: 0 0 var(--s3) !important;
-          font-family: var(--f-mono); letter-spacing: .16em; text-transform: uppercase; color: var(--gold-300); }
+          font-family: var(--f-mono); letter-spacing: .02em; color: var(--gold-300); }
 .toc ol { margin: 0; padding-left: 1.2rem; gap: var(--s1); }
 .toc a { color: var(--ink-2); text-decoration: none; }
 .toc a:hover { color: var(--gold-200); text-decoration: underline; }
@@ -1090,7 +1086,7 @@ a:hover { color: var(--gold-100); }
 }
 
 .page-head { position: relative; padding-block: clamp(3rem, 6vw, 5.5rem) clamp(1.5rem, 3vw, 2.5rem); }
-.page-head > * + * { margin-top: var(--s4); }
+.page-head > .wrap > * + * { margin-top: var(--s4); }
 
 .breadcrumb { font-family: var(--f-mono); font-size: var(--t--2); letter-spacing: .1em; color: var(--ink-3); }
 .breadcrumb ol { display: flex; flex-wrap: wrap; gap: .5em; list-style: none; padding: 0; margin: 0; }
