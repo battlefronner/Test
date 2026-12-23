@@ -5,7 +5,7 @@
 > ist deutlich weiter: 19 Seiten, Themenseiten, Bewertungen, Beratung per Video,
 > E-Mail fw@finanz-waechter.de. Ihr Quellordner liegt **nicht** in diesem Repository,
 > sondern dort, wo die Upload-Pakete gebaut werden. Was am 23.12.2026 an der
-> Live-Seite korrigiert wurde, steht in `live-korrektur-2026-12-23/AENDERUNGEN.md`.
+> Live-Seite noch offen war, steht in `live-korrektur-2026-12-23/AENDERUNGEN.md`.
 
 Stand: 04.11.2026. Dieses Dokument fasst alles zusammen, was jemand braucht, der
 an der Website weiterarbeitet: einen Claude-Chat, Claude Code oder eine
