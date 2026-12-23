@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Erzeugt Textdateien mit dem kompletten Quellcode fuer das Projektwissen
 eines Claude-Chat-Projekts. Aufruf: python3 tools/uebergabe.py <zielordner>"""
-import os, sys, glob, subprocess, datetime
+import os, sys, glob, shutil, subprocess, datetime
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ZIEL = sys.argv[1]
@@ -22,8 +22,12 @@ TEILE = [
     ('03-quellen-design-animation.txt', 'Gestaltung und Animationen: Stylesheet, JavaScript, Signet',
      g('assets/css/*.css', 'assets/js/*.js', 'assets/img/*.svg', 'favicon.svg', 'site.webmanifest')),
     ('04-quellen-server-verwaltung.txt', 'Server: Kontaktformular, Verwaltung, Werkzeuge, Serverkonfiguration, README',
-     g('api/*.php', 'api/lib/*.php', 'verwaltung/*', 'tools/*', '.htaccess', 'nginx.conf.example', 'robots.txt', 'README.md')),
+     g('api/*.php', 'api/lib/*.php', 'verwaltung/*', 'tools/*.sh', 'tools/*.php', 'tools/*.py', '.htaccess', 'nginx.conf.example', 'robots.txt', 'README.md')),
 ]
+# Uebergabe-Dokument und Projektanweisungen unveraendert dazulegen
+shutil.copy('UEBERGABE.md', os.path.join(ZIEL, '00-UEBERGABE.md'))
+shutil.copy('tools/projektanweisungen.txt', os.path.join(ZIEL, '01-PROJEKTANWEISUNGEN.txt'))
+
 for name, titel, dateien in TEILE:
     with open(os.path.join(ZIEL, name), 'w', encoding='utf-8') as f:
         f.write(f'FINANZWAECHTER-WEBSITE — {titel}\nStand {heute}, Commit {commit}. Erzeugt mit tools/uebergabe.py.\n')
