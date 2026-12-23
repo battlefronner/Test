@@ -1,5 +1,12 @@
 # Finanzwächter-Website: Übergabe
 
+> **Hinweis vom 23.12.2026:** Dieses Dokument beschreibt den Stand vom 04.11.2026.
+> Die Live-Seite läuft inzwischen unter **https://www.finanz-waechter.de** (Strato) und
+> ist deutlich weiter: 19 Seiten, Themenseiten, Bewertungen, Beratung per Video,
+> E-Mail fw@finanz-waechter.de. Ihr Quellordner liegt **nicht** in diesem Repository,
+> sondern dort, wo die Upload-Pakete gebaut werden. Was am 23.12.2026 an der
+> Live-Seite korrigiert wurde, steht in `live-korrektur-2026-12-23/AENDERUNGEN.md`.
+
 Stand: 04.11.2026. Dieses Dokument fasst alles zusammen, was jemand braucht, der
 an der Website weiterarbeitet: einen Claude-Chat, Claude Code oder eine
 Agentur. Ausführliche Technik steht in `README.md`.
