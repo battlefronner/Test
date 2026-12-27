@@ -1,1 +1,9 @@
+# Claude Code Game Studios: lokale Laufzeitdaten
+.claude/settings.local.json
+.claude/agent-memory/
+.claude/worktrees/
+project.local.yaml
+production/session-logs/
+production/session-state/
+.scratch/
 dist/
