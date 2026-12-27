@@ -3,6 +3,7 @@
 import { ST, acceptQuest, questEvent, currentStep, CHOICES, refreshOffers, complete } from './quests.js';
 import { learn, knows, ensureRole, addEvent, changeRep, DAY, hourOf } from './world.js';
 import { advanceTime } from './sim.js';
+import { trainingCost } from './rules.js';
 import { activeOfferLocation, bounty, payFine, propertiesFor } from './politics.js';
 import { recruit } from './military.js';
 import { RANK_NAMES, stationOf, healerOffer, healerTreat } from './career.js';
@@ -369,26 +370,34 @@ export function rest(D, W, hours, { location } = {}) {
 
 // Zauber lernen (Lehrer gemaess spells.json teacher), Kosten aus Lernpunkten und Kupfer
 export const TEACHERS = { order_teacher: ['Lichtpriester'], arcaneum_or_court_teacher: ['Runenmagier', 'Hofmagier'], archon_teacher: ['Archon-Lord', 'Sentinel'], shadow_teacher: ['Blutmagier'] };
-export function teachable(D, W, role) {
-  return D.spells.filter((s) => (TEACHERS[s.teacher] || []).includes(role)).map((s) => ({ id: s.id, name: s.name, known: W.player.spells.includes(s.id), cost: 2, copper: 40 + 20 * (s.min_magic_skill || 0) / 5 }));
+// npc: { role, faction, location }. Heilung laut 04: 1 LP, 30 Kupfer; uebrige Zauber D-048. Lehrer ab Ruf 15,
+// ausser dem Besuchs-Lichtpriester im Miliz-HQ (nach Q02), der Heilung ohne Ordensruf lehrt.
+export function teachable(D, W, npc) {
+  const P = W.player, rep = P.rep[npc.faction] || 0, visiting = npc.role === 'Lichtpriester' && npc.location === 'miliz_hq';
+  return D.spells.filter((s) => (TEACHERS[s.teacher] || []).includes(npc.role)).map((s) => {
+    const min = s.min_magic_skill || 0, heal = s.id === 'heal';
+    const why = P.skills.magic < min ? 'Magie ' + min + ' nötig' : rep < 15 && !(heal && visiting) ? 'Ruf 15 nötig' : '';
+    return { id: s.id, name: s.name, known: P.spells.includes(s.id), cost: heal ? 1 : 2, copper: heal ? 30 : 40 + 4 * min, min, why };
+  });
 }
-export function learnSpell(D, W, role, id) {
-  const t = teachable(D, W, role).find((x) => x.id === id);
-  const P = W.player;
-  if (!t || t.known) return 'Nicht möglich.';
-  if (P.learnPoints < t.cost) return 'Zu wenig Lernpunkte (' + t.cost + ' nötig).';
-  if (P.cash < t.copper) return 'Zu wenig Kupfer (' + t.copper + ' nötig).';
+export function learnSpell(D, W, npc, id) {
+  const t = teachable(D, W, npc).find((x) => x.id === id);
+  const P = W.player, no = (text) => ({ ok: false, text });
+  if (!t || t.known) return no('Nicht möglich.');
+  if (t.why) return no(t.why + '.');
+  if (P.learnPoints < t.cost) return no('Zu wenig Lernpunkte (' + t.cost + ' nötig).');
+  if (P.cash < t.copper) return no('Zu wenig Kupfer (' + t.copper + ' nötig).');
   P.learnPoints -= t.cost; P.cash -= t.copper; P.spells.push(id);
-  return 'Gelernt: ' + t.name;
+  return { ok: true, text: 'Gelernt: ' + t.name };
 }
-export function trainSkill(D, W, skill) {
-  const P = W.player;
-  const v = P.skills[skill];
-  const cost = 1 + Math.floor(v / 30), copper = 10 + v * 2;
+// 03: +5 Skill je Lernpunkt fuer 15 + 2*Skill Kupfer, 2 Spielstunden
+export function trainSkill(D, W, skill, location) {
+  const P = W.player, v = P.skills[skill], copper = trainingCost(v);
   if (v >= D.combat.max_player_skill) return 'Maximum erreicht.';
-  if (P.learnPoints < cost) return 'Zu wenig Lernpunkte (' + cost + ').';
+  if (P.learnPoints < 1) return 'Zu wenig Lernpunkte (1).';
   if (P.cash < copper) return 'Zu wenig Kupfer (' + copper + ').';
-  P.learnPoints -= cost; P.cash -= copper; P.skills[skill] = Math.min(D.combat.max_player_skill, v + 5);
-  return skill + ' auf ' + P.skills[skill] + ' verbessert.';
+  P.learnPoints -= 1; P.cash -= copper; P.skills[skill] = Math.min(D.combat.max_player_skill, v + 5);
+  advanceTime(D, W, 2 * 3600, { playerLocation: location });
+  return 'Fertigkeit auf ' + P.skills[skill] + ' verbessert (2 Stunden vergangen).';
 }
 export { refreshOffers, changeRep };

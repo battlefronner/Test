@@ -10,6 +10,7 @@ import { propertiesFor, buyProperty, collectProperty, delegate, PROPERTY_TYPES, 
 import { listSlots } from '../core/save.js';
 import { joinRequirements, joinFaction, leaveFaction, nextRank, promote, RANK_NAMES, factionSuccesses, stationOf, recipesAt, craftNow } from '../core/career.js';
 import { practice } from '../core/world.js';
+import { trainingCost } from '../core/rules.js';
 import { ACTIONS } from './keys.js';
 
 const $ = (s) => document.querySelector(s);
@@ -155,17 +156,31 @@ export class UI {
     const skills = ['onehand', 'twohand', 'polearm', 'shield', 'bow', 'crossbow', 'firearm'];
     const names = { onehand: 'Einhand', twohand: 'Zweihand', polearm: 'Stangenwaffe', shield: 'Schild', bow: 'Bogen', crossbow: 'Armbrust', firearm: 'Feuerwaffe' };
     const draw = (msg) => this.open('<h2>Unterricht – Kampf</h2><div class="dim">Lernpunkte ' + W.player.learnPoints + ' · ' + money(W.player.cash) + '</div>' + (msg ? '<div class="speech">' + esc(msg) + '</div>' : '') +
-      skills.map((k) => '<div class="row"><span>' + names[k] + ' ' + W.player.skills[k] + '</span><button data-a="' + k + '">+5 (' + (1 + Math.floor(W.player.skills[k] / 30)) + ' LP, ' + (10 + W.player.skills[k] * 2) + ' K)</button></div>').join('') +
-      '<div class="opts"><button data-a="back">Zurück</button></div>', (a) => a === 'back' ? this.dialogue(actor) : draw(trainSkill(this.D, W, a)));
+      skills.map((k) => '<div class="row"><span>' + names[k] + ' ' + W.player.skills[k] + '</span><button data-a="' + k + '">+5 (1 LP, ' + trainingCost(W.player.skills[k]) + ' K, 2 h)</button></div>').join('') +
+      '<div class="opts"><button data-a="back">Zurück</button></div>', (a) => a === 'back' ? this.dialogue(actor) : draw(this.trainFor(a)));
     draw(); this.g.dialogOpen = true;
   }
+  // Training kostet Spielzeit: Figuren vorher sichern, danach neu aufbauen (wie Heilerbehandlung)
+  trainFor(skill) {
+    this.g.actors.flushAll(); this.g.player.syncToWorld();
+    const t = trainSkill(this.D, this.W, skill, this.W.player.location);
+    this.g.actors.clear(); this.g.player.loadFromWorld();
+    return t;
+  }
   teach(actor) {
-    const D = this.D, W = this.W;
+    const D = this.D, W = this.W, npc = { role: actor.e.role, faction: actor.e.faction, location: W.player.location };
     const draw = (msg) => {
-      const list = teachable(D, W, actor.e.role);
+      const list = teachable(D, W, npc);
       this.open('<h2>Unterricht – Magie</h2><div class="dim">Lernpunkte ' + W.player.learnPoints + ' · ' + money(W.player.cash) + ' · Magie ' + W.player.skills.magic + '</div>' + (msg ? '<div class="speech">' + esc(msg) + '</div>' : '') +
-        (list.length ? list.map((s) => '<div class="row"><span>' + esc(s.name) + '</span>' + (s.known ? '<span class="good">bekannt</span>' : '<button data-a="' + s.id + '">Lernen (' + s.cost + ' LP, ' + s.copper + ' K)</button>') + '</div>').join('') : '<div class="dim">Diese Person lehrt keine Zauber.</div>') +
-        '<div class="opts"><button data-a="back">Zurück</button></div>', (a) => a === 'back' ? this.dialogue(actor) : draw(learnSpell(D, W, actor.e.role, a)));
+        '<div class="row"><span>Magie-Fertigkeit ' + W.player.skills.magic + '</span><button data-a="+magic">+5 (1 LP, ' + trainingCost(W.player.skills.magic) + ' K, 2 h)</button></div>' +
+        (list.length ? list.map((s) => '<div class="row"><span>' + esc(s.name) + '</span>' + (s.known ? '<span class="good">bekannt</span>' : s.why ? '<span class="dim">' + esc(s.why) + '</span>' : '<button data-a="' + s.id + '">Lernen (' + s.cost + ' LP, ' + s.copper + ' K)</button>') + '</div>').join('') : '<div class="dim">Diese Person lehrt keine Zauber.</div>') +
+        '<div class="opts"><button data-a="back">Zurück</button></div>', (a) => {
+          if (a === 'back') return this.dialogue(actor);
+          if (a === '+magic') return draw(this.trainFor('magic'));
+          const r = learnSpell(D, W, npc, a);
+          if (r.ok) this.g.player.f.knownSpells.add(a); // sofort wirkbar, nicht erst nach dem Laden
+          draw(r.text);
+        });
     };
     draw(); this.g.dialogOpen = true;
   }
@@ -182,7 +197,7 @@ export class UI {
           (p.loc === loc ? '<button data-a="collect:' + p.id + '">Einnehmen</button> ' + (!p.worker ? '<button data-a="hire:' + p.id + '">' + esc(actor.e.role) + ' als Verwalter (12 K/Tag)</button> ' : '') + (p.kind === 'dwelling' ? '<button data-a="rest:' + p.id + '">Ausruhen (8 h)</button>' : '') : '') + '</span></div>').join('') : '') +
         '<div class="opts"><button data-a="back">Zurück</button></div>', (a) => {
           if (a === 'back') return this.dialogue(actor);
-          const [c, ...rest] = a.split(':'); const id = rest.join(':');
+          const c = a.split(':')[0], id = a.slice(c.length + 1);
           if (c === 'buy') { const r = buyProperty(D, W, id); return draw(r.ok ? 'Gekauft. Der Titel ist eingetragen.' : r.why); }
           if (c === 'collect') return draw('Eingenommen: ' + collectProperty(D, W, id) + ' Kupfer (und Lagerbestand ins Inventar).');
           if (c === 'hire') { const r = delegate(D, W, id, actor.e.id, 12); return draw(r.ok ? 'Vertrag geschlossen.' : r.why); }

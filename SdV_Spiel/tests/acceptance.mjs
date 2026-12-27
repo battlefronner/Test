@@ -16,6 +16,8 @@ import { materialize, learn, knows, relKey, addEvent, DAY } from '../src/core/wo
 import { checksum } from '../src/core/rng.js';
 import * as PO from '../src/core/politics.js';
 import * as MI from '../src/core/military.js';
+import * as IA from '../src/core/interact.js';
+import { moveFactor, setArmor } from '../src/core/combat.js';
 import * as CA from '../src/core/career.js';
 import * as LV from '../src/core/living.js';
 import { execSync } from 'child_process';
@@ -25,7 +27,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const D = await loadData(async (f) => JSON.parse(fs.readFileSync(path.join(here, '..', 'data', f), 'utf8')));
 const results = [];
 function T(id, fn) {
-  const spec = D.tests.find((t) => t.id === id) || { milestone: 'Zusatz', domain: ({ T050: 'Reisen', T051: 'Laufbahn', T052: 'Handwerk/Heiler' })[id] || 'Zusatz', expected: 'eigener Zusatztest (Decision Log)' };
+  const spec = D.tests.find((t) => t.id === id) || { milestone: 'Zusatz', domain: ({ T050: 'Reisen', T051: 'Laufbahn', T052: 'Handwerk/Heiler', T053: 'Training/Ruestung' })[id] || 'Zusatz', expected: 'eigener Zusatztest (Decision Log)' };
   const checks = [];
   const check = (c, what) => checks.push({ ok: !!c, what });
   let status, note = '';
@@ -679,6 +681,29 @@ T('T052', (check) => {
   W.player.injuries = [{ kind: 'heavy', until: W.time + 9e5 }]; W.player.cash = 100;
   const o = CA.healerOffer(W); check(o.copper === 80 && o.hours === 6, 'schwere Wunde: 80 Kupfer, 6 h');
   check(CA.healerTreat(D, W, 'miliz_hq').ok && W.player.injuries.length === 0 && W.player.cash === 20, 'Behandlung heilt Verletzung');
+});
+
+T('T053', (check) => {
+  // Training laut 03: +5 je Lernpunkt fuer 15+2*Skill Kupfer, 2 Spielstunden
+  const W = newGame(D, 53), P = W.player; P.learnPoints = 10; P.cash = 1000;
+  const t0 = W.time; IA.trainSkill(D, W, 'onehand');
+  check(P.skills.onehand === 10 && P.learnPoints === 9 && P.cash === 975, 'Training 1 LP, 25 Kupfer bei Skill 5');
+  check(W.time - t0 === 7200, 'Training dauert 2 Spielstunden');
+  // Heilung laut 04: 1 LP, 30 Kupfer, Magie >= 15; Magie beim selben Lehrer trainierbar
+  const npc = { role: 'Lichtpriester', faction: 2, location: 'miliz_hq' };
+  check(!IA.learnSpell(D, W, npc, 'heal').ok, 'Heilung mit Magie 5 abgelehnt');
+  IA.trainSkill(D, W, 'magic'); IA.trainSkill(D, W, 'magic');
+  check(P.skills.magic === 15, 'Magie trainierbar');
+  const c = P.cash, l = P.learnPoints;
+  check(IA.learnSpell(D, W, npc, 'heal').ok && c - P.cash === 30 && l - P.learnPoints === 1, 'Heilung fuer 1 LP und 30 Kupfer');
+  const f = makeFighter(D, { id: 'p', mana: 30, spells: P.spells });
+  check(startCast(D, f, 'heal', 1, { skillMagic: P.skills.magic }).ok, 'gelernter Zauber ist wirkbar');
+  check(!IA.learnSpell(D, W, { ...npc, location: 'order' }, 'ward').ok, 'andere Zauber: falscher Lehrer/zu wenig Ruf');
+  // Ruestung: Beweglichkeit und Haltung
+  const g = makeFighter(D, { id: 'g', armorId: 'cloth' }); const m0 = moveFactor(g, D), p0 = g.poiseMax;
+  setArmor(D, g, 'heavy');
+  check(Math.abs(moveFactor(g, D) - m0 * 0.83) < 1e-9, 'schwere Ruestung bremst um 17 %');
+  check(g.poiseMax > p0 && g.poise <= g.poiseMax, 'Haltung folgt der Ruestung (' + p0.toFixed(1) + ' -> ' + g.poiseMax.toFixed(1) + ')');
 });
 
 // M7: Ergebnisse des Browser-Tests (tests/browser/m7.cjs schreibt tests/LEISTUNG_BROWSER.md)

@@ -12,7 +12,7 @@ import { UNDEAD } from '../core/sim.js';
 import { commitCrime, travel, travelPlan, siegeTick } from '../core/politics.js';
 import { createUnit, issueOrder, tacticalStep } from '../core/military.js';
 import { arenaReward } from '../core/living.js';
-import { makeEntity } from '../core/world.js';
+import { makeEntity, practice } from '../core/world.js';
 import { canSee, updateDetection } from '../core/ai.js';
 import { Terrain, WorldScene, toV, mat } from './scene.js';
 import { makeSky, makeRain, updateRain, makeTorches, makeBlood } from './look.js';
@@ -497,7 +497,7 @@ class Game {
     const self = ['ward', 'heal', 'defense', 'blood_boost'].includes(sp.id) && (!target || this.actors.hostileToPlayer(target));
     const r = applySpell(D, f, cast, self ? null : target && target.f, now, { los });
     if (!r.ok) this.ui.notify({ target: 'Kein gültiges Ziel', no_revival: 'Heilung belebt nicht wieder' }[r.why] || 'Zauber ohne Wirkung');
-    else { this.ui.notify(sp.name + ' gewirkt'); if (r.hit && target) { target.lastHitByPlayer = true; this.hitFx(target.f, r.hit); this.onPlayerHitNpc(target, r.hit); } this.training('cast'); }
+    else { this.ui.notify(sp.name + ' gewirkt'); practice(this.W, 'magic', sp.id); if (r.hit && target) { target.lastHitByPlayer = true; this.hitFx(target.f, r.hit); this.onPlayerHitNpc(target, r.hit); } this.training('cast'); }
   }
   useItem(k) {
     const W = this.W, P = W.player, f = this.player.f;

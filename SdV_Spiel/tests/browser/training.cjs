@@ -1,0 +1,32 @@
+// Training, Zauber lernen/wirken, Ausruhen in eigener Wohnung. Aufruf: node training.cjs <url> <three.min.js>
+const { chromium } = require('playwright'); const fs = require('fs');
+const [url, three] = process.argv.slice(2);
+let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
+(async () => {
+  const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
+  const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
+  const errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
+  await p.route('https://cdn.jsdelivr.net/**', (r) => r.fulfill({ body: fs.readFileSync(three), contentType: 'application/javascript' }));
+  await p.goto(url); await p.waitForFunction(() => window.__sdv);
+  await p.click('text=Neues Spiel'); await p.waitForTimeout(300);
+  const ev = (fn, a) => p.evaluate(fn, a);
+  await ev(async () => { const g = window.__sdv, W = g.W, D = g.D; g.ui.close(); g.setPaused(false); g.hintQueue = []; W.time = 12 * 3600;
+    window.F = (n) => { const r = g.renderer.render; g.renderer.render = () => {}; for (let i = 0; i < n; i++) g.frame(0.05); g.renderer.render = r; };
+    window.pick = (t) => { const x = [...document.querySelectorAll('.panel button')].find((q) => q.textContent.includes(t) && !q.disabled); if (!x) return false; x.click(); return true; };
+    W.flags.Q02_done = true; W.flags.unlocks.visiting_light_priest_teacher = true; W.player.cash = 2000; W.player.learnPoints = 9; W.player.manaMax = W.player.mana = 60;
+    (await import('./src/core/world.js')).ensureRole(D, W, 'Lichtpriester', 'miliz_hq');
+    const e = Object.values(W.entities).find((x) => x.role === 'Lichtpriester' && x.location === 'miliz_hq');
+    const l = D.locationById.get('miliz_hq'); g.player.f.x = l.x_m; g.player.f.y = l.y_m - 20; g.player.z = g.terrain.height(l.x_m, l.y_m - 20); F(15); g.actors.scan(g.now); window.A = g.actors.live.get(e.id); });
+  ok(await ev(() => { window.__sdv.ui.dialogue(A); return pick('Magie des Ordens'); }), 'Lichtpriester unterrichtet');
+  ok(await ev(() => !pick('Lernen (1 LP') && /Magie 15 nötig/.test(document.querySelector('.panel').textContent)), 'Heilung mit Magie 5 gesperrt, Grund sichtbar');
+  const t0 = await ev(() => window.__sdv.W.time);
+  ok(await ev(() => pick('+5') && pick('+5') && window.__sdv.W.player.skills.magic === 15), 'Magie auf 15 trainiert');
+  ok(await ev((t) => window.__sdv.W.time - t >= 14400, t0), 'vier Spielstunden vergangen');
+  ok(await ev(() => pick('Lernen (1 LP, 30 K)') && window.__sdv.W.player.spells.includes('heal')), 'Heilung gelernt');
+  ok(await ev(() => { const g = window.__sdv; g.ui.close(); g.player.f.mana = 60; g.player.f.hp = 40; g.player.cast(g.now); F(40); return g.player.f.hp > 70; }), 'Heilung ohne Neuladen wirkbar');
+  ok(await ev(() => { const g = window.__sdv, W = g.W; const m = [...g.actors.live.values()].find((x) => x.e.role === 'Miliz-Hauptmann'); if (!m) return false; W.player.location = 'miliz_hq'; g.ui.property(m); const t = W.time; return pick('Kaufen') && pick('Ausruhen') && W.time - t >= 8 * 3600; }), 'Ausruhen in eigener Wohnung');
+  const v = await ev(() => { const g = window.__sdv, out = {}; g.setPaused(false); for (const a of ['cloth', 'heavy']) { g.W.player.armor = a; g.player.setWeapon('fists'); g.input.KeyW = true; F(2); const x = g.player.f.x, y = g.player.f.y; F(4); out[a] = Math.hypot(g.player.f.x - x, g.player.f.y - y); } g.input.KeyW = false; return out; });
+  ok(v.cloth > 0 && Math.abs(v.heavy / v.cloth - 0.83) < 0.02, 'schwere Rüstung bremst im Spiel (' + (v.heavy / v.cloth).toFixed(2) + ')');
+  ok(errs.length === 0, 'keine Browserfehler ' + errs.slice(0, 3).join(' | '));
+  console.log(fails ? fails + ' FEHLER' : 'ALLE PASS'); await b.close(); process.exit(fails ? 1 : 0);
+})();

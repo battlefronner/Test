@@ -145,9 +145,19 @@ export function update(D, f, dt, now, cb = {}) {
   if (now - Math.max(f.lastActionAt, f.lastHitAt) > 6) f.inCombat = false;
 }
 
-export function moveFactor(f) {
+// Ruestungswechsel: Haltung folgt dem Panzerungswert (Anteil bleibt erhalten)
+export function setArmor(D, f, armorId) {
+  const share = f.poiseMax > 0 ? f.poise / f.poiseMax : 1;
+  f.armorId = armorId;
+  f.poiseMax = poiseMax(D.armorById.get(armorId).armor, f.poiseBonus);
+  f.poise = f.poiseMax * share;
+}
+
+// D (optional): dann zaehlt auch der Beweglichkeitsabzug der Ruestung (Spieler; NPC-Tempo steht im Profil)
+export function moveFactor(f, D = null) {
   let m = { block: 0.45, reload: 0.45, cast: 0.35, stagger: 0, downed: 0, parry_recovery: 0.6 }[f.state] ?? 1;
   if (f.effects.bind) m *= 1 - f.effects.bind.factor;
+  if (D) m *= 1 - (D.armorById.get(f.armorId).mobility_penalty || 0);
   return m;
 }
 

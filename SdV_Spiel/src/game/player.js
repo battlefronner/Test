@@ -1,7 +1,7 @@
 // Spielersteuerung (03_KAMPF "Bedienung und Perspektiven"). Beide Kameras nutzen dieselbe Figur, denselben
 // Kampfzustand und dieselben Treffer; die Perspektive ist reine Darstellung.
 import { makeFighter, startAttack, startBlock, stopBlock, startParry, startDodge, startReload, startCast, update as updFighter,
-  meleeHit, receiveHit, applySpell, moveFactor, weaponOf, outgoingMult } from '../core/combat.js';
+  meleeHit, receiveHit, applySpell, moveFactor, setArmor, weaponOf, outgoingMult } from '../core/combat.js';
 import { makeHumanoid, animate } from './actors.js';
 import { toV } from './scene.js';
 import { practice } from '../core/world.js';
@@ -61,8 +61,9 @@ export class Player {
   setWeapon(id) {
     const P = this.W.player, berserk = P.transformed === 'blood_berserker';
     this.f.weaponId = id;
-    this.f.armorId = berserk ? 'berserker_form' : P.armor; this.f.shieldId = P.shield;
+    this.f.shieldId = P.shield;
     if (berserk && !this.D.armorById.has('berserker_form')) this.D.armorById.set('berserker_form', { id: 'berserker_form', name: 'Sonderform (Ritual)', armor: 45, mass_kg: 0, mobility_penalty: 0, price_copper: 0, fire_resistance_pct: 0 });
+    setArmor(this.D, this.f, berserk ? 'berserker_form' : P.armor);
     this.applyDifficulty();
     this.g.world.scene.remove(this.h.group);
     this.h = makeHumanoid({ cloth: berserk ? 0x3a0a0a : 0x5a5048, accent: berserk ? 0x6a0a0a : 0x7a5a3a, weapon: id, shield: P.shield, scale: berserk ? 1.3 : 1 });
@@ -171,14 +172,14 @@ export class Player {
     if (wantSprint && f.stamina > 1 && load <= 1) { speed = C.sprint_m_s; f.stamina = Math.max(0, f.stamina - C.sprint_cost_s * dt); f.lastActionAt = now; }
     if (load > 0.8) speed *= 0.9;
     if (P.injuries.some((i) => i.kind === 'heavy')) speed *= 0.8;
-    speed *= moveFactor(f);
+    speed *= moveFactor(f, this.D);
     let mx = 0, my = 0;
     if (fwd || side) {
       const s = Math.sin(this.yaw), c = Math.cos(this.yaw);
       mx = s * fwd + c * side; my = c * fwd - s * side;
       const n = Math.hypot(mx, my); mx /= n; my /= n;
     }
-    if (f.state === 'dodge' && this.dodgeDir) { const k = this.dodgeDir.back ? -1 : 1; mx = this.dodgeDir.x * k; my = this.dodgeDir.y * k; speed = 6.5; }
+    if (f.state === 'dodge' && this.dodgeDir) { const k = this.dodgeDir.back ? -1 : 1; mx = this.dodgeDir.x * k; my = this.dodgeDir.y * k; speed = 6.5 * (1 - (this.D.armorById.get(f.armorId).mobility_penalty || 0)); }
     const pos = { x: f.x + mx * speed * dt, y: f.y + my * speed * dt };
     if (!this.underground && !this.g.terrain.inside(pos.x, pos.y)) { pos.x = f.x; pos.y = f.y; }
     G.world.collide(pos, 0.35, this.z);
