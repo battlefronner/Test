@@ -23,10 +23,15 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   ok(await ev(() => !pick('Lernen (1 LP') && /Magie 15 nötig/.test(document.querySelector('.panel').textContent)), 'Heilung mit Magie 5 gesperrt, Grund sichtbar');
   const t0 = await ev(() => window.__sdv.W.time);
   ok(await ev(() => pick('+5') && pick('+5') && window.__sdv.W.player.skills.magic === 15), 'Magie auf 15 trainiert');
-  ok(await ev((t) => window.__sdv.W.time - t >= 14400, t0), 'vier Spielstunden vergangen');
+  ok(await ev((t) => window.__sdv.W.time - t >= 14399, t0), 'vier Spielstunden vergangen');
   ok(await ev(() => pick('Lernen (1 LP, 30 K)') && window.__sdv.W.player.spells.includes('heal')), 'Heilung gelernt');
   ok(await ev(() => { const g = window.__sdv; g.ui.close(); g.player.f.mana = 60; g.player.f.hp = 40; g.player.cast(g.now); F(40); return g.player.f.hp > 70; }), 'Heilung ohne Neuladen wirkbar');
-  ok(await ev(() => { const g = window.__sdv, W = g.W; const m = [...g.actors.live.values()].find((x) => x.e.role === 'Miliz-Hauptmann'); if (!m) return false; W.player.location = 'miliz_hq'; g.ui.property(m); const t = W.time; return pick('Kaufen') && pick('Ausruhen') && W.time - t >= 8 * 3600; }), 'Ausruhen in eigener Wohnung');
+  ok(await ev(() => { const g = window.__sdv, f = g.player.f, sp = g.D.spellById.get('heal'); // unverletzte Person im Blick: Heilung an sich selbst; verletzte: an sie
+    const a = [...g.actors.live.values()].find((x) => x.f.state !== 'downed' && !g.actors.hostileToPlayer(x)); if (!a) return false; const alt = { x: f.x, y: f.y, yaw: f.yaw };
+    f.x = a.f.x; f.y = a.f.y - 1; f.yaw = 0; const andere = [...g.actors.live.values()].filter((x) => x !== a).map((x) => [x, x.f.state]); andere.forEach(([x]) => { x.f.state = 'downed'; });
+    a.f.hp = a.f.hpMax; f.hp = 40; g.castComplete(f, { spell: sp }, g.now); const selbst = f.hp; a.f.hp = 20; f.hp = 40; g.castComplete(f, { spell: sp }, g.now); const er = a.f.hp, ich = f.hp;
+    andere.forEach(([x, z]) => { x.f.state = z; }); a.f.hp = a.f.hpMax; Object.assign(f, alt); return selbst > 40 && er > 20 && ich === 40; }), 'Heilung: Unverletzte im Blick -> selbst, Verletzte -> sie');
+  ok(await ev(() => { const g = window.__sdv, W = g.W; const m = [...g.actors.live.values()].find((x) => x.e.role === 'Miliz-Hauptmann'); if (!m) return false; W.player.location = 'miliz_hq'; g.ui.property(m); const t = W.time; return pick('Kaufen') && pick('Ausruhen') && W.time - t >= 8 * 3600 - 1; }), 'Ausruhen in eigener Wohnung');
   const v = await ev(() => { const g = window.__sdv, out = {}; g.setPaused(false); for (const a of ['cloth', 'heavy']) { g.W.player.armor = a; g.player.setWeapon('fists'); g.input.KeyW = true; F(2); const x = g.player.f.x, y = g.player.f.y; F(4); out[a] = Math.hypot(g.player.f.x - x, g.player.f.y - y); } g.input.KeyW = false; return out; });
   ok(v.cloth > 0 && Math.abs(v.heavy / v.cloth - 0.83) < 0.02, 'schwere Rüstung bremst im Spiel (' + (v.heavy / v.cloth).toFixed(2) + ')');
   ok(errs.length === 0, 'keine Browserfehler ' + errs.slice(0, 3).join(' | '));

@@ -529,7 +529,7 @@ class Game {
       if (d < bd && ang < 0.5) { bd = d; target = a; }
     }
     const los = (c, t) => !this.world.segmentBlocked(c.x, c.y, this.player.z + 1.5, t.x, t.y, this.terrain.height(t.x, t.y) + 1.2);
-    const self = ['ward', 'heal', 'defense', 'blood_boost'].includes(sp.id) && (!target || this.actors.hostileToPlayer(target));
+    const self = ['ward', 'heal', 'defense', 'blood_boost'].includes(sp.id) && (!target || this.actors.hostileToPlayer(target) || (sp.id === 'heal' && target.f.hp >= target.f.hpMax && f.hp < f.hpMax)); // Heilung nicht an Unverletzte verschwenden
     const r = applySpell(D, f, cast, self ? null : target && target.f, now, { los });
     if (!r.ok) this.ui.notify({ target: 'Kein gültiges Ziel', no_revival: 'Heilung belebt nicht wieder' }[r.why] || 'Zauber ohne Wirkung');
     else { this.ui.notify(sp.name + ' gewirkt'); practice(this.W, 'magic', sp.id); if (r.hit && target) { target.lastHitByPlayer = true; this.hitFx(target.f, r.hit); this.onPlayerHitNpc(target, r.hit); } this.training('cast'); }
