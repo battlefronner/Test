@@ -97,7 +97,7 @@ export function missionTick(D, W, garrison) {
     const fac = (D.factionById.get(L.controller) || {}).name || 'niemandem';
     if (r > m.risk) { back(); e.successes++; learn(W, 'spy:' + m.id, { source: 'Agent: ' + e.role, text: `${n}: kontrolliert von ${fac}, Besatzung etwa ${garrison(D, W, m.loc, L.controller)}, Sicherheit ${L.safety}, Zustand ${L.condition}.`, confidence: 0.6 + 0.4 * (1 - m.risk), location: m.loc }); }
     else if (r > m.risk * 0.5) { back(); learn(W, 'spy:' + m.id, { source: 'Agent: ' + e.role, text: `${n}: kontrolliert von ${fac}. Mehr war nicht zu erkennen.`, confidence: 0.4, location: m.loc }); }
-    else { e.status = 'captured'; e.capturedAt = W.time; e.retainer = null; e.failures++; learn(W, 'spy:' + m.id, { source: 'Ausbleibende Nachricht', text: `${e.role} ist von ${n} nicht zurückgekehrt.`, confidence: 0.4, location: m.loc }); }
+    else { e.status = 'captured'; e.capturedAt = W.time; e.heldAt = m.loc; e.retainer = null; e.failures++; learn(W, 'spy:' + m.id, { source: 'Ausbleibende Nachricht', text: `${e.role} ist von ${n} nicht zurückgekehrt.`, confidence: 0.4, location: m.loc }); }
     addEvent(W, { type: 'mission_end', key: m.id });
   }
 }

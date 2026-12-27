@@ -444,7 +444,7 @@ export class UI {
       '<div class="row"><span>Maus invertieren</span><input type="checkbox" data-k="invert"' + (s.invert ? ' checked' : '') + '></div>' +
       '<div class="row"><span>Sichtfeld Ego (°)</span><input type="range" min="70" max="110" step="1" value="' + s.fovFirst + '" data-k="fovFirst"></div>' +
       '<div class="row"><span>Sichtfeld Verfolger (°)</span><input type="range" min="60" max="100" step="1" value="' + s.fovThird + '" data-k="fovThird"></div>' +
-      '<div class="row"><span>Grafik</span><select data-k="quality"><option value="low">niedrig</option><option value="mid">mittel</option><option value="high">hoch</option></select></div>' +
+      '<div class="row"><span>Grafik</span><select data-k="quality"><option value="low">niedrig</option><option value="mid">mittel</option><option value="high">hoch</option></select></div><div class="row"><span>Auflösung automatisch anpassen</span><input type="checkbox" data-k="autoRes"' + (s.autoRes === false ? '' : ' checked') + '></div>' +
       '<div class="row"><span>Lautstärke</span><input type="range" min="0" max="1" step="0.05" value="' + s.volume + '" data-k="volume"></div>' +
       '<div class="row"><span>Umgebungsgeräusche</span><input type="range" min="0" max="1" step="0.05" value="' + (s.volAmb ?? 1) + '" data-k="volAmb"></div><div class="row"><span>Effekte</span><input type="range" min="0" max="1" step="0.05" value="' + (s.volFx ?? 1) + '" data-k="volFx"></div><div class="row"><span>Musik</span><input type="range" min="0" max="1" step="0.05" value="' + (s.volMus ?? 0.7) + '" data-k="volMus"></div>' +
       '<div class="row"><span>Schriftgröße (100–160 %)</span><input type="range" min="100" max="160" step="10" value="' + (s.fontScale || 100) + '" data-k="fontScale"></div>' +
@@ -494,7 +494,7 @@ export class UI {
       (has ? '<button data-a="continue">Fortsetzen (neuester Spielstand)</button>' : '') +
       '<button data-a="new">Neues Spiel</button><button data-a="load"' + (has ? '' : ' disabled') + '>Laden</button><button data-a="settings">Einstellungen</button></div>' +
       '<div class="dim" style="margin-top:14px">Du bist ein mittelloser Reisender vor den Toren der Metropole. Die Plage frisst die Straßen, neunzehn Mächte ringen um die Stadt. Niemand wird dich retten.</div>' +
-      '<div class="dim" style="margin-top:8px">Hinweis: Greybox-Fassung. Figuren und Gebäude sind Platzhaltergeometrie.</div>', (a) => {
+      '', (a) => {
         if (a === 'new') { this.close(); this.g.newGame(); }
         if (a === 'continue') { this.close(); this.g.loadLatest(); }
         if (a === 'load') this.saveLoad('load');

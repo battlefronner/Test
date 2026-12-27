@@ -1,6 +1,6 @@
 # Abnahmetests v17 – Kern-Ebene (Browser-Projekt)
 
-Befehl: `node tests/acceptance.mjs` · Node v22.24.0 · 2026-12-27T05:35:16.511Z
+Befehl: `node tests/acceptance.mjs` · Node v22.24.0 · 2026-12-27T14:51:24.214Z
 
 **47 PASS · 5 PARTIAL · 0 FAIL · 0 NOT_RUN** (von 52)
 
@@ -52,7 +52,7 @@ Kern-Ebene bedeutet: Spiellogik ohne Darstellung. Darstellungsbezogene Teile (z.
 | T051 | Zusatz | Laufbahn | PASS | 9 |  |
 | T052 | Zusatz | Handwerk/Heiler | PASS | 7 |  |
 | T053 | Zusatz | Training/Ruestung | PASS | 9 |  |
-| T054 | Zusatz | Dynamische Auftraege | PASS | 6 |  |
+| T054 | Zusatz | Dynamische Auftraege | PASS | 25 |  |
 | T055 | Zusatz | Beziehungen/Rivalen | PASS | 5 |  |
 | T056 | Zusatz | Krieg/Kopfbilanz | PASS | 8 |  |
 | T057 | Zusatz | Kredit/Reparatur/Rezepte | PASS | 7 |  |

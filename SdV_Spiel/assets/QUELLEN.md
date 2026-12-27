@@ -1,0 +1,112 @@
+# Quellen der Dateien in `assets/`
+
+Stand der Prüfung: Die LICENSE-Datei jeder genannten Ablage wurde gelesen (CC0 1.0 Universal, Gemeinfreigabe). Eine Namensnennung ist nicht nötig, sie erfolgt freiwillig.
+
+## Modelle (`models/`) und Baumbild
+Poly Haven, CC0, über die Spiegel `github.com/zuujis-cc0/polyhaven-models-*`. Vereinfacht und verkleinert mit `tools/assets/models.mjs`.
+
+| Datei | Original |
+|---|---|
+| bett.glb | GothicBed_01 |
+| schrank.glb | GothicCabinet_01 |
+| kommode.glb | GothicCommode_01 |
+| thron.glb | WoodenChair_01 |
+| tafel.glb | WoodenTable_01 |
+| stuhl.glb | gallinera_chair |
+| truhe_tisch.glb | gallinera_table |
+| tisch.glb | wooden_table_02 |
+| hocker.glb | wooden_stool_02 |
+| regal.glb | wooden_bookshelf_worn |
+| truhe.glb | treasure_chest |
+| fass.glb | wine_barrel_01 |
+| eimer.glb | wooden_bucket_01 |
+| kiste.glb | wooden_crate_01 |
+| kerzen.glb | brass_candleholders |
+| laterne.glb | wooden_lantern_01 |
+| luster.glb | lantern_chandelier_01 |
+| feuerstelle.glb | stone_fire_pit |
+| tor.glb | large_castle_door |
+| gitter.glb | large_iron_gate |
+| bank.glb | painted_wooden_bench |
+| felsen.glb | rock_moss_set_01 |
+| stumpf.glb | tree_stump_01 |
+| stamm.glb | dead_tree_trunk_02 |
+| gras.glb | grass_medium_01 |
+| strauch2.glb | shrub_03 |
+| farn.glb | fern_02 |
+| w_estoc.glb | antique_estoc |
+| w_schild.glb | kite_shield |
+| w_kolben.glb | ornate_medieval_mace |
+| w_hammer.glb | ornate_war_hammer |
+| w_dolch.glb | ornate_medieval_dagger |
+| w_saebel.glb | wooden_handle_saber |
+| tex/tanne.webp | fir_sapling_medium (gerendert, `tools/assets/tanne.py`) |
+
+## Oberflächen (`tex/`)
+Poly Haven, CC0, über `github.com/zuujis-cc0/polyhaven-textures-*`, `tools/assets/textures.mjs`.
+
+| Datei | Original |
+|---|---|
+| mauer_*.jpg | stone_wall_04 |
+| burg_*.jpg | castle_wall_slates |
+| bruch_*.jpg | rustic_stone_wall |
+| putz_*.jpg | rough_plaster_brick_04 |
+| bretter_*.jpg | brown_planks_03 |
+| schiefer_*.jpg | roof_slates_02 |
+| ziegel_*.jpg | roof_tiles_14 |
+| wiese_*.jpg | forrest_ground_01 |
+| schlamm_*.jpg | brown_mud_02 |
+| weg_*.jpg | brown_mud_rocks_01 |
+| pflaster_*.jpg | cobblestone_floor_07 |
+| acker_*.jpg | dry_mud_field_001 |
+| platten_*.jpg | stone_pavers |
+| dielen_*.jpg | dark_wooden_planks |
+| rinde_*.jpg | bark_brown_02 |
+| laub_*.jpg | forest_leaves_03 |
+| fels_*.jpg | rock_face |
+
+## Himmel (`sky/`)
+Poly Haven, CC0, über `github.com/zuujis-cc0/polyhaven-hdris-pure-skies`: belfast_sunset_puresky, farm_field_puresky, kloofendal_38d_partly_cloudy_puresky, overcast_soil_puresky, qwantani_moon_noon_puresky (`tools/assets/sky.py`).
+
+## Figuren (`chars/`)
+Quaternius (quaternius.com), CC0: Universal Animation Library, Universal Base Characters, Modular Character Outfits, über `github.com/Dallolz/moorfall-assets`. Umgebaut mit `tools/assets/chars.mjs`; Plattenteile sind Eigenbau.
+
+## Geräusche (`snd/fx.mp3`, `snd/l_*.mp3`)
+OpenGameArt, CC0, über `github.com/zuujis-cc0/opengameart-sound-effect*`. Geschnitten mit `tools/assets/klang.py`. Verwendete Pakete:
+
+- 100-cc0-metal-and-wood-sfx
+- 100-cc0-sfx
+- 100-cc0-sfx-2
+- 150-combat-sound-effects
+- 16-monster-growls
+- 20-sword-sound-effects-attacks-and-clashes
+- 27-metal-audio-samples-sfx
+- 37-hitspunches
+- 8-wet-squish-slurp-impacts
+- 80-cc0-creature-sfx
+- amb-rain-loop-1
+- ambient-bird-sounds
+- crow
+- crow-caw
+- crowd-shoutingspeaking-ambience
+- different-steps-on-wood-stone-leaves-gravel-and-mud
+- door-open-door-close-set
+- dripping-water-loop
+- fantasy-sound-effects-tinysized-sfx
+- female-hurt-grunts-groans
+- fireplace-sound-loop
+- footsteps-leather-cloth-armor
+- grunts-male-death-and-pain
+- gunshot-sounds
+- horse-trotting
+- iron-door
+- mild-wind-background-noise
+- sea-and-river-wave-sounds
+- sound-effects-pack
+- zombies-sound-pack
+
+## Musik (`snd/m_*.mp3`)
+Vollständig errechnet mit `tools/assets/musik.py`, keine fremden Aufnahmen.
+
+## Programmbibliotheken
+three.js r149 (MIT) per CDN; `src/game/lib/GLTFLoader.js` ist eine angepasste Fassung des three.js-Laders (MIT).

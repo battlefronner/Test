@@ -119,13 +119,20 @@ class Game {
   applySettings() {
     try { localStorage.setItem('sdv17:settings', JSON.stringify(this.settings)); } catch (e) { /* */ }
     const q = this.settings.quality;
-    this.renderer.setPixelRatio(q === 'low' ? 0.75 : q === 'high' ? Math.min(2, devicePixelRatio || 1) : 1);
+    this.renderer.setPixelRatio((q === 'low' ? 0.75 : q === 'high' ? Math.min(2, devicePixelRatio || 1) : 1) * (this.settings.autoRes === false ? 1 : this.skala || 1));
     this.renderer.shadowMap.enabled = q !== 'low';
     const ms = q === 'high' ? 2048 : 1024; if (this.world.sun.shadow.mapSize.x !== ms) { this.world.sun.shadow.mapSize.set(ms, ms); if (this.world.sun.shadow.map) { this.world.sun.shadow.map.dispose(); this.world.sun.shadow.map = null; } }
     this.renderer.toneMapping = q === 'low' ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping; this.world.sichtweite = { low: 700, mid: 1100, high: 1700 }[q]; this.world.grasWeite = q === 'high' ? 38 : 28; this.world._gx = undefined; this.resize();
     if (this.settings.bigText) { this.settings.fontScale = 120; this.settings.bigText = false; }
     document.body.style.fontSize = 14 * (this.settings.fontScale || 100) / 100 + 'px';
     document.body.classList.toggle('cb', !!this.settings.colorBlind);
+  }
+  /** Aufloesung folgt der echten Bildrate; reicht das nicht, faellt die Grafikstufe einmalig auf niedrig */
+  tempo(ms) {
+    if (this.settings.autoRes === false || !this.started || this.paused || !this.bereit || ms > 1000) return;
+    this.ms = (this.ms || 17) + (ms - (this.ms || 17)) * 0.05; this.msT = (this.msT || 0) + ms; if (this.msT < 2500) return; const k = this.skala || 1; let n = k;
+    if (this.ms > 25) n = Math.max(0.55, k * 0.86); else if (this.ms < 14 || (this.ms < 17.5 && k < 0.8)) n = Math.min(1, k * 1.06); this.msT = 0;
+    if (n !== k) { this.skala = n; this.applySettings(); } else if (this.ms > 45 && k <= 0.55 && this.settings.quality !== 'low') { this.settings.quality = 'low'; this.skala = 1; this.applySettings(); this.ui.notify('Grafik auf niedrig gestellt, damit es flüssiger läuft (Einstellungen)'); }
   }
   /** Ein Bild: niedrig direkt, sonst ueber HDR-Ziel mit Nachbearbeitung */
   zeichne() {
@@ -733,6 +740,10 @@ class Game {
     updateRain(this.rain, this.camera, dt, wetter === 'rain' && !ug && !w.raum);
     this.klang.tick(dt, el, wetter);
     ZEIT.value = this.now; this.sky.visible = !ug; this.sky.position.copy(this.camera.position); const dunkel = el < 0.22 || ug || truebe >= 1; this.flammen.update(this.now, px, py, dunkel); this.lampen.update(dt, this.now, px, py, dunkel, w.raum); this.teilchen.update(dt, this.renderer.domElement.height, Math.min(1, hell + 0.12));
+    if (this.started && !this.paused && (this.rauchT = (this.rauchT || 0) - dt) < 0) { // Rauch an nahen Feuern, Staub unter schnellen Fuessen
+      this.rauchT = 0.22; for (const q of w.flammen) if (!q[4] && (q[3] || 1) > 0.8 && Math.abs(q[0] - px) < 40 && Math.abs(q[2] - py) < 40) this.teilchen.rauch(q[0], q[1] + 0.9, -q[2]);
+      const pl = this.player; if (wetter !== 'rain' && !ug && !w.raum && (pl.v || 0) > 4.5 && pl.z - pl.groundAt(px, py) < 0.05) this.teilchen.staub(px, pl.z, -py, pl.mounted ? 4 : 2, pl.mounted ? 1.7 : 1);
+    }
     void hourOf;
   }
 }
@@ -747,13 +758,14 @@ function nearestId(D, x, y) { let b = null, bd = Infinity; for (const l of D.loc
     await loadFiguren().catch((e) => console.warn('Figuren nicht geladen, einfache Darstellung:', e.message));
     const game = new Game(D);
     window.__sdv = game; // fuer automatisierte Browser-Tests
+    { const z = $('#lade'); const tick = () => { if (game.bereit) { if (z) z.remove(); return; } if (z) { z.hidden = false; z.firstElementChild.style.width = Math.round(100 * LADEN.fertig / Math.max(1, LADEN.offen)) + '%'; } setTimeout(tick, 120); }; tick(); }
     game.world.fertig.then(() => { const w = () => { if (LADEN.fertig >= LADEN.offen) game.bereit = true; else setTimeout(w, 100); }; w(); });
     $('#boot').remove();
     game.ui.mainMenu();
     let last = performance.now();
     const crash = (msg) => { try { const log = JSON.parse(localStorage.getItem('sdv17:crashlog') || '[]'); log.push({ t: Date.now(), msg: String(msg).slice(0, 500) }); localStorage.setItem('sdv17:crashlog', JSON.stringify(log.slice(-20))); } catch (e) { /* */ } };
     addEventListener('error', (e) => crash(e.message)); addEventListener('unhandledrejection', (e) => crash(e.reason));
-    const loop = (t) => { const dt = Math.max(0, Math.min(0.05, (t - last) / 1000)); last = Math.max(last, t); try { game.frame(dt); } catch (e) { console.error(e); crash(e.stack || e.message); game.ui.notify('Fehler: ' + e.message); } requestAnimationFrame(loop); };
+    const loop = (t) => { game.tempo(t - last); const dt = Math.max(0, Math.min(0.05, (t - last) / 1000)); last = Math.max(last, t); try { game.frame(dt); } catch (e) { console.error(e); crash(e.stack || e.message); game.ui.notify('Fehler: ' + e.message); } requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
   } catch (e) {
     console.error(e);

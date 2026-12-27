@@ -45,8 +45,8 @@ export function resolveDowned(D, W, id, how) {
     const got = [c + ' Kupfer']; if (e.weapon && !['fists', 'claws', 'golem_fist'].includes(e.weapon)) { P.inventory[e.weapon] = (P.inventory[e.weapon] || 0) + 1; got.push(D.itemName(e.weapon)); e.weapon = 'fists'; }
     remember(W, id, { rel: -30, fear: 15, what: 'vom Spieler ausgeraubt' }); return { ok: true, text: 'Genommen: ' + got.join(', ') };
   }
-  if (how === 'arrest') { e.status = 'captured'; e.capturedAt = W.time; remember(W, id, { rel: -15, what: 'vom Spieler festgenommen', betrayal: true }); return { ok: true, text: e.role + ' wird den Wachen übergeben.' }; }
+  if (how === 'arrest') { e.status = 'captured'; e.capturedAt = W.time; e.heldAt = e.location || W.player.location; remember(W, id, { rel: -15, what: 'vom Spieler festgenommen', betrayal: true }); return { ok: true, text: e.role + ' wird den Wachen übergeben.' }; }
   if (how === 'left') { up(); remember(W, id, { rel: -25, what: 'vom Spieler niedergestreckt' }); return { ok: true }; }
   return { ok: false };
 }
-export function captivesDay(D, W) { for (const e of Object.values(W.entities)) if (e.status === 'captured' && e.capturedAt !== undefined && W.time - e.capturedAt > 5 * DAY) { e.status = 'active'; e.hp = D.profileById.get(e.profile).hp; e.capturedAt = undefined; e.hostile = false; } }
+export function captivesDay(D, W) { for (const e of Object.values(W.entities)) if (e.status === 'captured' && e.capturedAt !== undefined && W.time - e.capturedAt > 5 * DAY) { e.status = 'active'; e.hp = D.profileById.get(e.profile).hp; e.capturedAt = undefined; e.heldAt = undefined; e.hostile = false; } }

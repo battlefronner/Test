@@ -63,7 +63,7 @@ let fails = 0; const res = []; const ok = (c, m) => { console.log((c ? 'PASS ' :
   await ev(() => { window.__sdv.W.player.fp = false; F(10); }); await p.screenshot({ path: out + '/m04_berserker_tp.png' });
   ok(await ev(() => window.__sdv.player.h.group.scale.x > 1.2 && window.__sdv.player.f.hpMax === 320), 'Sonderform sichtbar (Verfolgerkamera), Leben 320');
   await ev(() => { window.__sdv.W.player.fp = true; F(10); }); await p.screenshot({ path: out + '/m05_berserker_fp.png' });
-  const fpst = await ev(() => JSON.stringify({ vis: window.__sdv.player.fpArms.visible, blend: window.__sdv.player.camBlend, paused: window.__sdv.paused, panel: window.__sdv.ui.kind, hasPanel: !!window.__sdv.ui.panel }));
+  const fpst = await ev(() => JSON.stringify({ vis: ((q) => q.h.real ? q.h.ich === true && q.h.group.visible && q.h.body.geometry === q.h.ohneKopf : q.fpArms.visible)(window.__sdv.player), blend: window.__sdv.player.camBlend, paused: window.__sdv.paused, panel: window.__sdv.ui.kind, hasPanel: !!window.__sdv.ui.panel }));
   ok(JSON.parse(fpst).vis, 'Egoperspektive funktioniert in Sonderform ' + fpst);
   await ev(() => { window.__sdv.W.player.fp = false; });
   // Arena (Tag 3, 14 Uhr, wenn nicht abgesagt)

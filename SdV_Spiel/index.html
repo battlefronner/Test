@@ -43,6 +43,7 @@ button:disabled { opacity:.45; cursor:default; }
 .dim { color:var(--dim); } .bad { color:#d0705a; } .good { color:#9ac070; }
 .opts { display:flex; flex-direction:column; gap:6px; margin-top:12px; } .opts button { text-align:left; }
 .speech { font-style:italic; padding:8px 0; white-space:pre-wrap; }
+#lade { position:fixed; left:0; right:0; bottom:0; height:3px; background:#0008; z-index:60; } #lade i { display:block; height:100%; width:0; background:var(--accent); transition:width .2s; }
 #menu { background:radial-gradient(#2a1e14, #070504); }
 #menu h1 { font-weight:normal; letter-spacing:.12em; margin:0; color:var(--accent); font-size:2.43em; text-align:center; }
 #menu .sub { text-align:center; color:var(--dim); margin-bottom:18px; }
@@ -77,6 +78,7 @@ select { font:inherit; background:#2a221a; color:var(--text); border:1px solid v
 </div>
 <div id="touch" hidden></div>
 <div id="ui"></div>
+<div id="lade" hidden><i></i></div>
 <div id="boot" class="overlay" style="background:#070504"><div>Lade Welt …</div></div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
 <script type="module" src="src/game/main.js"></script>

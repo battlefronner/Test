@@ -10,9 +10,9 @@ const LIST = {
   bett: ['GothicBed_01', 5000, 512], schrank: ['GothicCabinet_01', 4000, 512], kommode: ['GothicCommode_01', 3500, 512], thron: ['WoodenChair_01', 5000, 512],
   tafel: ['WoodenTable_01', 1500, 512], stuhl: ['gallinera_chair', 3500, 512], truhe_tisch: ['gallinera_table', 2500, 512], tisch: ['wooden_table_02', 1000, 512], hocker: ['wooden_stool_02', 700, 256],
   regal: ['wooden_bookshelf_worn', 1500, 512], truhe: ['treasure_chest', 3500, 512], fass: ['wine_barrel_01', 1200, 512], eimer: ['wooden_bucket_01', 1000, 256], kiste: ['wooden_crate_01', 1000, 512],
-  korb: ['wicker_basket_01', 1500, 256], kerzen: ['brass_candleholders', 5000, 256], laterne: ['wooden_lantern_01', 2000, 256], luster: ['lantern_chandelier_01', 6000, 256], feuerstelle: ['stone_fire_pit', 2500, 512],
-  tor: ['large_castle_door', 4000, 512], gitter: ['large_iron_gate', 6000, 256], bank: ['painted_wooden_bench', 1500, 256], felsen: ['rock_moss_set_01', 6000, 512], findling: ['boulder_01', 1800, 512], stumpf: ['tree_stump_01', 2500, 512],
-  stamm: ['dead_tree_trunk_02', 2500, 512], gras: ['grass_medium_01', 0, 512], strauch: ['shrub_01', 0, 512], strauch2: ['shrub_03', 0, 512], farn: ['fern_02', 0, 512], nessel: ['nettle_plant', 0, 512],
+  kerzen: ['brass_candleholders', 5000, 256], laterne: ['wooden_lantern_01', 2000, 256], luster: ['lantern_chandelier_01', 6000, 256], feuerstelle: ['stone_fire_pit', 2500, 512],
+  tor: ['large_castle_door', 4000, 512], gitter: ['large_iron_gate', 6000, 256], bank: ['painted_wooden_bench', 1500, 256], felsen: ['rock_moss_set_01', 6000, 512], stumpf: ['tree_stump_01', 2500, 512],
+  stamm: ['dead_tree_trunk_02', 2500, 512], gras: ['grass_medium_01', 0, 512], strauch2: ['shrub_03', 0, 512], farn: ['fern_02', 0, 512], 
   w_estoc: ['antique_estoc', 1500, 512], w_schild: ['kite_shield', 1800, 512], w_kolben: ['ornate_medieval_mace', 2000, 256], w_hammer: ['ornate_war_hammer', 1800, 256], w_dolch: ['ornate_medieval_dagger', 1500, 256], w_saebel: ['wooden_handle_saber', 1200, 256],
 };
 const find = (n) => { for (const d of fs.readdirSync(src)) { const p = path.join(src, d, n, '1k'); if (d.startsWith('polyhaven-') && fs.existsSync(p)) return path.join(p, fs.readdirSync(p).find((f) => f.endsWith('.gltf'))); } return null; };

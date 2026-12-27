@@ -43,7 +43,7 @@ for n,(fs,mx,L,pg,tr) in FX.items():
     print(n,len(tab[n]),[d for _,d in tab[n]])
 def mp3(x,f,kb,kan): subprocess.run(['ffmpeg','-v','error','-y','-f','f32le','-ar',str(SR),'-ac',str(kan),'-i','-','-b:a',kb,f],input=x.astype(np.float32).tobytes(),check=True)
 mp3(np.concatenate(ton),Z+'/fx.mp3','80k',1); json.dump(tab,open(Z+'/fx.json','w'),separators=(',',':'))
-LO={'wind':'-9/mild-wind-background-noise/*.wav','regen':'-8/amb-rain-loop-1/*.ogg','grillen':'-10/sound-effects-pack/*/Ambience/night-crickets*','voegel':'-10/ambient-bird-sounds/*.ogg','feuer':'-9/fireplace-sound-loop/*.wav','menge':'-9/crowd-shoutingspeaking-ambience/*.ogg','tropfen':'-12/dripping-water-loop/*.flac','wellen':'-10/sea-and-river-wave-sounds/*.mp3','duester':'-11/dark-ambiences/*/*/ambience-1.wav','trab':'-10/horse-trotting/*.ogg'}
+LO={'wind':'-9/mild-wind-background-noise/*.wav','regen':'-8/amb-rain-loop-1/*.ogg','grillen':'-10/sound-effects-pack/*/Ambience/night-crickets*','voegel':'-10/ambient-bird-sounds/*.ogg','feuer':'-9/fireplace-sound-loop/*.wav','menge':'-9/crowd-shoutingspeaking-ambience/*.ogg','tropfen':'-12/dripping-water-loop/*.flac','wellen':'-10/sea-and-river-wave-sounds/*.mp3','trab':'-10/horse-trotting/*.ogg'}
 for n,m in LO.items():
     x=lade(g(m)[0],1)[:,0]; L=int((4 if n=='trab' else 26)*SR); a=max(0,(len(x)-L)//2) if len(x)>L*1.3 else 0; x=x[a:a+L]; k=min(int(1.5*SR),len(x)//5) if n!='trab' else 400
     y=x[:-k].copy(); r=np.linspace(0,1,k); y[:k]=x[:k]*np.sqrt(r)+x[-k:]*np.sqrt(1-r)  # nahtlos in sich geblendet

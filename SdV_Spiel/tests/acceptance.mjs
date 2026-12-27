@@ -713,8 +713,9 @@ T('T053', (check) => {
 
 // ------------------------------------------------------------------ Vollausbau (D-073 ff.)
 T('T054', (check) => {
-  const W = newGame(D, 54); materialize(D, W, 'miliz_hq', 40); const seen = {};
-  for (let d = 0; d < 40 && Object.keys(seen).length < 5; d++) {
+  const W = newGame(D, 54); materialize(D, W, 'miliz_hq', 40); const seen = {}; W.player.skills.onehand = 45;
+  const gef = Object.values(W.entities).find((x) => x.location === 'miliz_hq' && !x.unique && !x.mandatory && x.faction === 2) || Object.values(W.entities).find((x) => x.location === 'miliz_hq' && !x.unique && !x.mandatory); Object.assign(gef, { status: 'captured', capturedAt: 1e12, heldAt: 'merc_hq' });
+  for (let d = 0; d < 120 && !['delivery', 'security', 'trade', 'repair', 'evidence', 'teach', 'prisoner'].every((k) => seen[k]); d++) {
     for (const e of Object.values(W.entities).filter((x) => x.location === 'miliz_hq' && x.alive)) { const o = SY.offerSystemic(D, W, { entityId: e.id, role: e.role, faction: e.faction }, 'miliz_hq'); if (o && !seen[o.kind]) seen[o.kind] = o; }
     W.time += DAY + 1;
   }
@@ -724,6 +725,15 @@ T('T054', (check) => {
   const c = W.player.cash; SY.systemicEvent(D, W, { type: 'enter', location: o.dest }); SY.systemicEvent(D, W, { type: 'enter', location: o.dest });
   check(o.status === 'done' && W.player.cash === c + o.copper && !W.player.questItems[o.id], 'genau einmal bezahlt');
   const s = seen.security; s.status = 'offered'; SY.acceptSystemic(D, W, s.id); W.time += 3 * DAY + 1; SY.systemicDay(D, W); check(s.status === 'failed', 'Frist 3 Tage');
+  for (const k of ['trade', 'repair', 'evidence', 'teach', 'prisoner']) {
+    const q = seen[k]; check(!!q, 'Auftragsart ' + k + ' wird angeboten'); if (!q) continue;
+    q.status = 'offered'; W.systemic.list = [q]; const c0 = W.player.cash; check(SY.acceptSystemic(D, W, q.id).ok, k + ' angenommen'); const los = (n = 1, type = 'tick') => { for (let i = 0; i < n; i++) SY.systemicEvent(D, W, { type, seconds: 1, location: q.dest }); };
+    if (k === 'trade') { los(1, 'enter'); check(q.status === 'active' && W.player.cash === c0, 'Handel ohne Ware zahlt nichts'); W.player.inventory[q.item] = q.count + 1; los(1, 'enter'); check(q.status === 'done' && W.player.inventory[q.item] === 1 && W.player.cash === c0 + q.copper + q.count * D.itemPrice(q.item), 'Handel: Ware weg, Marktwert und Lohn bezahlt'); }
+    if (k === 'repair') { delete W.player.inventory.parts; los(60); check(q.status === 'active' && !q.progress, 'Reparatur ohne Teile geht nicht voran'); W.player.inventory.parts = 3; const z = W.locations[q.dest].condition = 50; los(31); check(q.status === 'done' && W.player.inventory.parts === 1 && W.locations[q.dest].condition === z + 5, 'Reparatur verbraucht 2 Teile und hebt den Zustand'); }
+    if (k === 'evidence') { los(26); check(q.status === 'ready' && W.player.questItems[q.id] === 1, 'Beleg gefunden'); SY.finishSystemic(D, W, q); check(q.status === 'done' && !W.player.questItems[q.id], 'Beleg abgegeben'); }
+    if (k === 'teach') { const g = W.entities[q.giver]; W.player.pos = { x: g.pos.x + 50, y: g.pos.y, z: 0 }; los(50); check(q.status === 'active' && !q.progress, 'Lehre nur in der Naehe'); W.player.pos = { x: g.pos.x + 2, y: g.pos.y, z: 0 }; los(41); check(q.status === 'done', 'Lehre erledigt'); }
+    if (k === 'prisoner') { los(1, 'enter'); check(q.status === 'done' && gef.status === 'active' && !gef.heldAt, 'Gefangene Person ist frei'); }
+  }
   check(!SY.offerSystemic(D, W, { entityId: 'x', faction: 19 }, 'miliz_hq'), 'Nekromanten vergeben nichts');
 });
 T('T055', (check) => {

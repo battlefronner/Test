@@ -61,3 +61,8 @@ Technische Detailentscheidungen, die die Spezifikation v17 offenlässt (CLAUDE.m
 | D-083 | Totalverlust beim Geleit: `Suspended`, Ersatz nach 6 h. Tote einzigartige Auftraggeber werden von einer vorhandenen Rolle ihrer Fraktion vertreten (`authorized replacement`). | 05 `resolve_rule`. | Kein Duplikat. |
 | D-084 | Spielstände LZW-komprimiert (alte bleiben lesbar); Protokolle älter als 14 Tage werden bereinigt. | localStorage-Grenze. | – |
 | D-085 | Stadtmauer folgt `city_polygon` mit Durchlass je Straße, Hafenbucht offen; anonyme Bäume, Felsen, Gras. Figuren und Welt bleiben prozedurale Platzhalter. | 01. | Keine neuen Orte/Arten. |
+| D-086 | Oberflächen, Möbel, Himmel aus CC0-Fotodaten (Poly Haven); Figuren und Bewegungen aus CC0-Netzen (Quaternius). Ersetzt die Platzhalter aus D-085. | Nutzerwunsch „AAA-Niveau“. | Nur Darstellung, keine neuen Arten. |
+| D-087 | 1407 verschlossene, namenlose Häuser füllen das Stadtgebiet entlang der Straßen; nicht betretbar. | 01. | Keine neuen Orte oder Personen. |
+| D-088 | Geräusche CC0, Musik eigens errechnet (Reise, Nacht, Kampf); Musik mit eigenem Regler. | – | Keine benannten Lieder. |
+| D-089 | Auftragsarten Handel, Reparatur, Suche nach Beleg, Gefangenenhilfe und Lehre ergänzt. Handel zahlt Marktwert plus Lohn, Reparatur braucht 2 Teile, Lehre ab Fertigkeit 40, Gefangenenhilfe nur für tatsächlich Festgesetzte. | 05 nennt diese Arten; Zahlen sind technische Vorschläge. | – |
+| D-090 | Auflösung passt sich der Bildrate an (55–100 %), danach einmalig Grafikstufe niedrig; abschaltbar. | Technik. | – |
