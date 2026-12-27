@@ -50,7 +50,7 @@ export function resolveDefeat(D, W, ctx = {}) {
   P.hp = Math.max(1, Math.round(P.hpMax * R.recovery_hp_pct));
   P.stamina = Math.round(P.staminaMax * R.recovery_stamina_pct);
   P.mana = Math.round(P.manaMax * R.recovery_mana_pct);
-  if (outcome !== 'recovered') P.injuries.push({ kind: 'light', until: W.time + 6 * 3600 });
+  if (outcome !== 'recovered') P.injuries.push((att.tier || 0) >= 7 ? { kind: 'heavy', until: W.time + 24 * 3600 } : { kind: 'light', until: W.time + 6 * 3600 });
   if (dest) { P.pos = { x: dest.x_m + 4, y: dest.y_m + 4, z: dest.z_m }; P.location = dest.id; }
   if (outcome === 'captured') P.captive = { by: att.faction, location: dest.id, since: W.time, until: W.time + R.max_capture_hours * 3600, ransom: 20 + randInt(W, 'ransom', 0, 80) };
   P.protectedUntil = W.time + 1800;

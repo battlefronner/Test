@@ -73,6 +73,7 @@ export function worldUV(geo, w, h, d, unit = 3) {
 // Materialwahl nach Farbe/Verwendung (Heuristik: dunkle Brauntoene = Holz, Rot-Braun = Dach, Rest = Stein/Putz)
 export function texFor(color, role) {
   if (role === 'roof') return TEX.roof;
+  if (role === 'field') return TEX.ground;
   const r = (color >> 16) & 255, gg = (color >> 8) & 255, b = color & 255;
   if (r > gg + 18 && gg > b && r < 140) return TEX.wood;
   if (r >= 118 && gg >= 108 && b >= 92) return TEX.plaster;

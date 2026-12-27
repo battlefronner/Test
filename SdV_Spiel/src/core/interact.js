@@ -1,10 +1,12 @@
 // Spieler-Interaktion mit Quests, Dialogen, Fakten und Questobjekten (05_STORY, 09_WELTJOURNAL).
 // Reiner Kern ohne Darstellung, damit alle 70 Auftraege headless pruefbar sind (Decision Log D-040).
 import { ST, acceptQuest, questEvent, currentStep, CHOICES, refreshOffers, complete } from './quests.js';
-import { learn, knows, ensureRole, addEvent, changeRep, DAY, hourOf } from './world.js';
+import { learn, knows, ensureRole, makeEntity, addEvent, changeRep, DAY, hourOf } from './world.js';
 import { advanceTime } from './sim.js';
 import { trainingCost } from './rules.js';
-import { activeOfferLocation, bounty, payFine, propertiesFor } from './politics.js';
+import { offerSystemic, acceptSystemic, reportable, finishSystemic, systemicEvent } from './systemic.js';
+import { openLoan, loanDue, takeLoan, repayLoan, damagedGear, tavernOpen, hearRumor, rentMount, MOUNT_PRICE } from './services.js';
+import { bribe, supportCheck, makeSupport, activeOfferLocation, bounty, payFine, propertiesFor } from './politics.js';
 import { recruit } from './military.js';
 import { RANK_NAMES, stationOf, healerOffer, healerTreat } from './career.js';
 import { eventToday } from './living.js';
@@ -30,6 +32,8 @@ export function questRoleNeeds(D, W) {
     const s = W.quests[q.id];
     if (s.status === ST.OFFERED) out.push([q.giver_role, hqOr(D, W, q)]);
     const step = currentStep(D, W, q.id);
+    if (s.status === ST.READY) out.push([q.giver_role, hqOr(D, W, q)]);
+    if (step && ['training_complete', 'escort_complete', 'choice_resolved'].includes(step.event)) out.push([q.giver_role, step.args.origin || step.args.location || hqOr(D, W, q)]);
     if (step && step.event === 'dialogue_complete') {
       const loc = step.args.location || hqOr(D, W, q);
       if (step.args.role) out.push([step.args.role, loc]);
@@ -48,15 +52,33 @@ export function ensureQuestRoles(D, W) {
   let n = 0;
   for (const [role, loc] of questRoleNeeds(D, W)) {
     const before = Object.keys(W.entities).length;
-    ensureRole(D, W, role, loc);
+    const r = ensureRole(D, W, role, loc);
+    if (r && !r.alive) appointDeputy(D, W, role, loc);
     if (Object.keys(W.entities).length > before) n++;
   }
   return n;
 }
 
+// resolve_rule 'authorized replacement': ist eine einzigartige Figur tot, vertritt sie eine vorhandene Rolle ihrer Fraktion (kein Duplikat)
+function appointDeputy(D, W, role, loc) {
+  if (Object.values(W.entities).some((e) => e.actsFor === role && e.location === loc && e.alive)) return;
+  const u = D.profileByRole.get(role), p = D.profiles.filter((x) => x.enabled !== false && x.faction_id === u.faction_id && x.unique_cap !== 1 && x.id !== u.id && x.body_kind !== 'animal' && x.body_kind !== 'construct')
+    .sort((a, b) => (b.runtime_balance_tier || 0) - (a.runtime_balance_tier || 0) || a.id - b.id)[0] || D.profileByRole.get('Milizsoldat');
+  const id = 'deputy:' + loc + ':' + u.id + ':' + Object.keys(W.entities).filter((k) => k.startsWith('deputy:')).length;
+  W.entities[id] = Object.assign(makeEntity(D, W, id, p, loc, false), { mandatory: true, actsFor: role });
+}
+const speakAs = (W, npc) => { const e = W.entities[npc.entityId]; return e && e.actsFor ? { ...npc, role: e.actsFor } : npc; };
+// 05: Totalverlust der Begleitung -> Suspended, Ersatz nach 6 Spielstunden
+export function escortTick(D, W) {
+  const x = W.player.escort, e = x && W.entities[x.entity];
+  if (x && x.quest && (!e || !e.alive)) { const s = W.quests[x.quest]; s.status = ST.SUSP; s.resumeAt = W.time + 6 * 3600; W.player.escort = null; learn(W, 'escortlost:' + x.quest + ':' + W.time, { source: 'Auftrag', text: D.questById.get(x.quest).title + ': Die Begleitung ist tot. In sechs Stunden steht Ersatz bereit.' }); }
+  for (const [id, s] of Object.entries(W.quests)) if (s.status === ST.SUSP && s.resumeAt && s.resumeAt <= W.time) { s.status = ST.ACTIVE; delete s.resumeAt; learn(W, 'escortnew:' + id + ':' + W.time, { source: 'Auftrag', text: D.questById.get(id).title + ': Neue Begleitung wartet am Ausgangsort.' }); }
+}
+
 // ------------------------------------------------------------ Dialog
 // npc: { role, faction, entityId }, ctx: { location }
 export function dialogueOptions(D, W, npc, ctx) {
+  npc = speakAs(W, npc);
   const opts = [];
   const loc = ctx.location;
   const fq = factQuests(D);
@@ -71,6 +93,9 @@ export function dialogueOptions(D, W, npc, ctx) {
   for (const q of D.quests) {
     if (W.quests[q.id].status === ST.READY && q.giver_role === npc.role) opts.push({ kind: 'turnin', quest: q.id, label: 'Abgeben: ' + q.title });
   }
+  for (const o of reportable(W, npc, loc)) opts.push({ kind: 'sysreport', order: o.id, label: 'Berichten: ' + o.title });
+  const sys = offerSystemic(D, W, npc, loc);
+  if (sys) opts.push({ kind: 'sysoffer', order: sys.id, title: sys.title, label: 'Arbeit: ' + sys.title + ' (' + sys.copper + ' Kupfer)', text: sys.text });
   // 2) Aktive Schritte: Abgabedialoge und Entscheidungen
   for (const q of D.quests) {
     const step = currentStep(D, W, q.id);
@@ -114,13 +139,23 @@ export function dialogueOptions(D, W, npc, ctx) {
   const L = W.locations[loc];
   if (L && L.marketOpen && /Händler|Schwarzhändler|Krämer|Dorf-Schmied|Basarwache/.test(npc.role)) opts.push({ kind: 'trade', label: 'Handeln' });
   if (npc.role === 'Miliz-Hauptmann' && W.flags.unlocks.miliz_trade && L && L.marketOpen) opts.push({ kind: 'trade', label: 'Handeln (Milizlager)' });
-  if (npc.role === 'Miliz-Hauptmann' && W.flags.unlocks.miliz_combat_training) opts.push({ kind: 'train', label: 'Unterrichten (Kampf)' });
-  if (npc.role === 'Lichtpriester' && (W.flags.unlocks.visiting_light_priest_teacher || loc === 'order')) opts.push({ kind: 'teach', label: 'Unterrichten (Magie des Ordens)' });
-  if (/Runenmagier|Hofmagier/.test(npc.role)) opts.push({ kind: 'teach', label: 'Unterrichten (Arkane Magie)' });
+  const tr = trainable(D, W, npc);
+  if (tr.length) opts.push({ kind: 'train', label: 'Unterrichten (' + (tr.length > 2 ? 'Kampf' : 'Fertigkeiten') + ')' });
+  if (npc.role === 'Lichtpriester' ? (W.flags.unlocks.visiting_light_priest_teacher || loc === 'order') : Object.values(TEACHERS).flat().includes(npc.role)) opts.push({ kind: 'teach', label: npc.role === 'Lichtpriester' ? 'Unterrichten (Magie des Ordens)' : 'Unterrichten (Magie)' });
+  if (npc.faction === 14 && /Kreditwächter|Münzherr|Zinswächter|Schuldbuchführer/.test(npc.role)) {
+    const l = openLoan(W);
+    if (l) opts.push({ kind: 'repay', label: 'Kredit zurückzahlen (' + loanDue(W, l) + ' Kupfer)', disabled: W.player.cash < loanDue(W, l), reason: 'Zu wenig Kupfer' });
+    else opts.push({ kind: 'loan', label: 'Kredit aufnehmen (1 % je Tag, 10 Tage)' });
+  }
+  if (stationOf(npc.role) === 'smith' && damagedGear(D, W).length) opts.push({ kind: 'repair', label: 'Ausrüstung reparieren' });
+  if (tavernOpen(D, W, loc)) { opts.push({ kind: 'rumor', label: 'Eine Runde ausgeben und zuhören (2 Kupfer)' }); opts.push({ kind: 'meal', label: 'Warm essen und trinken (4 Kupfer)', disabled: W.player.cash < 4, reason: 'Zu wenig Kupfer' }); }
+  if (/Dorf-Hirte|Dorfveteran|Fahrender Händler|Reiterkundschafter|Karawanen/.test(npc.role)) opts.push({ kind: 'mount', label: 'Reittier leihen (' + MOUNT_PRICE + ' Kupfer je Tag)', disabled: W.player.cash < MOUNT_PRICE, reason: 'Zu wenig Kupfer' });
+  if (W.quests.Q07 && W.quests.Q07.status === ST.DONE && W.flags.active_plague && isFactionVoice(D, W, npc) && npc.faction !== 19 && W.factions[npc.faction]) { const why = supportCheck(D, W, npc.faction); opts.push({ kind: 'support', label: 'Unterstützung gegen die Plage erneuern (7 Tage)', disabled: !!why, reason: why || '' }); }
   if (npc.role === 'Kanallotse') opts.push({ kind: 'guide', label: 'Weg zum Schinder erfragen' });
   // Recht: offene Bussgelder bei Vertretern der zustaendigen Fraktion begleichen
   const b = bounty(W, npc.faction);
   if (b > 0 && isFactionVoice(D, W, npc) || (b > 0 && /Wache|Milizsoldat|Gardist|Basarwache|Gerichtswache/.test(npc.role))) opts.push({ kind: 'fine', label: 'Bußgeld begleichen (' + b + ' Kupfer)', disabled: W.player.cash < b, reason: 'Zu wenig Kupfer' });
+  if (b > 0 && [12, 13].includes(npc.faction)) opts.push({ kind: 'bribe', label: 'Die Sache anders regeln (' + Math.ceil(b * 0.6) + ' Kupfer)', disabled: W.player.cash < Math.ceil(b * 0.6), reason: 'Zu wenig Kupfer' });
   // Besitz: Immobilien am Ort (Haendler, Hauptleute, Dorfvorsteher als vorhandene Ansprechrollen)
   if (propertiesFor(D, W, loc).length && /Händler|Hauptmann|Dorfveteran|Quartiermeister|Schuldbuchführer|Kreditwächter/.test(npc.role)) opts.push({ kind: 'property', label: 'Immobilien und Betriebe' });
   // Laufbahn, Handwerk, Heiler
@@ -180,6 +215,7 @@ function conditionText(cid, o) { return (COND_TEXT[cid] || {})[o.id] || o.condit
 
 // Fuehrt eine Dialogoption aus. Gibt { text, close, open } zurueck.
 export function chooseDialogue(D, W, npc, opt, ctx) {
+  npc = speakAs(W, npc);
   const loc = ctx.location;
   switch (opt.kind) {
     case 'offer': {
@@ -210,16 +246,13 @@ export function chooseDialogue(D, W, npc, opt, ctx) {
       return { text: f.line };
     }
     case 'contact': {
-      const s = W.quests[opt.quest];
-      const rel = W.player.rep[npc.faction] || 0;
-      const support = rel >= 0 && !(W.factions[npc.faction] && W.factions[npc.faction].flags.atWarWithPlayer);
+      const no = supportCheck(D, W, npc.faction), support = !no;
       questEvent(D, W, { type: 'contact', faction: npc.faction, support, location: loc, id: 'contact:' + npc.faction });
       if (support) {
-        W.contracts.push({ id: 'support:' + npc.faction + ':' + W.time, type: 'support', faction: npc.faction, from: W.time, until: W.time + 30 * DAY });
+        makeSupport(D, W, npc.faction);
         addEvent(W, { type: 'support_contract', faction: npc.faction, key: 'support:' + npc.faction + ':' + (W.flags.invasion_count || 0) });
       }
-      void s;
-      return { text: support ? '„Wir stehen zu unserem Wort. Rechnet mit unserer Hilfe.“' : '„Nicht jetzt. Beweise erst, dass man dir trauen kann.“' };
+      return { text: support ? '„Wir stehen zu unserem Wort. Rechnet mit unserer Hilfe.“ (7 Tage)' : '„Nicht jetzt.“ (' + no + ')' };
     }
     case 'q01_recovery': {
       W.flags.q01_recovery_requested = true;
@@ -250,6 +283,16 @@ export function chooseDialogue(D, W, npc, opt, ctx) {
     case 'craft': return { open: 'craft' };
     case 'treat': { const r = healerTreat(D, W, loc); return { text: r.ok ? '„Halt still.“ (' + r.hours + ' Stunden später sind die Wunden versorgt.)' : r.why, reload: r.ok }; }
     case 'fine': { const r = payFine(D, W, npc.faction); return { text: r.ok ? '„Bezahlt. Die Sache ist erledigt – fürs Erste.“ (' + r.paid + ' Kupfer)' : r.why }; }
+    case 'sysoffer': { const r = acceptSystemic(D, W, opt.order); return { text: r.ok ? 'Auftrag angenommen: ' + r.order.title + '. Frist: 3 Tage.' : r.why, close: r.ok && r.order.kind === 'escort', spar: r.ok && r.order.kind === 'duel' }; }
+    case 'sysreport': { const o = W.systemic.list.find((x) => x.id === opt.order); return { text: finishSystemic(D, W, o) || 'Schon erledigt.' }; }
+    case 'repay': { const r = repayLoan(D, W); return { text: r.ok ? '„Der Vertrag ist erfüllt.“ (' + r.sum + ' Kupfer)' : r.why }; }
+    case 'loan': return { open: 'loan' };
+    case 'repair': return { open: 'repair' };
+    case 'rumor': return { text: hearRumor(D, W).text };
+    case 'meal': W.player.cash -= 4; return { text: 'Du isst und trinkst. Das tut gut.', meal: true };
+    case 'mount': { const r = rentMount(W); return { text: r.ok ? '„Bring es heil zurück.“ (Aufsitzen und Absteigen mit G)' : r.why }; }
+    case 'support': makeSupport(D, W, npc.faction); return { text: '„Fünf unserer Leute stehen sieben Tage bereit.“' };
+    case 'bribe': { const r = bribe(D, W, npc.faction); return { text: r.ok ? '„Welche Sache?“ (' + r.paid + ' Kupfer)' : r.why }; }
     case 'train': return { open: 'train' };
     case 'teach': return { open: 'teach' };
     default: return { close: true };
@@ -311,6 +354,7 @@ export function enterSubzone(D, W, loc, subzone) {
 }
 export function onEnterLocation(D, W, loc) {
   const first = !W.knownLocations[loc];
+  W.sysNotes = (W.sysNotes || []).concat(systemicEvent(D, W, { type: 'enter', location: loc }));
   W.knownLocations[loc] = true;
   questEvent(D, W, { type: 'enter_location', location: loc, id: 'enter:' + loc });
   enterSubzone(D, W, loc, 'entry');
@@ -324,6 +368,7 @@ export function onEnterLocation(D, W, loc) {
     if (step.event === 'time_and_location') questEvent(D, W, { type: 'arrive', location: loc });
   }
   // Geleit
+  escortTick(D, W);
   const esc = W.player.escort;
   if (esc && esc.destination === loc) {
     const e = W.entities[esc.entity];
@@ -369,7 +414,7 @@ export function rest(D, W, hours, { location } = {}) {
 }
 
 // Zauber lernen (Lehrer gemaess spells.json teacher), Kosten aus Lernpunkten und Kupfer
-export const TEACHERS = { order_teacher: ['Lichtpriester'], arcaneum_or_court_teacher: ['Runenmagier', 'Hofmagier'], archon_teacher: ['Archon-Lord', 'Sentinel'], shadow_teacher: ['Blutmagier'] };
+export const TEACHERS = { order_teacher: ['Lichtpriester'], arcaneum_or_court_teacher: ['Runenmagier', 'Hofmagier', 'Erzmagier / Runenmeister'], archon_teacher: ['Archon-Lord', 'Protektor'], shadow_teacher: ['Blutmagier'] };
 // npc: { role, faction, location }. Heilung laut 04: 1 LP, 30 Kupfer; uebrige Zauber D-048. Lehrer ab Ruf 15,
 // ausser dem Besuchs-Lichtpriester im Miliz-HQ (nach Q02), der Heilung ohne Ordensruf lehrt.
 export function teachable(D, W, npc) {
@@ -391,8 +436,21 @@ export function learnSpell(D, W, npc, id) {
   return { ok: true, text: 'Gelernt: ' + t.name };
 }
 // 03: +5 Skill je Lernpunkt fuer 15 + 2*Skill Kupfer, 2 Spielstunden
-export function trainSkill(D, W, skill, location) {
+// Schwellen 25/50/75/90 brauchen einen Lehrer, der sie selbst beherrscht (combat_skill des Profils)
+const COMBAT = ['onehand', 'twohand', 'polearm', 'shield', 'bow', 'crossbow', 'firearm'];
+export function trainable(D, W, npc) {
+  const p = D.profileByRole.get(npc.role) || {}, rep = W.player.rep[npc.faction] || 0, militia = npc.role === 'Miliz-Hauptmann' && W.flags.unlocks.miliz_combat_training, out = [];
+  if (stationOf(npc.role) === 'smith') out.push('craft');
+  if (/Händler/.test(npc.role)) out.push('trade');
+  if (/Schatten|Assassin|Späher/.test(npc.role) && rep >= 15) out.push('stealth');
+  if (militia || (rep >= 15 && !['civilian', 'merchant', 'worker', 'caster'].includes(p.ai_role) && (p.combat_skill || 0) >= 50 && npc.faction !== 19)) out.push(...COMBAT, 'command');
+  return out;
+}
+export const teacherSkill = (D, npc) => (D.profileByRole.get(npc.role) || {}).combat_skill || 0;
+export function trainSkill(D, W, skill, location, teacher = 100) {
   const P = W.player, v = P.skills[skill], copper = trainingCost(v);
+  const th = [25, 50, 75, 90].find((x) => v < x && v + 5 >= x);
+  if (th && ['craft', 'trade'].includes(skill) ? th >= 75 && teacher < th : th && teacher < th) return 'Ab ' + th + ' brauchst du einen besseren Lehrer.';
   if (v >= D.combat.max_player_skill) return 'Maximum erreicht.';
   if (P.learnPoints < 1) return 'Zu wenig Lernpunkte (1).';
   if (P.cash < copper) return 'Zu wenig Kupfer (' + copper + ').';

@@ -2,11 +2,12 @@
 // als Figuren dargestellt (Hysterese 230 m, 10 s). Kampf ueber dasselbe Kernmodell wie der Spieler.
 import { mat, toV } from './scene.js';
 import { TEX, makeTextures } from './look.js';
-import { makeFighter, startAttack, startBlock, stopBlock, startReload, startCast, applySpell, update as updFighter, meleeHit, receiveHit, weaponOf } from '../core/combat.js';
+import { makeFighter, startAttack, startBlock, stopBlock, startReload, startParry, startCast, applySpell, update as updFighter, meleeHit, receiveHit, weaponOf } from '../core/combat.js';
 import { decide, canSee, reactionTime } from '../core/ai.js';
 import { materialize, hourOf } from '../core/world.js';
 import { UNDEAD } from '../core/sim.js';
 import { wanted } from '../core/politics.js';
+import { resolveDowned, remember } from '../core/social.js';
 const THREE = window.THREE;
 
 // Fraktionsoptik als Implementierungsdefault (10_ART): Farben/Silhouetten, keine Logos
@@ -23,27 +24,42 @@ const GEAR = { spear: 'stange', pike: 'stange', halberd: 'stange', glaive: 'stan
   sword: 'klinge', sabre: 'klinge', rapier: 'klinge', knife: 'klinge', club: 'knueppel', hammer: 'knueppel', axe: 'axt',
   greatsword: 'grossklinge', flamberge: 'grossklinge', bow: 'bogen', crossbow: 'armbrust', arquebus: 'gewehr', musket: 'gewehr', shieldmusket: 'gewehr', sling: 'knueppel' };
 
+// Gemeinsame Geometrien und Materialien (Platzhalterfiguren, prozedural)
+const pm = new Map();
+function partMat(color) { if (!TEX.cloth) makeTextures(); if (!pm.has(color)) pm.set(color, new THREE.MeshStandardMaterial({ color, roughness: color === 0x9a9aa2 ? 0.45 : 0.9, metalness: color === 0x9a9aa2 ? 0.6 : 0, map: TEX.cloth })); return pm.get(color); }
+const shade = (c, k) => (Math.round(((c >> 16) & 255) * k) << 16) | (Math.round(((c >> 8) & 255) * k) << 8) | Math.round((c & 255) * k);
+let GEO = null;
+function geos() {
+  if (GEO) return GEO; const C = (a, b, h, n = 9) => new THREE.CylinderGeometry(a, b, h, n), B = (...a) => new THREE.BoxGeometry(...a), S = (r) => new THREE.SphereGeometry(r, 12, 9), flat = (g, x, y, z) => { g.scale(x, y, z); return g; };
+  return (GEO = { torso: flat(C(0.25, 0.19, 0.58, 10), 1, 1, 0.62), skirt: flat(C(0.19, 0.25, 0.3, 10), 1, 1, 0.7), belt: flat(C(0.2, 0.2, 0.08, 10), 1.03, 1, 0.7), neck: C(0.06, 0.07, 0.1), head: flat(S(0.14), 0.92, 1.12, 1), hair: flat(new THREE.SphereGeometry(0.15, 12, 7, 0, 7, 0, 1.75), 0.95, 1.05, 1.04), helm: flat(new THREE.SphereGeometry(0.165, 12, 7, 0, 7, 0, 1.7), 0.98, 1.15, 1.05), nose: B(0.03, 0.12, 0.03), eye: S(0.014), shoulder: flat(S(0.1), 1.05, 0.8, 1),
+    leg: C(0.09, 0.07, 0.52), boot: C(0.075, 0.07, 0.3), foot: B(0.11, 0.08, 0.25), arm: C(0.07, 0.058, 0.36), fore: C(0.058, 0.05, 0.22), hand: S(0.055), pole: C(0.022, 0.022, 2.1, 6), tip: C(0, 0.05, 0.26, 4), blade: B(0.015, 0.055, 0.82), guard: B(0.2, 0.03, 0.04), grip: B(0.035, 0.035, 0.16), shaft: C(0.022, 0.026, 0.72, 6), axe: B(0.03, 0.24, 0.16), club: B(0.1, 0.1, 0.2), bow: new THREE.TorusGeometry(0.62, 0.018, 5, 16, Math.PI), stock: B(0.05, 0.07, 0.85), cross: B(0.7, 0.03, 0.04), barrel: C(0.02, 0.022, 0.9, 7), tower: B(0.05, 1.15, 0.55), round: C(0.3, 0.3, 0.04, 16), boss: C(0.07, 0.07, 0.04, 10) });
+}
+
 export function makeHumanoid({ cloth, accent, skin = 0xb08a70, weapon = 'fists', shield = 'none', hunch = false, scale = 1, helmet = false }) {
   const g = new THREE.Group(), root = new THREE.Group(); g.add(root);
   const meshes = [];
-  const part = (geo, color, parent, x, y, z) => { if (!TEX.cloth) makeTextures(); const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 0.9, map: TEX.cloth })); m.position.set(x, y, z); m.castShadow = true; parent.add(m); meshes.push(m); return m; };
+  const part = (geo, color, parent, x, y, z) => { const m = new THREE.Mesh(geo, partMat(color)); m.position.set(x, y, z); m.castShadow = true; parent.add(m); meshes.push(m); return m; };
   const pivot = (parent, x, y, z) => { const p = new THREE.Group(); p.position.set(x, y, z); parent.add(p); return p; };
-  const torso = part(new THREE.BoxGeometry(0.46, 0.62, 0.26), cloth, root, 0, 1.18, 0);
-  part(new THREE.BoxGeometry(0.48, 0.12, 0.28), accent, root, 0, 0.92, 0);
-  const head = part(new THREE.SphereGeometry(0.15, 12, 10), helmet ? accent : skin, root, 0, 1.64, 0);
-  const legL = pivot(root, -0.12, 0.88, 0), legR = pivot(root, 0.12, 0.88, 0);
-  part(new THREE.BoxGeometry(0.16, 0.86, 0.18), cloth, legL, 0, -0.43, 0); part(new THREE.BoxGeometry(0.16, 0.86, 0.18), cloth, legR, 0, -0.43, 0);
-  const armL = pivot(root, -0.31, 1.44, 0), armR = pivot(root, 0.31, 1.44, 0);
-  part(new THREE.BoxGeometry(0.12, 0.62, 0.14), cloth, armL, 0, -0.31, 0); part(new THREE.BoxGeometry(0.12, 0.62, 0.14), cloth, armR, 0, -0.31, 0);
+  const G = geos(), wood = 0x4a2e1a, steel = 0x9a9aa2, leather = 0x3a2a1c, dark = shade(cloth, 0.72);
+  const torso = part(G.torso, cloth, root, 0, 1.2, 0);
+  part(G.skirt, dark, root, 0, 0.82, 0); part(G.belt, accent, root, 0, 0.96, 0); part(G.neck, skin, root, 0, 1.52, 0);
+  const head = part(G.head, skin, root, 0, 1.66, 0);
+  if (helmet) { part(G.helm, accent, root, 0, 1.7, -0.01); part(G.nose, accent, root, 0, 1.66, 0.14); }
+  else if (!hunch) part(G.hair, [0x2a1e14, 0x4a3420, 0x1a1512, 0x6a6058][Math.floor(Math.random() * 4)], root, 0, 1.7, -0.025);
+  for (const x of [-0.05, 0.05]) part(G.eye, 0x16120e, root, x, 1.67, 0.125);
+  part(G.shoulder, accent, root, -0.27, 1.43, 0); part(G.shoulder, accent, root, 0.27, 1.43, 0);
+  const legL = pivot(root, -0.11, 0.88, 0), legR = pivot(root, 0.11, 0.88, 0);
+  for (const l of [legL, legR]) { part(G.leg, dark, l, 0, -0.36, 0); part(G.boot, leather, l, 0, -0.68, 0); part(G.foot, leather, l, 0, -0.84, 0.05); }
+  const armL = pivot(root, -0.3, 1.42, 0), armR = pivot(root, 0.3, 1.42, 0);
+  for (const a of [armL, armR]) { part(G.arm, cloth, a, 0, -0.24, 0); part(G.fore, leather, a, 0, -0.45, 0); part(G.hand, skin, a, 0, -0.6, 0); }
   const kind = GEAR[weapon];
-  const wood = 0x4a2e1a, steel = 0x8a8a90;
-  if (kind === 'stange') { const s = part(new THREE.BoxGeometry(0.04, 0.04, 2.0), wood, armR, 0, -0.6, 0.55); part(new THREE.ConeGeometry(0.05, 0.22, 4), steel, s, 0, 0, 1.1).rotation.x = Math.PI / 2; }
-  else if (kind === 'klinge') part(new THREE.BoxGeometry(0.04, 0.05, 0.85), steel, armR, 0, -0.6, 0.4);
-  else if (kind === 'grossklinge') part(new THREE.BoxGeometry(0.05, 0.06, 1.3), steel, armR, 0, -0.6, 0.6);
-  else if (kind === 'knueppel' || kind === 'axt') part(new THREE.BoxGeometry(0.08, 0.08, 0.62), wood, armR, 0, -0.6, 0.28);
-  else if (kind === 'bogen' || kind === 'armbrust' || kind === 'gewehr') part(new THREE.BoxGeometry(0.06, 0.08, 0.9), wood, armR, 0, -0.6, 0.35);
-  if (shield === 'tower') part(new THREE.BoxGeometry(0.07, 1.2, 0.6), accent, armL, -0.08, -0.5, 0.05);
-  else if (shield !== 'none') part(new THREE.BoxGeometry(0.06, 0.6, 0.48), wood, armL, -0.08, -0.38, 0.05);
+  if (kind === 'stange') { const s = part(G.pole, wood, armR, 0, -0.6, 0.45); s.rotation.x = Math.PI / 2; part(G.tip, steel, s, 0, 1.12, 0); }
+  else if (kind === 'klinge' || kind === 'grossklinge') { const L = kind === 'klinge' ? 1 : 1.5, s = part(G.blade, steel, armR, 0, -0.6, 0.08 + 0.42 * L); s.scale.z = L; part(G.guard, accent, armR, 0, -0.6, 0.1); part(G.grip, leather, armR, 0, -0.6, 0); }
+  else if (kind === 'knueppel' || kind === 'axt') { const s = part(G.shaft, wood, armR, 0, -0.6, 0.26); s.rotation.x = Math.PI / 2; if (kind === 'axt') part(G.axe, steel, armR, 0, -0.52, 0.52); else part(G.club, weapon === 'hammer' ? steel : wood, armR, 0, -0.6, 0.56); }
+  else if (kind === 'bogen') { const s = part(G.bow, wood, armL, 0, -0.6, 0.1); s.rotation.set(0, Math.PI / 2, 0); }
+  else if (kind === 'armbrust' || kind === 'gewehr') { part(G.stock, wood, armR, 0, -0.6, 0.35); if (kind === 'armbrust') part(G.cross, steel, armR, 0, -0.58, 0.7); else { const b = part(G.barrel, steel, armR, 0, -0.55, 0.65); b.rotation.x = Math.PI / 2; } }
+  if (shield === 'tower') part(G.tower, accent, armL, -0.1, -0.45, 0.05);
+  else if (shield !== 'none') { const s = part(G.round, wood, armL, -0.1, -0.42, 0.05); s.rotation.z = Math.PI / 2; const b = part(G.boss, steel, armL, -0.14, -0.42, 0.05); b.rotation.z = Math.PI / 2; }
   if (hunch) { root.rotation.x = 0.32; armL.rotation.x = armR.rotation.x = -1.35; }
   g.scale.setScalar(scale);
   return { group: g, root, torso, head, armL, armR, legL, legR, meshes, cloth, hunch, phase: Math.random() * 6 };
@@ -56,6 +72,7 @@ export function animate(h, moving, dt, attacking, blocking) {
   if (h.hunch) { h.armL.rotation.x = -1.35 + sw * 0.15; h.armR.rotation.x = attacking ? -2.0 : -1.35 - sw * 0.15; return; }
   h.armL.rotation.x = blocking ? -1.2 : -sw * 0.8;
   h.armR.rotation.x = attacking ? -1.9 : sw * 0.8;
+  if (h.group.position && moving) h.torso.rotation.y = Math.sin(h.phase) * 0.12;
 }
 
 export class Actors {
@@ -78,7 +95,9 @@ export class Actors {
       if (e.requiresFlag && !W.flags[e.requiresFlag]) continue;
       const d = Math.hypot(e.pos.x - P.pos.x, e.pos.y - P.pos.y);
       const a = this.live.get(e.id);
-      if (!a && d < lod.near_enter_m && this.live.size < lod.near_actor_budget) this.spawn(e);
+      if (e.status === 'downed' && !a && !e.battle) { resolveDowned(D, W, e.id, 'left'); } // ausser Sicht wieder auf die Beine gekommen
+      if (e.status === 'subdued' && !a) { e.hp = D.profileById.get(e.profile).hp; e.hostile = false; } // zieht sich zurueck, bleibt ansprechbar (E01)
+      if (!a && d < lod.near_enter_m && (this.live.size < lod.near_actor_budget || e.battle) && e.hp > 0) this.spawn(e);
       if (a) {
         if (d > lod.near_leave_m) { a.farSince = a.farSince || now; if (now - a.farSince > lod.leave_delay_real_s && a.f.state !== 'windup' && a.f.state !== 'active') this.despawn(a); }
         else a.farSince = 0;
@@ -123,6 +142,9 @@ export class Actors {
   hostileToPlayer(a) {
     const W = this.W, e = a.e;
     if (e.hostile || e.spar) return true;
+    if (e.battle && W.player.faction) { const c = W.war && W.war.campaigns.find((x) => x.id === e.battle); if (c && c.b && (e.side === 'att' ? c.b.faction : c.att.faction) === W.player.faction) return true; }
+    // Verkleidung: gewoehnliche Kleidung der Fraktion; wer den Spieler kennt oder ihn voll entdeckt hat, faellt nicht darauf herein
+    if (W.player.disguise === e.faction && !e.met && (this.g.detect || 0) < 100) return false;
     if (UNDEAD.test(e.role)) return W.flags.active_plague;
     // Verhaftungsversuch: Wachen der zustaendigen Kontrolle bei schwerem bekanntem Delikt (02: Recht)
     const L = W.locations[W.player.location];
@@ -141,7 +163,7 @@ export class Actors {
         onActive: (att) => this.resolveAttack(a, now),
         onCastComplete: (ff, cast) => this.castDone(a, cast, now),
       });
-      if (f.state === 'downed') { this.downed(a); this.place(a); continue; }
+      if (f.state === 'downed') { this.downed(a); if (a.byPlayer && a.e.alive && a.e.status === 'downed' && !a.e.battle && now - a.downAt > 40) this.recover(a); this.place(a); continue; }
       // Entscheidung mit 5 Hz und Reaktionszeit
       if (now >= a.nextThink) {
         a.nextThink = now + Math.max(0.2, a.reaction);
@@ -151,9 +173,9 @@ export class Actors {
         let threat = null, td = Infinity;
         for (const o of this.live.values()) {
           if (o === a || o.f.state === 'downed') continue;
-          if (UNDEAD.test(o.e.role) !== UNDEAD.test(a.e.role) && (UNDEAD.test(o.e.role) ? W.flags.active_plague : W.flags.active_plague)) {
+          if (a.e.battle && o.e.battle === a.e.battle ? a.e.side !== o.e.side : (UNDEAD.test(o.e.role) !== UNDEAD.test(a.e.role) && W.flags.active_plague)) {
             const d = Math.hypot(o.f.x - f.x, o.f.y - f.y);
-            if (d < td && d < 30) { td = d; threat = o; }
+            if (d < td && d < (a.e.battle ? 70 : 30)) { td = d; threat = o; }
           }
         }
         const hostile = this.hostileToPlayer(a);
@@ -176,6 +198,7 @@ export class Actors {
       const asleep = a.intent === 'routine:sleep' && ['civilian', 'merchant', 'worker'].includes(a.p.ai_role) && !a.e.following && !a.e.mandatory;
       a.h.group.visible = !asleep;
       if (asleep) { a.moving = false; continue; }
+      a.h.group.visible = true;
       this.act(a, dt, now, () => meleeOnPlayer++ < 3);
       this.place(a);
       animate(a.h, a.moving, dt, f.state === 'windup' || f.state === 'active', f.state === 'block');
@@ -211,7 +234,14 @@ export class Actors {
       const pref = w.kind === 'ranged' ? Math.max(8, a.p.preferred_combat_range_m || 12) : 0;
       if (pref && d < pref * 0.6) { const dx = f.x - t.x, dy = f.y - t.y; go(f.x + dx / d * 6, f.y + dy / d * 6, a.run, 0); } // Fernkaempfer halten Abstand
       else if (!a.target.isPlayer || slotFree() || d > 4) go(t.x, t.y, a.e.role.includes('Zombie') ? a.speed * 0.8 : a.run, pref ? pref : Math.max(0.9, range * 0.8));
+      // Ghule greifen von der Seite an (06), solange sie nicht in Reichweite sind
+      if (/Ghul/.test(a.e.role) && d > 3 && d < 14) { const s = a.flank || (a.flank = Math.random() < 0.5 ? -1 : 1), k = s * a.speed * 0.8 * dt / d; const px = -(t.y - f.y) * k, py = (t.x - f.x) * k, pp = { x: f.x + px, y: f.y + py }; G.world.collide(pp, 0.35, G.terrain.height(pp.x, pp.y)); f.x = pp.x; f.y = pp.y; }
       f.yaw = Math.atan2(t.x - f.x, t.y - f.y);
+      // Elite (ab Stufe 8) pariert gelegentlich: Entscheidung einmal je gegnerischem Schlag
+      if (a.p.runtime_balance_tier >= 8 && w.kind === 'melee' && t.state === 'windup' && t.attack && d < 3.2) {
+        if (a.parryFor !== t.attack.id) { a.parryFor = t.attack.id; a.willParry = Math.random() < 0.12; }
+        if (a.willParry && t.attack.windup - t.t < 0.1) { a.willParry = false; startParry(this.D, f, now); }
+      }
       if (w.kind === 'ranged' && !f.loaded && f.state === 'idle') startReload(this.D, f, () => true, now); // abstrakte NPC-Munition
       if (this.tryCast(a, d, now)) return;
       if (d <= range + 0.2 && f.state === 'idle' && (!a.lastAttack || now - a.lastAttack > 0.9 + a.reaction)) {
@@ -296,9 +326,19 @@ export class Actors {
     const W = this.W;
     // Benannte/einzigartige NPCs: Tod dauerhaft, ausser geschuetzt (Meister-Nekromant zieht sich zurueck)
     if (e.role === 'Meister-Nekromant') { e.status = 'subdued'; e.alive = true; W.flags.necromancer_subdued = true; return; }
-    if (UNDEAD.test(e.role)) { e.alive = false; e.status = 'dead'; return; }
-    if (a.lastHitByPlayer && !a.nonlethal) { e.alive = false; e.status = 'dead'; this.g.onNpcKilled(a); }
-    else { e.status = 'downed'; }
+    if (UNDEAD.test(e.role)) { e.alive = false; e.status = 'dead'; if (a.lastHitByPlayer) this.g.onNpcKilled(a); return; }
+    // Besiegte Menschen liegen am Boden: der Spieler entscheidet (verschonen, ausrauben, festnehmen, toeten)
+    a.downAt = this.g.now; a.byPlayer = !!a.lastHitByPlayer;
+    if (a.byPlayer) this.g.onNpcDowned(a);
+  }
+  // Nach 40 s kommen Liegengelassene wieder auf die Beine und fliehen
+  recover(a) {
+    resolveDowned(this.D, this.W, a.e.id, 'left'); a.f.hp = a.e.hp; a.f.state = 'idle'; a.f.t = 0; a.lastHitByPlayer = false; a.target = null; a.intent = 'routine';
+  }
+  // Rettung: der getroffene Gegner bedrohte gerade eine andere Person (06: +20 Beziehung, +10 Loyalitaet)
+  creditRescue(a) {
+    if (a.f.state !== 'downed' || !a.target || a.target.isPlayer || !a.target.e || UNDEAD.test(a.target.e.role)) return;
+    remember(this.W, a.target.e.id, { rel: 20, loyalty: 10, what: 'vom Spieler gerettet' });
   }
 
   // Treffer des Spielers verarbeiten
@@ -314,6 +354,7 @@ export class Actors {
       if (G.world.segmentBlocked(hit.fromX, hit.fromY, G.player.feet() + 1.4, f.x, f.y, G.terrain.height(f.x, f.y) + 1.2)) continue;
       a.lastHitByPlayer = true;
       const r = receiveHit(this.D, f, hit, now, G.player.f);
+      this.creditRescue(a);
       out.push({ a, r });
       G.fx.hit(f, r);
       G.onPlayerHitNpc(a, r);

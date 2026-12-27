@@ -1,6 +1,7 @@
 // Spielstaende v17 (11_UE5_ARCHITEKTUR "Save schema"): Header schemaVersion 17, Pruefsumme,
 // atomares Schreiben (temp -> pruefen -> umbenennen), Sicherung des alten Slots, Wiederherstellung bei Defekt.
 import { checksum } from './rng.js';
+import { pack, unpack } from './pack.js';
 import { SCHEMA_VERSION, CONTENT_VERSION } from './world.js';
 
 export const MANUAL_SLOTS = 10, AUTO_SLOTS = 3;
@@ -29,18 +30,25 @@ export function migrate(W, fromSchema) {
   W.crimes = W.crimes || [];
   W.recoverable = W.recoverable || [];
   W.units = W.units || {};
+  if (W.properties) for (const p of Object.values(W.properties)) if (p.stock && p.stock.tools) { p.stock.parts = (p.stock.parts || 0) + p.stock.tools; delete p.stock.tools; } // 'tools' war kein gueltiges Item
   W.eventState = W.eventState || {};
   W.content = CONTENT_VERSION;
   return W;
 }
 
 // storage: { get(k), set(k,v), remove(k), keys() } - z. B. localStorage oder Speicher im Test
+// Ablageformat: 'LZ1' + Kopf-JSON + Zeilenumbruch + gepackter Text (aeltere ungepackte Staende bleiben lesbar)
+export const encodeSlot = (text) => 'LZ1' + JSON.stringify(JSON.parse(text).header) + '\n' + pack(text);
+export const decodeSlot = (t) => (t.startsWith('LZ1') ? unpack(t.slice(t.indexOf('\n') + 1)) : t);
 export function writeSlot(storage, slot, W, settings) {
-  const text = serialize(W, settings);
+  const text = encodeSlot(serialize(W, settings));
   const key = 'sdv17:' + slot, tmp = key + ':tmp';
-  storage.set(tmp, text);
+  try { storage.set(tmp, text); } catch (e) { // Speicher voll: zuerst alte Sicherungskopien der Autospeicher freigeben
+    for (let i = 1; i <= AUTO_SLOTS; i++) storage.remove('sdv17:auto' + i + ':bak');
+    storage.set(tmp, text);
+  }
   const back = storage.get(tmp);
-  deserialize(back); // Pruefsumme bestaetigen
+  deserialize(decodeSlot(back)); // Pruefsumme bestaetigen
   const old = storage.get(key);
   if (old) storage.set(key + ':bak', old);
   storage.set(key, back);
@@ -52,10 +60,10 @@ export function readSlot(storage, slot) {
   const key = 'sdv17:' + slot;
   const text = storage.get(key);
   if (!text) return { ok: false, why: 'leer' };
-  try { return Object.assign({ ok: true, recovered: false }, deserialize(text)); }
+  try { return Object.assign({ ok: true, recovered: false }, deserialize(decodeSlot(text))); }
   catch (e) {
     const bak = storage.get(key + ':bak');
-    if (bak) { try { return Object.assign({ ok: true, recovered: true, warning: 'Spielstand beschädigt, vorherige Sicherung geladen: ' + e.message }, deserialize(bak)); } catch (e2) { /* weiter */ } }
+    if (bak) { try { return Object.assign({ ok: true, recovered: true, warning: 'Spielstand beschädigt, vorherige Sicherung geladen: ' + e.message }, deserialize(decodeSlot(bak))); } catch (e2) { /* weiter */ } }
     return { ok: false, why: e.message };
   }
 }
@@ -71,7 +79,7 @@ export function listSlots(storage) {
   for (const s of [...Array.from({ length: MANUAL_SLOTS }, (_, i) => 'slot' + (i + 1)), 'quick', ...Array.from({ length: AUTO_SLOTS }, (_, i) => 'auto' + (i + 1))]) {
     const t = storage.get('sdv17:' + s);
     if (!t) { out.push({ slot: s, empty: true }); continue; }
-    try { const h = JSON.parse(t).header; out.push({ slot: s, header: h }); } catch (e) { out.push({ slot: s, broken: true }); }
+    try { const h = t.startsWith('LZ1') ? JSON.parse(t.slice(3, t.indexOf('\n'))) : JSON.parse(t).header; out.push({ slot: s, header: h }); } catch (e) { out.push({ slot: s, broken: true }); }
   }
   return out;
 }

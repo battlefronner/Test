@@ -1,5 +1,8 @@
 // Datenimport v17: laedt die JSON-Quelldaten, baut Indizes ueber STABILE IDs und prueft Verweise.
 // IDs werden nie aus Anzeigenamen abgeleitet (Ausnahme: Rollen-Lookup fuer Questgeber, wie in quests.json vorgesehen).
+import { applyTuning } from './tuning.js';
+import { addRecipeFamilies } from './services.js';
+
 export const DATA_FILES = ['world', 'combat_rules', 'spells', 'items', 'quests', 'dialogue_facts', 'initial_world', 'factions',
   'simulation_rules', 'economy_initial', 'ecology', 'tests', 'unit_runtime_profiles'];
 
@@ -46,6 +49,7 @@ export function indexData(raw) {
     (D.weaponById.get(id) || D.armorById.get(id) || D.shieldById.get(id) || {}).price_copper ?? 1;
   D.itemMass = (id) => (D.resourceById.get(id) || D.weaponById.get(id) || D.armorById.get(id) || D.shieldById.get(id) || {}).mass_kg ?? 0.5;
   D.itemName = (id) => (D.resourceById.get(id) || D.weaponById.get(id) || D.armorById.get(id) || D.shieldById.get(id) || {}).name || id;
+  applyTuning(D); addRecipeFamilies(D);
   return D;
 }
 

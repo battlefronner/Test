@@ -25,12 +25,12 @@ export function travelPlan(D, W, from, to) {
   }
   return { ok: true, path, legs, meters, hours: meters / TRAVEL_SPEED_M_S / 3600 * wf, risk };
 }
-export function travel(D, W, to) {
+export function travel(D, W, to, speed = 1) {
   const P = W.player, plan = travelPlan(D, W, P.location, to);
   if (!plan.ok) return plan;
   let t = 0;
   for (const leg of plan.legs) {
-    const secs = leg.length / TRAVEL_SPEED_M_S * (plan.hours * 3600 / (plan.meters / TRAVEL_SPEED_M_S));
+    const secs = leg.length / (TRAVEL_SPEED_M_S * speed) * (plan.hours * 3600 / (plan.meters / TRAVEL_SPEED_M_S));
     if (rand(W, 'travel:' + leg.edge) < leg.risk) {
       advanceTime(D, W, Math.round(t + secs / 2), { playerLocation: null });
       const A = D.locationById.get(leg.from), B = D.locationById.get(leg.to);
@@ -85,18 +85,34 @@ export function payFine(D, W, faction) {
   return { ok: true, paid: sum };
 }
 
+// Bestechung: nur bei Unterstadt und Soeldnern; loescht die Forderung fuer 60 % der Summe, kann scheitern
+export function bribe(D, W, faction) {
+  const sum = Math.ceil(bounty(W, faction) * 0.6); if (!sum || W.player.cash < sum) return { ok: false, why: 'Zu wenig Kupfer (' + sum + ')' };
+  if (rand(W, 'bribe') > 0.4 + W.player.skills.trade / 200) { changeRep(W, faction, -3); return { ok: false, why: '„Willst du mich beleidigen?“ (Ruf −3)' }; }
+  W.player.cash -= sum; for (const c of openCrimes(W, faction)) c.settled = true; return { ok: true, paid: sum };
+}
+// Zutritt: 'permission_or_quest' erlaubt Mitglieder, guten Ruf (>= 10), laufende/angebotene Auftraege am Ort oder Verkleidung
+export function mayEnter(D, W, loc) {
+  const l = D.locationById.get(loc), L = W.locations[loc], P = W.player; if (!l || l.access_policy !== 'permission_or_quest' || !L.controller || L.controller === 19) return true;
+  if (P.faction === L.controller || (P.rep[L.controller] || 0) >= 10 || P.disguise === L.controller || W.knowledge['access:' + loc] || (W.contracts || []).some((c) => c.faction === L.controller && c.until > W.time)) return true;
+  if (((W.systemic || {}).list || []).some((o) => ['active', 'ready'].includes(o.status) && (o.dest === loc || o.origin === loc))) return true;
+  return D.quests.some((q) => { const s = W.quests[q.id]; return ['Offered', 'Active', 'Ready'].includes(s.status) && (q.offer_location === loc || (s.status === 'Active' && Object.values((q.steps[s.step] || { args: {} }).args).flat().includes(loc))); });
+}
+
 // ------------------------------------------------------------ Besitz (07)
 export const PROPERTY_TYPES = {
   dwelling: { name: 'Wohnung', price: 600, rent: 15 },
-  workshop: { name: 'Werkstatt', price: 3000, output: { tools: 1 }, inputs: { iron: 1, wood: 1 } },
-  tavern: { name: 'Taverne', price: 5000, income: 40 },
+  workshop: { name: 'Werkstatt', price: 3000, output: { parts: 2 }, inputs: { iron: 2, coal: 1 } },
+  tavern: { name: 'Taverne', price: 5000, income: 40, inputs: { food: 5 } },
   trade: { name: 'Handelsbetrieb', price: 3500, income: 30 },
+  fortress: { name: 'Festung', price: 25000, income: 0 },
 };
 // Kaufbare Objekte: bestehende Gebaeude an Orten mit Siedlungscharakter (D-051), je Ort und Art ein Titel.
 export function propertiesFor(D, W, loc) {
   const L = D.locationById.get(loc);
   if (!L) return [];
   const kinds = { hq: ['dwelling', 'workshop', 'trade'], market: ['dwelling', 'trade', 'tavern'], village: ['dwelling', 'workshop', 'tavern'], farm: ['dwelling'], gate: [], road: [] }[L.type] || [];
+  if (['graf', 'castle'].includes(loc)) kinds.push('fortress'); // 07: vorhandene geeignete Festung
   return kinds.map((k) => ({ id: 'prop:' + loc + ':' + k, kind: k, loc, ...PROPERTY_TYPES[k], owner: (W.properties['prop:' + loc + ':' + k] || {}).owner || null }));
 }
 export function canAccess(W, faction) { return faction == null || (W.player.rep[faction] || 0) >= -20; }
@@ -107,6 +123,7 @@ export function buyProperty(D, W, propId) {
   if (W.properties[propId] && W.properties[propId].owner) return { ok: false, why: 'Eigentumstitel nicht frei' };
   const ctrl = W.locations[loc].controller;
   if (!canAccess(W, ctrl)) return { ok: false, why: 'Die Kontrolle des Ortes verweigert dir den Zugang' };
+  if (kind === 'fortress' && !(W.player.faction === ctrl && W.player.rank >= 4)) return { ok: false, why: 'Politische Zulassung fehlt (Offizier der kontrollierenden Fraktion)' };
   if (W.player.cash < t.price) return { ok: false, why: 'Zu wenig Kupfer (' + t.price + ')' };
   W.player.cash -= t.price;
   W.properties[propId] = { id: propId, kind, loc, owner: 'player', since: W.time, cash: 0, stock: {}, worker: null, wage: 0, level: 0, paused: false, lastDay: Math.floor(W.time / DAY) };
@@ -133,8 +150,17 @@ export function propertyDay(D, W) {
       p.paused = !canAccess(W, ctrl) || (W.locations[p.loc].safety < 15);
       if (p.paused) continue;
       const t = PROPERTY_TYPES[p.kind], cap = [1, 1.5, 2][p.level];
-      if (t.income) p.cash += Math.round(t.income * cap * W.locations[p.loc].safety / 100);
-      if (t.output && p.worker) for (const [k, n] of Object.entries(t.output)) p.stock[k] = (p.stock[k] || 0) + Math.floor(n * cap);
+      // Rohstoffe werden dem Ort real entnommen und bezahlt; fehlen sie, ruht der Betrieb an dem Tag (kein Geld aus Nichts)
+      const L = W.locations[p.loc], need = Object.entries(t.inputs || {}).map(([k, n]) => [k, Math.ceil(n * cap)]);
+      const cost = need.reduce((s, [k, n]) => s + D.itemPrice(k) * n, 0), runs = (!t.output || p.worker) && need.every(([k, n]) => (L.stocks[k] || 0) >= n) && p.cash + W.player.cash >= cost;
+      p.idle = !runs;
+      if (runs) {
+        for (const [k, n] of need) { L.stocks[k] -= n; W.economy.ledger.consumed += n; }
+        const own = Math.min(p.cash, cost); p.cash -= own; W.player.cash -= cost - own; L.marketCash += cost;
+        if (t.income) p.cash += Math.round(t.income * cap * L.safety / 100) + (t.inputs ? cost : 0);
+        if (t.output) for (const [k, n] of Object.entries(t.output)) p.stock[k] = (p.stock[k] || 0) + Math.floor(n * cap);
+      }
+      if (p.kind === 'dwelling' && p.rented) p.cash += t.rent;
       if (p.worker) { // genau eine Lohnzahlung pro Tag
         if (p.cash >= p.wage) p.cash -= p.wage; else if (W.player.cash >= p.wage) W.player.cash -= p.wage; else { const e = W.entities[p.worker]; if (e) e.loyalty = Math.max(0, e.loyalty - 5); }
         p.paidDays = (p.paidDays || 0) + 1;
@@ -142,6 +168,31 @@ export function propertyDay(D, W) {
     }
   }
 }
+// Ausbau: 2 Stufen, 50 % Kaufpreis + Rohstoffe aus dem Ortsbestand (Kapazitaet x1,5 / x2)
+export function upgradeProperty(D, W, propId) {
+  const p = W.properties[propId]; if (!p || p.owner !== 'player') return { ok: false, why: 'Nicht dein Eigentum' };
+  const L = W.locations[p.loc], price = PROPERTY_TYPES[p.kind].price / 2;
+  if (p.level >= 2) return { ok: false, why: 'Voll ausgebaut' };
+  if (W.player.cash < price) return { ok: false, why: 'Zu wenig Kupfer (' + price + ')' };
+  if ((L.stocks.wood || 0) < 10 || (L.stocks.stone || 0) < 5) return { ok: false, why: 'Im Ort fehlen 10 Holz und 5 Stein' };
+  W.player.cash -= price; L.stocks.wood -= 10; L.stocks.stone -= 5; W.economy.ledger.consumed += 15; p.level++; return { ok: true, level: p.level };
+}
+// 05/Q07: Zusage ab Ruf 0, zwei Belegen, 5 freien Reservestellen und ohne Krieg mit der Fraktion des Spielers; 7 Tage, 5 Reservierte
+export function supportCheck(D, W, f) {
+  const S = D.sim.politics.support_q07, F = W.factions[f];
+  if ((W.player.rep[f] || 0) < S.min_faction_reputation) return 'Ruf zu gering';
+  if (['crypt_location', 'plague_origin'].filter((x) => W.knowledge[x]).length < S.min_player_proof_count) return 'Zwei Belege aus „Quellen der Plage“ und „Wissen vor Gewalt“ fehlen';
+  if (F.reserve < S.min_available_reserve) return 'Keine freien Leute';
+  if (W.player.faction && (W.relations[W.player.faction < f ? W.player.faction + ':' + f : f + ':' + W.player.faction] || {}).war) return 'Offener Krieg mit deiner Fraktion';
+  return null;
+}
+export function makeSupport(D, W, f) {
+  const S = D.sim.politics.support_q07, c = W.contracts.find((x) => x.type === 'support' && x.faction === f && x.until > W.time);
+  if (c) { c.until = W.time + S.support_contract_days * DAY; return c; }
+  W.factions[f].reserve -= S.reserved_unit_size;
+  const n = { id: 'support:' + f + ':' + W.time, type: 'support', faction: f, from: W.time, until: W.time + S.support_contract_days * DAY, reserved: S.reserved_unit_size }; W.contracts.push(n); return n;
+}
+export function contractsDay(W) { for (const c of W.contracts) if (c.type === 'support' && c.until <= W.time && c.reserved) { if (W.factions[c.faction]) W.factions[c.faction].reserve += c.reserved; c.reserved = 0; } }
 export function collectProperty(D, W, propId) {
   const p = W.properties[propId];
   if (!p || p.owner !== 'player') return 0;

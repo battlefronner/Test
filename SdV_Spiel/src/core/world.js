@@ -70,6 +70,9 @@ export function createWorld(D, seed = D.raw.initial_world.seed) {
   }
   // Pflichtrollen der Startregion (initial_world.mandatory_scene_roles)
   for (const m of IW.mandatory_scene_roles) ensureRole(D, W, m.role, m.location, m.condition ? { requiresFlag: 'Q02_done' } : {});
+  // 05 Prolog: zwei Zombies 25 m von der Kiste am Westhof als erste bekannte Bedrohung (nur bei aktiver Plage)
+  const z = D.profileByRole.get('Zombie'), wf = D.locationById.get('west_farm');
+  if (z && wf && W.flags.active_plague) for (let i = 0; i < 2; i++) { const id = 'prolog:zombie:' + (i + 1); W.entities[id] = makeEntity(D, W, id, z, 'west_farm', false); W.entities[id].pos = { x: wf.x_m + 10 + 24 - i * 3, y: wf.y_m + 4 + 7 + i * 4 }; W.entities[id].guard = true; }
   return W;
 }
 

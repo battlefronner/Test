@@ -72,7 +72,7 @@ let fails = 0; const res = []; const ok = (c, m) => { console.log((c ? 'PASS ' :
     const g = window.__sdv, W = g.W, D = g.D; g.ui.close(); g.setPaused(false);
     const pct = (a, q) => { const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(q * s.length))]; };
     const l = D.locationById.get('miliz_hq'); g.player.f.x = l.x_m; g.player.f.y = l.y_m - 20; g.player.z = g.terrain.height(g.player.f.x, g.player.f.y); F(20);
-    const glc = g.renderer.getContext(); const frames = []; for (let i = 0; i < 60; i++) { const t = performance.now(); g.frame(1 / 60); glc.finish(); frames.push(performance.now() - t); }
+    const glc = g.renderer.getContext(); const px = new Uint8Array(4), frames = []; for (let i = 0; i < 30; i++) { const t = performance.now(); g.frame(1 / 60); glc.readPixels(0, 0, 1, 1, glc.RGBA, glc.UNSIGNED_BYTE, px); frames.push(performance.now() - t); }
     const ai = {};
     const { materialize } = await import('./src/core/world.js');
     for (const n of [80, 160]) {
@@ -97,7 +97,7 @@ let fails = 0; const res = []; const ok = (c, m) => { console.log((c ? 'PASS ' :
   const f2 = (n) => n.toFixed(1);
   const md = ['# Leistungs- und Release-Messung (Browser)', '', 'Gemessen im Testcontainer: Chromium headless mit **Software-Rendering (SwiftShader)**, keine echte Grafikkarte. Die Zahlen sind deshalb kein Zielwert und sagen nichts über die Leistung auf einem Spiele-PC aus.', '',
     '- Renderer: ' + perf.gl, '- Draw Calls: ' + perf.calls + ', Dreiecke: ' + perf.tris,
-    '- Bildzeit (Simulation + Darstellung inkl. GPU-Abschluss per gl.finish, 60 Bilder, Miliz-HQ): p50 ' + f2(perf.frame.p50) + ' ms, p95 ' + f2(perf.frame.p95) + ' ms, p99 ' + f2(perf.frame.p99) + ' ms',
+    '- Bildzeit (Simulation + Darstellung inkl. erzwungenem Abschluss per readPixels, 30 Bilder, Miliz-HQ): p50 ' + f2(perf.frame.p50) + ' ms, p95 ' + f2(perf.frame.p95) + ' ms, p99 ' + f2(perf.frame.p99) + ' ms',
     '- KI-Aktualisierung ' + perf.ai[80].actors + ' Akteure: p50 ' + f2(perf.ai[80].p50) + ' ms, p95 ' + f2(perf.ai[80].p95) + ' ms',
     '- KI-Aktualisierung ' + perf.ai[160].actors + ' Akteure: p50 ' + f2(perf.ai[160].p50) + ' ms, p95 ' + f2(perf.ai[160].p95) + ' ms',
     '- Speichern: p50 ' + f2(perf.save.p50) + ' ms, max ' + f2(perf.save.max) + ' ms, Größe ' + Math.round(perf.save.bytes / 1024) + ' KB', '',

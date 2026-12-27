@@ -146,10 +146,11 @@ export function update(D, f, dt, now, cb = {}) {
 }
 
 // Ruestungswechsel: Haltung folgt dem Panzerungswert (Anteil bleibt erhalten)
-export function setArmor(D, f, armorId) {
+// factor: Verletzung (08: leicht -10 % Haltung)
+export function setArmor(D, f, armorId, factor = 1) {
   const share = f.poiseMax > 0 ? f.poise / f.poiseMax : 1;
   f.armorId = armorId;
-  f.poiseMax = poiseMax(D.armorById.get(armorId).armor, f.poiseBonus);
+  f.poiseMax = poiseMax(D.armorById.get(armorId).armor, f.poiseBonus) * factor;
   f.poise = f.poiseMax * share;
 }
 

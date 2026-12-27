@@ -7,6 +7,12 @@ import { questEvent } from './quests.js';
 import { propertyDay } from './politics.js';
 import { ecologyDay, eventHourTick } from './living.js';
 import { retinueDay } from './military.js';
+import { politicsTick, hordeTick, campaignTick, rebuildDay, garrison } from './war.js';
+import { systemicDay } from './systemic.js';
+import { rivalDay, captivesDay } from './social.js';
+import { loanDay, missionTick } from './services.js';
+import { contractsDay } from './politics.js';
+import { escortTick } from './interact.js';
 
 const FOOD_KINDS = ['food', 'fish', 'fruit', 'meat'];
 const UNDEAD = /Zombie|Skelett|Ghul|Fleischmutant/;
@@ -47,6 +53,9 @@ export function advanceTime(D, W, gameSeconds, ctx = {}) {
 
 // ---------------------------------------------------------------- Fern-Takt (10 Spielminuten)
 function farTick(D, W) {
+  campaignTick(D, W);
+  missionTick(D, W, garrison);
+  escortTick(D, W);
   // Karawanen
   for (const c of W.economy.caravans) {
     if (c.done) continue;
@@ -66,6 +75,9 @@ function farTick(D, W) {
     if (c.leg >= c.edges.length) {
       const L = W.locations[c.to];
       for (const [k, v] of Object.entries(c.cargo)) L.stocks[k] = (L.stocks[k] || 0) + v;
+      // 07: lokale Abgabe je Handelszug an die tatsaechliche Kontrolle (Koenigreich 5 %, Miliz 2 %, Unterstadt 4 %)
+      const rate = { 1: 0.05, 17: 0.02, 13: 0.04 }[L.controller] || 0, tax = Math.min(L.marketCash, Math.round(Object.entries(c.cargo).reduce((s, [k, v]) => s + D.itemPrice(k) * v, 0) * rate));
+      if (tax > 0) { L.marketCash -= tax; W.factions[L.controller].treasury += tax; }
       c.delivered = { ...c.cargo }; c.cargo = {}; // Ware nur einmal am Ziel
       c.done = true; c.doneAt = W.time;
       addEvent(W, { type: 'caravan_arrived', caravan: c.id, key: 'carrive:' + c.id });
@@ -97,6 +109,16 @@ export function describeEvent(D, e) {
     case 'ceasefire': return 'Waffenstillstand zwischen ' + fac(e.a) + ' und ' + fac(e.b) + '.';
     case 'horde': return 'Eine große Untotenhorde wurde bei ' + loc(e.location) + ' gesichtet.';
     case 'market_cancelled': return 'Der Markt bei ' + loc(e.location) + ' fällt aus: ' + e.reason + '.';
+    case 'border_incident': return 'Grenzzwischenfall zwischen ' + fac(e.a) + ' und ' + fac(e.b) + '.';
+    case 'treaty': return fac(e.a) + ' und ' + fac(e.b) + ' schließen ein ' + (e.treaty === 'alliance' ? 'Bündnis' : 'Handelsabkommen') + '.';
+    case 'march': return 'Truppen (' + fac(e.faction) + ') marschieren auf ' + loc(e.location) + '.';
+    case 'battle': return 'Bei ' + loc(e.location) + ' wird gekämpft: ' + fac(e.a) + ' gegen ' + (e.b ? fac(e.b) : 'örtliche Verteidiger') + '.';
+    case 'battle_result': return 'Schlacht bei ' + loc(e.location) + ': ' + fac(e.a) + (e.won ? ' hat gesiegt.' : ' wurde zurückgeschlagen.') + ' ' + e.dead + ' Tote.';
+    case 'npc_killed': return e.role + ' (' + fac(e.faction) + ') wurde bei ' + loc(e.location) + ' getötet.';
+    case 'arena': return 'Am Ätherdom finden Arenakämpfe statt.';
+    case 'tournament': return 'Am Ätherdom findet das Turnier statt.';
+    case 'market': return 'Der Markt bei ' + loc(e.location) + ' ist geöffnet.';
+    case 'event_cancelled': return ({ market: 'Der Markt', arena: 'Die Arena', tournament: 'Das Turnier' }[e.event] || 'Eine Veranstaltung') + ' bei ' + loc(e.location) + ' fällt aus: ' + e.reason + '.';
     default: return e.type;
   }
 }
@@ -239,6 +261,8 @@ function planCaravans(D, W) {
 
 // ---------------------------------------------------------------- Diplomatie (6 h)
 function diplomacyTick(D, W) {
+  politicsTick(D, W);
+  hordeTick(D, W);
   const P = D.sim.politics;
   for (const [k, r] of Object.entries(W.relations)) {
     const [a, b] = k.split(':').map(Number);
@@ -279,10 +303,20 @@ function weatherTick(D, W) {
 }
 
 // ---------------------------------------------------------------- Karriere (taeglich)
+// Alte Protokolldaten begrenzen (Spielstandgroesse). Wissen, Quests, Personen und Belohnungsschluessel bleiben unangetastet.
+function pruneDay(W) {
+  W.messages = W.messages.filter((m) => !m.delivered && W.time - m.arrival < 14 * DAY);
+  const old = W.events.filter((e) => W.time - e.time > 14 * DAY && (!e.report || e.reported));
+  if (old.length) { const drop = new Set(old); W.events = W.events.filter((e) => !drop.has(e)); for (const e of old) if (e.key && !/^(reward|accept|q01|crime|lead|kill|join|prom|ritual|plague_end|inv)/.test(e.key)) delete W.eventKeys[e.key]; }
+  for (const k of Object.keys(W.eventState || {})) if (Number(k.split(':').pop()) < dayOf(W.time) - 3) delete W.eventState[k];
+  for (const k of Object.keys(W.economy.routeCount || {})) if (Number(k.split(':').pop()) < dayOf(W.time) - 1) delete W.economy.routeCount[k];
+}
 function careerTick(D, W) {
+  pruneDay(W);
   propertyDay(D, W);
   ecologyDay(D, W);
   retinueDay(D, W);
+  systemicDay(D, W); rivalDay(D, W); captivesDay(D, W); loanDay(D, W); contractsDay(W); rebuildDay(D, W);
   for (const e of Object.values(W.entities)) {
     if (!e.alive || !e.named || e.unique) continue;
     const score = e.successes * 3 + e.skill / 10 + e.loyalty / 20 - e.failures * 2;

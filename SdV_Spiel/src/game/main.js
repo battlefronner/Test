@@ -9,9 +9,13 @@ import { writeSlot, readSlot, listSlots, autosaveSlot } from '../core/save.js';
 import { applySpell, receiveHit } from '../core/combat.js';
 import { ensureQuestRoles, activeFixtures, useFixture, onEnterLocation, enterSubzone, WORKSHOP_RADIUS_M, stationTick, takeQ02Food, rest } from '../core/interact.js';
 import { UNDEAD } from '../core/sim.js';
-import { commitCrime, travel, travelPlan, siegeTick } from '../core/politics.js';
+import { commitCrime, travel, travelPlan, siegeTick, mayEnter, leaderDeath } from '../core/politics.js';
 import { createUnit, issueOrder, tacticalStep } from '../core/military.js';
 import { arenaReward } from '../core/living.js';
+import { systemicEvent, systemicTarget, activeSystemic } from '../core/systemic.js';
+import { remember, resolveDowned } from '../core/social.js';
+import { battleAt, localizeBattle, foldLocal } from '../core/war.js';
+import { pickpocket, hasMount } from '../core/services.js';
 import { makeEntity, practice } from '../core/world.js';
 import { canSee, updateDetection } from '../core/ai.js';
 import { Terrain, WorldScene, toV, mat } from './scene.js';
@@ -30,7 +34,7 @@ const lsStorage = {
   remove: (k) => { try { localStorage.removeItem(k); } catch (e) { /* */ } },
   keys: () => { try { return Object.keys(localStorage); } catch (e) { return []; } },
 };
-const DEFAULT_SETTINGS = { sens: 1, invert: false, fovFirst: 90, fovThird: 80, quality: 'mid', volume: 0.6, difficulty: 'normal', bigText: false };
+const DEFAULT_SETTINGS = { sens: 1, invert: false, fovFirst: 90, fovThird: 80, quality: 'mid', volume: 0.6, volAmb: 1, volFx: 1, fontScale: 100, shake: true, toggleMove: false, colorBlind: false, difficulty: 'normal', bigText: false };
 
 class Game {
   constructor(D) {
@@ -64,7 +68,7 @@ class Game {
     this.W.player.difficulty = this.settings.difficulty;
     this.begin();
     this.ui.notify('Vor dir liegt die Metropole. Folge dem Weg nach Osten zum Westtor.');
-    if (this.settings.hints !== false) this.hintQueue = ['Bewegen: WASD · Sprinten: Shift · Springen: Leertaste', 'Angriff: linke Maustaste (halten = schwer) · Block: rechte Maustaste, antippen = Parade', 'Interagieren/Sprechen: E · Waffe ziehen: F · Perspektive: V', 'Journal: J · Karte und Reisen: M · Inventar: I · Sammeln: H · Taktik: Tab', 'Schnellspeichern: K · Laden: L · Pause/Einstellungen: Esc (Hinweise dort abschaltbar)'];
+    if (this.settings.hints !== false) this.hintQueue = ['Bewegen: WASD · Sprinten: Shift · Springen: Leertaste', 'Angriff: linke Maustaste (halten = schwer) · Block: rechte Maustaste, antippen = Parade', 'Interagieren/Sprechen: E · Waffe ziehen: F · Perspektive: V', 'Journal: J · Karte und Reisen: M · Inventar: I · Sammeln: H · Taktik: Tab', 'Reiten: G · Ziel fixieren: T · Waffensatz: Y · Schulter: B · Geduckt von hinten: bestehlen (E)', 'Schnellspeichern: K · Laden: L · Pause/Einstellungen: Esc (Hinweise dort abschaltbar)'];
   }
   begin() {
     if (this.actors) this.actors.clear();
@@ -109,7 +113,9 @@ class Game {
     this.renderer.setPixelRatio(q === 'low' ? 0.75 : q === 'high' ? Math.min(2, devicePixelRatio || 1) : 1);
     this.renderer.shadowMap.enabled = q !== 'low';
     const ms = q === 'high' ? 2048 : 1024; if (this.world.sun.shadow.mapSize.x !== ms) { this.world.sun.shadow.mapSize.set(ms, ms); if (this.world.sun.shadow.map) { this.world.sun.shadow.map.dispose(); this.world.sun.shadow.map = null; } }
-    document.body.style.fontSize = this.settings.bigText ? '17px' : '';
+    if (this.settings.bigText) { this.settings.fontScale = 120; this.settings.bigText = false; }
+    document.body.style.fontSize = 14 * (this.settings.fontScale || 100) / 100 + 'px';
+    document.body.classList.toggle('cb', !!this.settings.colorBlind);
   }
   resize() { this.renderer.setSize(innerWidth, innerHeight); this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix(); }
 
@@ -119,6 +125,7 @@ class Game {
     // Umbelegung: physische Taste -> Standardaktion (T040). Esc bleibt fest.
     const canon = (code) => { const kb = this.settings.keys || {}; for (const [act, c] of Object.entries(kb)) if (c === code) return act; return Object.values(kb).includes(code) ? null : (kb[code] && kb[code] !== code ? '__unbound' : code); };
     addEventListener('keydown', (ev) => {
+      if (ev.target && ev.target.tagName === 'INPUT' && ev.target.type === 'search' && ev.code !== 'Escape') return;
       if (this.ui.capture) { ev.preventDefault(); this.ui.capture(ev.code); return; }
       const code = ev.code === 'Escape' ? 'Escape' : canon(ev.code);
       if (!code || code === '__unbound') return;
@@ -144,6 +151,10 @@ class Game {
       if (e.code === 'KeyR') this.player.reload(now);
       if (e.code === 'KeyF') this.player.toggleDraw();
       if (e.code === 'KeyV') this.player.togglePerspective();
+      if (e.code === 'KeyG') this.player.toggleMount();
+      if (e.code === 'KeyT') this.player.toggleLock();
+      if (e.code === 'KeyB') this.player.leftShoulder = !this.player.leftShoulder;
+      if (e.code === 'KeyY') this.player.swapWeapons();
       if (e.code === 'KeyQ') this.player.cycleSpell();
       if (e.code === 'KeyX') this.player.cast(now);
       if (e.code === 'KeyE' && !e.repeat) this.ePressed = now;
@@ -189,7 +200,10 @@ class Game {
   candidates() {
     const D = this.D, W = this.W, f = this.player.f, out = [];
     const near = (x, y, r) => Math.hypot(x - f.x, y - f.y) < r;
+    for (const a of this.actors.live.values()) if (a.f.state === 'downed' && a.byPlayer && a.e.alive && a.e.status === 'downed' && near(a.f.x, a.f.y, 2.4)) out.push({ kind: 'downed', a, label: 'Am Boden: ' + a.e.role, d: 0.1 });
     const a = this.actors.nearestTalkable(f.x, f.y, 3);
+    const behind = a && Math.abs(Math.atan2(Math.sin(Math.atan2(f.x - a.f.x, f.y - a.f.y) - a.f.yaw), Math.cos(Math.atan2(f.x - a.f.x, f.y - a.f.y) - a.f.yaw))) > 1.9;
+    if (a && this.player.crouch && behind && !a.e.following) out.push({ kind: 'steal', a, label: 'Bestehlen: ' + a.e.role, d: 0.2 });
     if (a) out.push({ kind: 'npc', a, label: 'Sprechen: ' + a.e.role, d: Math.hypot(a.f.x - f.x, a.f.y - f.y) });
     const under = this.player.underground;
     for (const fx of activeFixtures(D, W)) {
@@ -216,6 +230,14 @@ class Game {
   }
   interact(c, held = 0) {
     const D = this.D, W = this.W, P = W.player;
+    if (this.player.mounted) this.player.mounted = false;
+    if (c.kind === 'downed') { this.ui.downed(c.a); return; }
+    if (c.kind === 'steal') {
+      const r = pickpocket(D, W, c.a.e.id, this.detect || 0);
+      if (r.ok) { practice(W, 'stealth', 'steal'); this.ui.notify(r.copper ? 'Gestohlen: ' + r.copper + ' Kupfer' : 'Leere Taschen'); }
+      else { this.ui.notify(r.why); if (r.caught) { remember(W, c.a.e.id, { rel: -20, what: 'beim Stehlen ertappt' }); this.crime('theft', c.a); } }
+      return;
+    }
     if (c.kind === 'npc') { this.actors.flush(c.a); c.a.f.yaw = Math.atan2(this.player.f.x - c.a.f.x, this.player.f.y - c.a.f.y); this.ui.dialogue(c.a); return; }
     if (c.kind === 'fixture') { const r = useFixture(D, W, c.fx, { held, location: P.location }); this.ui.notify(r.text); this.afterQuestChange(); return; }
     const it = c.it;
@@ -262,11 +284,15 @@ class Game {
   enterLocation(loc) {
     const D = this.D, W = this.W;
     const first = onEnterLocation(D, W, loc);
+    this.flushNotes();
+    this.trespassT = 0;
     if (first) this.ui.notify('Entdeckt: ' + D.locationById.get(loc).name);
     const n = deliverInfo(D, W, loc);
     if (n) this.ui.notify(n + ' neue Nachricht(en) erreicht (Journal → Weltlage)');
     this.afterQuestChange();
   }
+  flushNotes() { for (const n of this.W.sysNotes || []) this.ui.notify(n); this.W.sysNotes = []; }
+  sysEvent(ev) { for (const n of systemicEvent(this.D, this.W, { location: this.W.player.location, ...ev })) this.ui.notify(n); }
   afterQuestChange() {
     const D = this.D, W = this.W;
     ensureQuestRoles(D, W);
@@ -286,7 +312,8 @@ class Game {
   // Ziel des verfolgten Auftrags (nur, wenn der Ort bekannt oder vom Auftrag benannt ist)
   questTarget() {
     if (!this.W) return null;
-    const D = this.D, W = this.W, q = this.ui.trackedQuest();
+    const D = this.D, W = this.W, so = activeSystemic(W).find((o) => o.id === this.tracked), q = so ? null : this.ui.trackedQuest();
+    if (so) return systemicTarget(D, W, so);
     if (!q) return null;
     const st = currentStep(D, W, q.id);
     let loc = null;
@@ -314,7 +341,7 @@ class Game {
     if (this.player.underground) { this.ui.notify('Erst zurück an die Oberfläche.'); return; }
     if (!W.player.location) W.player.location = nearestId(D, this.player.f.x, this.player.f.y);
     this.actors.flushAll(); this.player.syncToWorld();
-    const r = travel(D, W, to);
+    const r = travel(D, W, to, hasMount(W) ? 8 / 3 : 1);
     if (!r.ok) { this.ui.notify(r.why); return; }
     this.ui.close();
     this.actors.clear(); this.player.loadFromWorld(); this.lastLoc = null;
@@ -350,7 +377,7 @@ class Game {
       const gp = toV(f.x + (Math.random() - 0.5) * 0.8, f.y + (Math.random() - 0.5) * 0.8, isPlayer ? this.player.z : this.terrain.height(f.x, f.y));
       this.blood.add(gp, Math.min(2, 0.5 + r.damage / 25)); if (r.downed) this.blood.add(gp, 2.4);
       this.hitstop = Math.max(this.hitstop, this.D.combat.hitstop_s || 0.05);
-      if (isPlayer) this.shake = Math.min(0.5, this.shake + r.damage / 60);
+      if (isPlayer && this.settings.shake !== false) this.shake = Math.min(0.5, this.shake + r.damage / 60);
     }
     if (r.result === 'parried') this.ui.notify('Parade!');
     if (r.result === 'guardbreak' && isPlayer) this.ui.notify('Deckung gebrochen!');
@@ -366,7 +393,7 @@ class Game {
       const mk = (type, freq) => { const src = a.createBufferSource(); src.buffer = buf; src.loop = true; const f = a.createBiquadFilter(); f.type = type; f.frequency.value = freq; const g = a.createGain(); g.gain.value = 0; src.connect(f).connect(g).connect(a.destination); src.start(); return g; };
       this.amb = { wind: mk('lowpass', 380), rain: mk('highpass', 2500) };
     }
-    const v = this.settings.volume, ug = this.player.underground, st = this.W.weather.state;
+    const v = this.settings.volume * (this.settings.volAmb ?? 1), ug = this.player.underground, st = this.W.weather.state;
     this.amb.wind.gain.value = ug ? 0.01 * v : (0.025 + (st === 'cloud' ? 0.02 : 0) + Math.sin(this.now * 0.3) * 0.01) * v;
     this.amb.rain.gain.value = st === 'rain' && !ug ? 0.035 * v : 0;
   }
@@ -374,7 +401,7 @@ class Game {
     try {
       if (!this.audio) this.audio = new AudioContext();
       const a = this.audio, o = a.createOscillator(), g = a.createGain();
-      o.type = 'square'; o.frequency.value = freq; g.gain.value = 0.05 * this.settings.volume;
+      o.type = 'square'; o.frequency.value = freq; g.gain.value = 0.05 * this.settings.volume * (this.settings.volFx ?? 1);
       g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + dur);
       o.connect(g).connect(a.destination); o.start(); o.stop(a.currentTime + dur);
     } catch (e) { /* kein Audio */ }
@@ -412,10 +439,25 @@ class Game {
     if (c.reported) this.ui.notify({ assault: 'Körperverletzung', kill: 'Tötung', theft: 'Diebstahl', trespass: 'Unbefugter Zutritt' }[type] + ' wurde bezeugt. Bußgeld ' + c.fine + ' Kupfer bei ' + ((this.D.factionById.get(c.jurisdiction) || {}).name || '?') + '.');
     else this.ui.notify('Niemand hat es gesehen.');
   }
+  onNpcDowned(a) {
+    const W = this.W; remember(W, a.e.id, { fame: -10, what: 'vom Spieler besiegt', consequential: false });
+    if (a.e.battle && W.player.faction) changeRep(W, W.player.faction, 1);
+    if (a.e.battle) a.e.hold = W.time + 25 * 12; // 25 s Bedenkzeit, danach holen die eigenen Leute den Verwundeten
+    this.ui.notify(a.e.role + ' liegt am Boden (E: entscheiden)');
+  }
+  // Hinrichtung eines Besiegten: immer eine Toetung, wenn kein Gefecht/Krieg vorliegt
+  execute(a) {
+    const W = this.W, D = this.D; a.wasHostile = a.e.hostile || !!a.e.battle;
+    const F = W.factions[a.e.faction], lead = F && F.leader === a.e.id;
+    if (lead) { const r = leaderDeath(D, W, a.e.id); if (r.retreated) { this.ui.notify(a.e.role + ' entkommt.'); return; } }
+    a.e.alive = false; a.e.status = 'dead'; a.e.hp = 0; a.e.history.push({ time: W.time, what: 'vom Spieler getötet' });
+    this.onNpcKilled(a); changeRep(W, a.e.faction, a.e.battle ? -2 : -8);
+  }
   onNpcKilled(a) {
     const W = this.W, D = this.D;
-    if (!UNDEAD.test(a.e.role) && !a.e.hostile && !a.e.spar) this.crime('kill', a);
+    if (!UNDEAD.test(a.e.role) && !a.e.battle && !a.e.spar) this.crime('kill', a);
     addEvent(W, { type: 'npc_killed', role: a.e.role, faction: a.e.faction, location: W.player.location, key: 'kill:' + a.e.id, report: { to: [W.factions[a.e.faction] ? W.factions[a.e.faction].hq : W.player.location], hours: [2, 12] } });
+    if (UNDEAD.test(a.e.role)) this.sysEvent({ type: 'kill', undead: true });
     if (UNDEAD.test(a.e.role) || a.e.hostile) {
       // Bedrohung beseitigt: naechste Wegverbindung wird sicherer (Platzhalter, Decision Log D-041)
       let best = null, bd = 120;
@@ -429,9 +471,6 @@ class Game {
       questEvent(D, W, { type: 'recheck' });
     }
     if (a.e.unique) this.ui.notify(a.e.role + ' ist tot. Das bleibt so.');
-    // Beute: Waffe und Geld des Toten (nur bei Menschen)
-    if (!UNDEAD.test(a.e.role) && a.e.cash) { W.player.cash += a.e.cash; this.ui.notify('Gefunden: ' + a.e.cash + ' Kupfer'); a.e.cash = 0; }
-    if (!UNDEAD.test(a.e.role) && a.e.weapon && a.e.weapon !== 'fists' && Math.random() < 0.5) { W.player.inventory[a.e.weapon] = (W.player.inventory[a.e.weapon] || 0) + 1; this.ui.notify('Aufgehoben: ' + D.itemName(a.e.weapon)); }
   }
   training(what) {
     const W = this.W;
@@ -441,6 +480,7 @@ class Game {
   startSpar(actor, qid, opt = {}) { this.arenaDuel = !!opt.arena; actor.e.spar = true; actor.intent = 'engage'; actor.target = { f: this.player.f, isPlayer: true }; this.sparring = actor; this.ui.notify('Übungskampf: Blocken, parieren, treffen. Niemand stirbt.'); void qid; }
   onSparEnd(a, won) {
     this.sparring = null;
+    if (won) this.sysEvent({ type: 'duel', entity: a.e.id });
     if (this.arenaDuel) { this.arenaDuel = false; const c = won ? arenaReward(this.D, this.W, 'aetherdom') : 0; this.ui.notify(won ? (c ? 'Arenasieg! ' + c + ' Kupfer, Ruhm +3.' : 'Sieg – der Preis für heute ist schon vergeben.') : 'Arenaduell verloren.'); return; }
     this.ui.notify(won ? 'Übungskampf gewonnen.' : 'Übungskampf beendet.'); this.training('hit');
   }
@@ -502,10 +542,9 @@ class Game {
   useItem(k) {
     const W = this.W, P = W.player, f = this.player.f;
     if (!removeItem(W, k, 1)) return 'Nicht vorhanden';
-    if (['food', 'fish', 'fruit', 'meat'].includes(k)) { f.hp = Math.min(f.hpMax, f.hp + 8); return 'Gegessen (+8 Leben)'; }
+    if (['food', 'fish', 'fruit', 'meat'].includes(k)) { this.player.addRegen('food', f.hpMax * 0.1, 50); return 'Gegessen (10 % Leben über 10 Spielminuten)'; }
     if (k === 'water') { f.stamina = f.staminaMax; return 'Getrunken'; }
-    if (k === 'bandage') { f.hp = Math.min(f.hpMax, f.hp + 20); P.injuries.forEach((i) => { if (i.kind === 'heavy') i.until = Math.min(i.until, W.time + 6 * 3600); }); return 'Verband angelegt (+20 Leben, Wunde stabilisiert)'; }
-    if (k === 'herbs') { f.hp = Math.min(f.hpMax, f.hp + 5); return 'Kräuter gekaut (+5 Leben)'; }
+    if (k === 'bandage') { this.player.addRegen('bandage', 20, 4); P.injuries.forEach((i) => { if (i.kind === 'heavy') i.until = Math.min(i.until, W.time + 6 * 3600); }); return 'Verband wird angelegt (20 Leben in 4 s, ein Treffer unterbricht)'; }
     P.inventory[k] = (P.inventory[k] || 0) + 1; return 'Nicht benutzbar';
   }
 
@@ -518,10 +557,12 @@ class Game {
     let ally = null;
     for (const o of this.actors.live.values()) if (o !== a && o.f.state !== 'downed' && !this.actors.hostileToPlayer(o) && !UNDEAD.test(o.e.role) && o.p.ai_role !== 'civilian' && Math.hypot(o.f.x - this.player.f.x, o.f.y - this.player.f.y) < 20 && (W.player.rep[o.e.faction] || 0) >= 0 && a && o.e.faction !== a.e.faction) { ally = o.e.faction; break; }
     const ctx = { nonlethal, allyFaction: ally, location: W.player.location, captorAlive: !!(a && a.f.state !== 'downed'),
-      attacker: a ? { faction: a.e.faction, role: a.e.role, undead: UNDEAD.test(a.e.role), human: !UNDEAD.test(a.e.role) && a.p.body_kind !== 'construct' && a.p.ai_role !== 'animal' } : {} };
+      attacker: a ? { tier: a.p.runtime_balance_tier || 1, faction: a.e.faction, role: a.e.role, undead: UNDEAD.test(a.e.role), human: !UNDEAD.test(a.e.role) && a.p.body_kind !== 'construct' && a.p.ai_role !== 'animal' } : {} };
     if (nonlethal && a) { a.e.spar = false; a.intent = 'routine'; this.sparring = null; }
     // Verfolger geben auf und kehren heim (keine Niederlagenschleife)
     for (const o of this.actors.live.values()) { if (o.e.hostile && !o.e.unique) o.e.hostile = false; o.e.pos = { ...o.home }; }
+    if (a && !nonlethal && !UNDEAD.test(a.e.role)) { a.e.successes++; remember(W, a.e.id, { fame: 10, what: 'hat den Spieler besiegt' }); a.e.hunting = false; }
+    if (this.battle) { foldLocal(D, W, this.battle); this.battle = null; }
     const r = resolveDefeat(D, W, ctx);
     this.ui.wasted(r);
     this.lastAttacker = null;
@@ -577,10 +618,22 @@ class Game {
           if (a.f.state === 'downed' || a.e.following || !a.h.group.visible || UNDEAD.test(a.e.role)) continue;
           if (canSee(W, D, { x: a.f.x, y: a.f.y, yaw: a.f.yaw }, pf, los)) { vis = true; if (Math.hypot(a.f.x - pf.x, a.f.y - pf.y) < 10) near = true; }
         }
+        // Gehoer (06): Schritte 6 m, Laufen 14 m, auch ohne Sicht
+          // (Ducken ist lautlos)
+        if (!vis && this.player.moving && !this.player.crouch) for (const a of this.actors.live.values()) if (a.f.state !== 'downed' && a.h.group.visible && !a.e.following && !UNDEAD.test(a.e.role) && Math.hypot(a.f.x - pf.x, a.f.y - pf.y) < (this.player.sprinting || this.player.mounted ? 14 : 6)) { vis = true; break; }
+        const l0 = this.detect || 0; if (this.player.crouch && l0 < 100 && vis) practice(W, 'stealth', 'sneak');
         this.detect = updateDetection(this.detect || 0, { visible: vis, near, crouch: this.player.crouch, cover: false }, this._detT);
         this._detT = 0;
       }
       questTick(D, W, W.player.location, dt, { detected: (this.detect || 0) >= 100 || [...this.actors.live.values()].some((a) => a.engagedPlayer && a.intent === 'engage') });
+      this.sysEvent({ type: 'tick', seconds: dt, detected: (this.detect || 0) >= 100 });
+      // Unbefugter Zutritt: erst Warnung, nach 15 s entdecktem Aufenthalt eine Meldung (hoechstens alle 6 h)
+      if (loc && (this.detect || 0) >= 100 && !mayEnter(D, W, loc) && !W.player.captive && W.time > (W.player.trespassAt || 0)) {
+        if (!this.trespassT) this.ui.notify('Du bist hier nicht erwünscht. Geh, oder verdiene dir Zutritt.');
+        this.trespassT = (this.trespassT || 0) + dt;
+        if (this.trespassT > 15) { this.trespassT = 0; W.player.trespassAt = W.time + 6 * 3600; this.crime('trespass', null); }
+      }
+      this.battleTick(dt);
       // Eroberung (08): Mitglied haelt die Ortsmitte eines feindlich kontrollierten Ortes 60 s ohne kampffaehige Verteidiger
       if (loc && W.player.faction && !this.player.underground) {
         const L = W.locations[loc], ctrl = L.controller, c = D.locationById.get(loc);
@@ -601,6 +654,8 @@ class Game {
       this.ui.prompt(c ? '[E] ' + c.label : null, hold);
       if (c && c.hold && this.ePressed && this.now - this.ePressed >= c.hold) { this.ePressed = 0; this.interact(c, c.hold); }
       this.world.updateVisibility(f.x, f.y);
+      this.world.updateChunks(f.x, f.y);
+      if (this.settings.quality !== 'low') this.world.updateGrass(f.x, f.y);
       this.lighting();
       this.ui.hud();
     }
@@ -627,6 +682,24 @@ class Game {
     if (edge(8)) key(this.settings.keys?.KeyJ || 'KeyJ'); if (edge(9)) key('Escape');
     if (!this.paused) { if (edge(7)) this.player.lmb(true, this.now); if (up(7)) this.player.lmb(false, this.now); if (edge(6)) this.player.rmb(true, this.now); if (up(6)) this.player.rmb(false, this.now); }
   }
+  // Schlachten in der Naehe: Truppen werden zu Figuren, beim Verlassen zurueckgebucht (eine Autoritaet)
+  battleTick(dt) {
+    if ((this._bt = (this._bt || 0) + dt) < 1) return; this._bt = 0;
+    const D = this.D, W = this.W, f = this.player.f;
+    if (this.battle && (this.battle.done || this.battle.phase !== 'battle' || battleAt(W, f.x, f.y, D, 260) !== this.battle)) {
+      this.actors.flushAll(); const b = this.battle; this.battle = null; const ids = b.local ? [...b.local.att, ...b.local.b] : [];
+      foldLocal(D, W, b); this.dropGone();
+      if (b.done) this.ui.notify('Schlacht entschieden: ' + (b.result === 'attacker' ? 'Die Angreifer haben gesiegt.' : 'Der Angriff ist gescheitert.'));
+    }
+    const b = this.battle || battleAt(W, f.x, f.y, D, 200);
+    if (b && !this.player.underground) {
+      if (!this.battle) { this.battle = b; const n = (x) => (D.factionById.get(x) || {}).name || 'Verteidiger'; this.ui.notify('Schlacht: ' + n(b.att.faction) + ' gegen ' + n(b.b.faction)); learn(W, 'battle:' + b.id, { source: 'eigene Beobachtung', text: 'Schlacht bei ' + D.locationById.get(b.loc).name + ': ' + n(b.att.faction) + ' gegen ' + n(b.b.faction) + '.', location: b.loc }); }
+      this.actors.flushAll(); localizeBattle(D, W, b);
+    }
+    this.dropGone();
+  }
+  // Ausgebuchte Figuren entfernen; Gefallene bleiben noch 40 s liegen (hoechstens 24)
+  dropGone() { let lying = 0; for (const [id, a] of [...this.actors.live].reverse()) if (!this.W.entities[id]) { if (a.f.state === 'downed') { a.byPlayer = false; a.goneAt = a.goneAt || this.now + 40; if (this.now < a.goneAt && ++lying <= 24) continue; } this.world.scene.remove(a.h.group); this.actors.live.delete(id); } }
   syncFixtures() {
     const act = activeFixtures(this.D, this.W), ids = new Set(act.map((x) => x.id));
     for (const [id, m] of this.fixtureMeshes) if (!ids.has(id)) { this.world.scene.remove(m); this.fixtureMeshes.delete(id); }

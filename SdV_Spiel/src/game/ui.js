@@ -1,12 +1,15 @@
 // Oberflaeche (09_WELTJOURNAL_UI): HUD, Dialog, Journal, Karte, Inventar, Handel, Lehrer, Speichern, Einstellungen.
 // Reines DOM, keine Spiellogik: alle Aenderungen laufen ueber Kernfunktionen.
-import { dayOf, hourOf, removeItem } from '../core/world.js';
+import { dayOf, hourOf, removeItem, changeRep } from '../core/world.js';
 import { ST, currentStep } from '../core/quests.js';
+import { activeSystemic, systemicObjective } from '../core/systemic.js';
+import { resolveDowned } from '../core/social.js';
+import { takeLoan, damagedGear, repairItem, sendAgent, wearDisguise, hasMount } from '../core/services.js';
 import { tradeQuote, trade, describeEvent } from '../core/sim.js';
-import { dialogueOptions, chooseDialogue, teachable, learnSpell, trainSkill, rest } from '../core/interact.js';
+import { dialogueOptions, chooseDialogue, teachable, learnSpell, trainSkill, trainable, teacherSkill, rest } from '../core/interact.js';
 import { ritualRequirements, performRitual, plantsAt, animalsAt, harvest, hunt } from '../core/living.js';
 import { advanceTime } from '../core/sim.js';
-import { propertiesFor, buyProperty, collectProperty, delegate, PROPERTY_TYPES, travelPlan, bounty } from '../core/politics.js';
+import { propertiesFor, buyProperty, collectProperty, delegate, upgradeProperty, PROPERTY_TYPES, travelPlan, bounty } from '../core/politics.js';
 import { listSlots } from '../core/save.js';
 import { joinRequirements, joinFaction, leaveFaction, nextRank, promote, RANK_NAMES, factionSuccesses, stationOf, recipesAt, craftNow } from '../core/career.js';
 import { practice } from '../core/world.js';
@@ -46,9 +49,13 @@ export class UI {
     const track = this.trackedQuest();
     if (track) { const st = currentStep(D, W, track.id); $('#objective').innerHTML = '<b>' + esc(track.title) + '</b><br>' + esc(st ? st.objective : 'Belohnung abholen') + this.extraObjective(track.id); }
     else $('#objective').innerHTML = '<span class="dim">Kein aktiver Auftrag (J: Journal)</span>';
+    // angeheftete Ziele (max. 2, 09)
+    for (const id of P.pins || []) { const q = D.questById.get(id), st = q && currentStep(D, W, id), o = !q && activeSystemic(W).find((x) => x.id === id); if (track && track.id === id) continue; if (st) $('#objective').innerHTML += '<br><b>' + esc(q.title) + '</b><br>' + esc(st.objective); else if (o) $('#objective').innerHTML += '<br><b>' + esc(o.title) + '</b><br>' + esc(systemicObjective(D, W, o)); }
+    const so = activeSystemic(W).find((x) => x.id === this.g.tracked); if (so) $('#objective').innerHTML = '<b>' + esc(so.title) + '</b><br>' + esc(systemicObjective(D, W, so));
+    if (this.g.settings.colorBlind) { $('#hp').dataset.v = 'Leben ' + Math.round(f.hp); $('#st').dataset.v = 'Ausdauer ' + Math.round(f.stamina); $('#mp').dataset.v = 'Mana ' + Math.round(f.mana); }
     const w = D.weaponById.get(f.weaponId);
     const spell = P.spells.length ? D.spellById.get(P.spells[this.g.player.spellIndex % P.spells.length]).name : '–';
-    $('#info').innerHTML = esc(w.name) + (w.kind === 'ranged' ? (f.loaded ? ' (geladen)' : ' (leer – R)') + ' · Munition ' + (P.inventory[w.ammo_id] || 0) : '') +
+    $('#info').innerHTML = (this.g.battle ? '<span class="bad">Schlacht: ' + ['att', 'b'].map((s) => Object.values(this.g.battle[s].roster).reduce((x, y) => x + y, 0) + (this.g.battle.local ? this.g.battle.local[s].length : 0)).join(' gegen ') + '</span><br>' : '') + (this.g.player.lock ? 'Ziel: ' + esc(this.g.player.lock.e.role) + ' ' + Math.round(this.g.player.lock.f.hp) + '<br>' : '') + (P.disguise ? 'Verkleidet: ' + esc((D.factionById.get(P.disguise) || {}).name) + '<br>' : '') + (hasMount(W) ? 'Reittier (G)<br>' : '') + esc(w.name) + (f.durability < 60 ? ' <span class="bad">(Zustand ' + Math.round(f.durability) + ' %)</span>' : '') + (w.kind === 'ranged' ? (f.loaded ? ' (geladen)' : ' (leer – R)') + ' · Munition ' + (P.inventory[w.ammo_id] || 0) : '') +
       '<br>Zauber: ' + esc(spell) + ' · ' + money(P.cash) + ' · Stufe ' + P.level + (P.learnPoints ? ' · ' + P.learnPoints + ' LP' : '') +
       (P.injuries.length ? '<br><span class="bad">Verletzt</span>' : '') + (P.escort ? '<br>Geleit aktiv' : '') + ((this.g.detect || 0) > 1 || this.g.player.crouch ? '<br>' + ((this.g.detect || 0) >= 100 ? '<span class="bad">Entdeckt</span>' : 'Entdeckung ' + Math.round(this.g.detect || 0) + ' %') : '') + (this.g.siegeInfo ? '<br><span class="bad">Eroberung – ' + this.g.siegeInfo + '</span>' : '') + (P.faction ? '<br>' + esc((this.D.factionById.get(P.faction) || {}).name) + ' · ' + ['', 'Anwärter', 'Mitglied', 'Veteran', 'Offizier', 'Oberhaupt'][P.rank || 0] : '') + (() => { const L = W.locations[P.location]; const b = L ? bounty(W, L.controller) : 0; return b ? '<br><span class="bad">Gesucht: ' + b + ' K Bußgeld</span>' : ''; })();
     this.compass();
@@ -115,10 +122,14 @@ export class UI {
       if (!o) return;
       if (o.disabled) { this.notify(o.reason); return; }
       if (o.kind === 'offer' && !this._confirm) { this._confirm = o; this.open('<h2>' + esc(D.questById.get(o.quest).title) + '</h2><div class="speech">' + esc(o.text) + '</div><div class="opts"><button data-a="y">Annehmen</button><button data-a="n">Ablehnen</button></div>', (a) => { const c = this._confirm; this._confirm = null; if (a === 'y') { const r = chooseDialogue(D, W, npc, c, ctx); this.g.afterQuestChange(); render(r.text); } else render(); }); this.g.dialogOpen = true; return; }
+      if (o.kind === 'sysoffer' && !this._confirm) { this._confirm = o; this.open('<h2>' + esc(o.title) + '</h2><div class="speech">„' + esc(o.text) + '“</div><div class="opts"><button data-a="y">Annehmen</button><button data-a="n">Ablehnen</button></div>', (a) => { const c = this._confirm; this._confirm = null; if (a !== 'y') return render(); const r = chooseDialogue(D, W, npc, c, ctx); if (r.spar) { this.close(); return this.g.startSpar(actor, null); } if (r.close) { this.close(); return this.notify(r.text); } render(r.text); }); this.g.dialogOpen = true; return; }
       if (o.kind === 'treat') { this.g.actors.flushAll(); this.g.player.syncToWorld(); }
       const r = chooseDialogue(D, W, npc, o, ctx);
       if (r.reload) { this.g.actors.clear(); this.g.player.loadFromWorld(); }
       this.g.afterQuestChange();
+      if (r.meal) { this.g.player.addRegen('food', this.g.player.f.hpMax * 0.1, 50); this.g.player.f.stamina = this.g.player.f.staminaMax; }
+      if (r.open === 'loan') return this.loan(actor);
+      if (r.open === 'repair') return this.repair(actor);
       if (r.open === 'join') return this.career(actor);
       if (r.open === 'craft') return this.craft(actor);
       if (r.spar) { this.close(); this.g.startSpar(actor, o.quest, { arena: !!r.arena }); return; }
@@ -153,17 +164,17 @@ export class UI {
   }
   train(actor) {
     const W = this.W;
-    const skills = ['onehand', 'twohand', 'polearm', 'shield', 'bow', 'crossbow', 'firearm'];
-    const names = { onehand: 'Einhand', twohand: 'Zweihand', polearm: 'Stangenwaffe', shield: 'Schild', bow: 'Bogen', crossbow: 'Armbrust', firearm: 'Feuerwaffe' };
-    const draw = (msg) => this.open('<h2>Unterricht – Kampf</h2><div class="dim">Lernpunkte ' + W.player.learnPoints + ' · ' + money(W.player.cash) + '</div>' + (msg ? '<div class="speech">' + esc(msg) + '</div>' : '') +
+    const npc = { role: actor.e.role, faction: actor.e.faction, entityId: actor.e.id }, skills = trainable(this.D, W, npc);
+    const names = { onehand: 'Einhand', twohand: 'Zweihand', polearm: 'Stangenwaffe', shield: 'Schild', bow: 'Bogen', crossbow: 'Armbrust', firearm: 'Feuerwaffe', craft: 'Handwerk', trade: 'Handel', stealth: 'Heimlichkeit', command: 'Führung' };
+    const draw = (msg) => this.open('<h2>Unterricht</h2><div class="dim">Lernpunkte ' + W.player.learnPoints + ' · ' + money(W.player.cash) + '</div>' + (msg ? '<div class="speech">' + esc(msg) + '</div>' : '') +
       skills.map((k) => '<div class="row"><span>' + names[k] + ' ' + W.player.skills[k] + '</span><button data-a="' + k + '">+5 (1 LP, ' + trainingCost(W.player.skills[k]) + ' K, 2 h)</button></div>').join('') +
-      '<div class="opts"><button data-a="back">Zurück</button></div>', (a) => a === 'back' ? this.dialogue(actor) : draw(this.trainFor(a)));
+      '<div class="opts"><button data-a="back">Zurück</button></div>', (a) => a === 'back' ? this.dialogue(actor) : draw(this.trainFor(a, teacherSkill(this.D, npc))));
     draw(); this.g.dialogOpen = true;
   }
   // Training kostet Spielzeit: Figuren vorher sichern, danach neu aufbauen (wie Heilerbehandlung)
-  trainFor(skill) {
+  trainFor(skill, teacher) {
     this.g.actors.flushAll(); this.g.player.syncToWorld();
-    const t = trainSkill(this.D, this.W, skill, this.W.player.location);
+    const t = trainSkill(this.D, this.W, skill, this.W.player.location, teacher);
     this.g.actors.clear(); this.g.player.loadFromWorld();
     return t;
   }
@@ -176,7 +187,7 @@ export class UI {
         (list.length ? list.map((s) => '<div class="row"><span>' + esc(s.name) + '</span>' + (s.known ? '<span class="good">bekannt</span>' : s.why ? '<span class="dim">' + esc(s.why) + '</span>' : '<button data-a="' + s.id + '">Lernen (' + s.cost + ' LP, ' + s.copper + ' K)</button>') + '</div>').join('') : '<div class="dim">Diese Person lehrt keine Zauber.</div>') +
         '<div class="opts"><button data-a="back">Zurück</button></div>', (a) => {
           if (a === 'back') return this.dialogue(actor);
-          if (a === '+magic') return draw(this.trainFor('magic'));
+          if (a === '+magic') return draw(this.trainFor('magic', teacherSkill(D, npc)));
           const r = learnSpell(D, W, npc, a);
           if (r.ok) this.g.player.f.knownSpells.add(a); // sofort wirkbar, nicht erst nach dem Laden
           draw(r.text);
@@ -191,15 +202,17 @@ export class UI {
       const list = propertiesFor(D, W, loc);
       const own = Object.values(W.properties).filter((p) => p.owner === 'player');
       this.open('<h2>Immobilien – ' + esc(D.locationById.get(loc).name) + '</h2><div class="dim">Eigentum ist unabhängig davon, wer den Ort kontrolliert. ' + money(W.player.cash) + '</div>' + (msg ? '<div class="speech">' + esc(msg) + '</div>' : '') +
-        list.map((p) => '<div class="row"><span>' + esc(p.name) + ' <span class="dim">' + money(p.price) + (p.income ? ' · Ertrag bis ' + p.income + ' K/Tag' : '') + (p.output ? ' · fertigt Werkzeug (mit Verwalter)' : '') + '</span></span>' +
+        list.map((p) => '<div class="row"><span>' + esc(p.name) + ' <span class="dim">' + money(p.price) + (p.income ? ' · Ertrag bis ' + p.income + ' K/Tag' : '') + (p.output ? ' · fertigt Teile aus Eisen und Kohle (mit Verwalter)' : '') + '</span></span>' +
           (p.owner === 'player' ? '<span class="good">dein Eigentum</span>' : p.owner ? '<span class="dim">vergeben</span>' : '<button data-a="buy:' + p.id + '"' + (W.player.cash < p.price ? ' disabled' : '') + '>Kaufen</button>') + '</div>').join('') +
-        (own.length ? '<h3>Dein Besitz</h3>' + own.map((p) => '<div class="row"><span>' + esc(PROPERTY_TYPES[p.kind].name) + ' · ' + esc(D.locationById.get(p.loc).name) + ' <span class="dim">' + (p.paused ? 'pausiert (kein Zugang) · ' : '') + 'Kasse ' + p.cash + ' K' + (Object.keys(p.stock).length ? ' · Lager ' + Object.entries(p.stock).map(([k, n]) => D.itemName(k) + ' ' + n).join(', ') : '') + (p.worker ? ' · Verwalter: ' + esc((W.entities[p.worker] || {}).role) + ' (' + p.wage + ' K/Tag)' : '') + '</span></span><span>' +
-          (p.loc === loc ? '<button data-a="collect:' + p.id + '">Einnehmen</button> ' + (!p.worker ? '<button data-a="hire:' + p.id + '">' + esc(actor.e.role) + ' als Verwalter (12 K/Tag)</button> ' : '') + (p.kind === 'dwelling' ? '<button data-a="rest:' + p.id + '">Ausruhen (8 h)</button>' : '') : '') + '</span></div>').join('') : '') +
+        (own.length ? '<h3>Dein Besitz</h3>' + own.map((p) => '<div class="row"><span>' + esc(PROPERTY_TYPES[p.kind].name) + ' · ' + esc(D.locationById.get(p.loc).name) + ' <span class="dim">Ausbau ' + p.level + '/2 · ' + (p.paused ? 'pausiert (kein Zugang) · ' : p.idle ? 'ruht (Rohstoffe, Verwalter oder Geld fehlen) · ' : '') + 'Kasse ' + p.cash + ' K' + (Object.keys(p.stock).length ? ' · Lager ' + Object.entries(p.stock).map(([k, n]) => D.itemName(k) + ' ' + n).join(', ') : '') + (p.worker ? ' · Verwalter: ' + esc((W.entities[p.worker] || {}).role) + ' (' + p.wage + ' K/Tag)' : '') + '</span></span><span>' +
+          (p.loc === loc ? '<button data-a="collect:' + p.id + '">Einnehmen</button> ' + (!p.worker ? '<button data-a="hire:' + p.id + '">' + esc(actor.e.role) + ' als Verwalter (12 K/Tag)</button> ' : '') + (p.level < 2 ? '<button data-a="up:' + p.id + '">Ausbauen (' + PROPERTY_TYPES[p.kind].price / 2 + ' K)</button> ' : '') + (p.kind === 'dwelling' ? '<button data-a="rent:' + p.id + '">' + (p.rented ? 'Selbst nutzen' : 'Vermieten (15 K/Tag)') + '</button> ' : '') + (p.kind === 'dwelling' && !p.rented ? '<button data-a="rest:' + p.id + '">Ausruhen (8 h)</button>' : '') : '') + '</span></div>').join('') : '') +
         '<div class="opts"><button data-a="back">Zurück</button></div>', (a) => {
           if (a === 'back') return this.dialogue(actor);
           const c = a.split(':')[0], id = a.slice(c.length + 1);
           if (c === 'buy') { const r = buyProperty(D, W, id); return draw(r.ok ? 'Gekauft. Der Titel ist eingetragen.' : r.why); }
           if (c === 'collect') return draw('Eingenommen: ' + collectProperty(D, W, id) + ' Kupfer (und Lagerbestand ins Inventar).');
+          if (c === 'up') { const r = upgradeProperty(D, W, id); return draw(r.ok ? 'Ausgebaut auf Stufe ' + r.level + '.' : r.why); }
+          if (c === 'rent') { W.properties[id].rented = !W.properties[id].rented; return draw(); }
           if (c === 'hire') { const r = delegate(D, W, id, actor.e.id, 12); return draw(r.ok ? 'Vertrag geschlossen.' : r.why); }
           if (c === 'rest') { this.g.actors.flushAll(); this.g.player.syncToWorld(); const t = rest(D, W, 8, { location: loc }); this.g.actors.clear(); this.g.player.loadFromWorld(); this.close(); this.notify(t); }
         });
@@ -287,47 +300,80 @@ export class UI {
     const ord = { follow: 'Folgen', hold: 'Halten', attack: 'Angreifen (sichtbare Feinde)', retreat: 'Rückzug zu mir' };
     const pend = (W.units && W.units['retinue'] && W.units['retinue'].pending) || [];
     this.open('<h2>Taktik (pausiert)</h2><div class="dim">Befehle wirken nach Fortsetzen mit 1–3 s Verzögerung, über 150 m per Bote.</div>' +
-      (list.length ? list.map((e) => '<div class="row"><span>' + esc(e.role) + ' <span class="dim">' + Math.round(e.hp) + ' Leben · Treue ' + e.loyalty + '</span></span></div>').join('') + '<div class="row"><span>Aktueller Befehl: ' + ord[P.retinueOrder || 'follow'] + (pend.length ? ' · ausstehend: ' + pend.map((p) => ord[p.type] || p.type).join(', ') : '') + '</span></div>' +
+      (list.length ? list.map((e) => '<div class="row"><span>' + esc(e.role) + ' <span class="dim">' + Math.round(e.hp) + ' Leben · Treue ' + e.loyalty + '</span></span><button data-a="spy:' + e.id + '">Auskundschaften</button></div>').join('') + '<div class="row"><span>Aktueller Befehl: ' + ord[P.retinueOrder || 'follow'] + (pend.length ? ' · ausstehend: ' + pend.map((p) => ord[p.type] || p.type).join(', ') : '') + '</span></div>' +
         '<div class="opts">' + Object.entries(ord).map(([k, v]) => '<button data-a="' + k + '">' + v + '</button>').join('') + '</div>' : '<div class="dim">Du hast kein Gefolge. Kämpfer lassen sich bei ausreichendem Ruf im Gespräch anwerben.</div>') +
-      '<div class="opts"><button data-a="x">Fortsetzen (Tab)</button></div>', (a) => { if (a === 'x') return this.close(); this.g.orderRetinue(a); this.tacticalPanel(); });
+      '<div class="opts"><button data-a="x">Fortsetzen (Tab)</button></div>', (a) => { if (a === 'x') return this.close(); if (a.startsWith('spy:')) return this.spy(a.slice(4)); this.g.orderRetinue(a); this.tacticalPanel(); });
     this.kind = 'tactical';
   }
 
+  // Journal (09): Aufgaben, Personen, Fraktionen, Orte, Ereignisse, Geruechte, Rezepte, Charakter. Suche und zwei Pins.
   journal(tab = 'quests') {
-    const D = this.D, W = this.W;
-    const tabs = [['quests', 'Aufträge'], ['know', 'Wissen'], ['rep', 'Ruf'], ['char', 'Charakter'], ['world', 'Weltlage']];
+    const D = this.D, W = this.W, P = W.player, filter = this.jf || '';
+    const tabs = [['quests', 'Aufgaben'], ['people', 'Personen'], ['rep', 'Fraktionen'], ['places', 'Orte'], ['world', 'Ereignisse'], ['rumor', 'Gerüchte'], ['recipes', 'Rezepte'], ['char', 'Charakter']];
+    const row = (l, r = '') => '<div class="row jrow"><span>' + l + '</span><span>' + r + '</span></div>', dim = (t) => '<br><span class="dim">' + t + '</span>';
+    const when = (t) => 'Tag ' + dayOf(t) + ' ' + hourOf(t) + ':00', none = (t) => '<div class="dim">' + t + '</div>';
+    const fact = (e) => row((e.confidence < 0.6 ? '<span class="dim">ungeprüft: </span>' : '') + esc(e.text) + dim('Quelle: ' + esc(e.source) + ' · ' + when(e.learned) + (e.lastSeen > e.learned ? ' · zuletzt ' + when(e.lastSeen) : '') + ' · Zuverlässigkeit ' + Math.round(e.confidence * 100) + ' %'));
+    const know = Object.entries(W.knowledge).sort((a, b) => b[1].learned - a[1].learned);
     let body = '';
     if (tab === 'quests') {
-      const group = (st, title) => {
-        const qs = D.quests.filter((q) => W.quests[q.id].status === st);
-        if (!qs.length) return '';
-        return '<h3>' + title + ' (' + qs.length + ')</h3>' + qs.map((q) => {
-          const s = currentStep(D, W, q.id);
-          return '<div class="row"><span>' + esc(q.title) + ' <span class="dim">' + (q.category === 'main' ? 'Haupt' : q.category === 'endgame' ? 'Endspiel' : 'Fraktion') + '</span>' +
-            (s ? '<br><span class="dim">' + esc(s.objective) + '</span>' : st === ST.OFFERED ? '<br><span class="dim">' + esc(q.giver_role) + ' · ' + esc((D.locationById.get(q.offer_location) || {}).name) + '</span>' : '') + '</span>' +
-            (st === ST.ACTIVE ? '<button data-a="track:' + q.id + '">' + (this.trackedQuest() && this.trackedQuest().id === q.id ? 'verfolgt' : 'Verfolgen') + '</button>' : '') + '</div>';
-        }).join('');
-      };
-      body = group(ST.ACTIVE, 'Aktiv') + group(ST.OFFERED, 'Angeboten') + group(ST.DONE, 'Abgeschlossen');
-    } else if (tab === 'know') {
-      const k = Object.entries(W.knowledge).sort((a, b) => b[1].learned - a[1].learned).slice(0, 80);
-      body = k.map(([id, e]) => '<div class="row"><span>' + esc(e.text) + '<br><span class="dim">Quelle: ' + esc(e.source) + ' · Tag ' + dayOf(e.learned) + ' ' + hourOf(e.learned) + ':00' + (e.confidence < 1 ? ' · Sicherheit ' + Math.round(e.confidence * 100) + '%' : '') + '</span></span></div>').join('') || '<div class="dim">Noch nichts erfahren.</div>';
+      const pin = (id) => ((P.pins || []).includes(id) ? '<button data-a="pin:' + id + '">Lösen</button>' : '<button data-a="pin:' + id + '">Anheften</button>') + ' <button data-a="track:' + id + '">' + (this.g.tracked === id ? 'verfolgt' : 'Verfolgen') + '</button>';
+      const group = (st, title) => { const qs = D.quests.filter((q) => W.quests[q.id].status === st); return !qs.length ? '' : '<h3>' + title + ' (' + qs.length + ')</h3>' + qs.map((q) => {
+        const s = currentStep(D, W, q.id); return row(esc(q.title) + ' <span class="dim">' + (q.category === 'main' ? 'Haupt' : q.category === 'endgame' ? 'Endspiel' : 'Fraktion') + '</span>' + (s ? dim(esc(s.objective)) : st === ST.OFFERED || st === ST.READY ? dim(esc(q.giver_role) + ' · ' + esc((D.locationById.get(q.offer_location) || {}).name)) : ''), st === ST.ACTIVE ? pin(q.id) : ''); }).join(''); };
+      const sys = activeSystemic(W);
+      body = group(ST.ACTIVE, 'Aktiv') + group(ST.READY, 'Abzugeben') + (sys.length ? '<h3>Laufende Arbeiten (' + sys.length + '/12)</h3>' + sys.map((o) => row(esc(o.title) + ' <span class="dim">' + o.copper + ' K, ' + o.xp + ' Erfahrung</span>' + dim(esc(systemicObjective(D, W, o)) + ' · Frist ' + when(o.due)), pin(o.id))).join('') : '') + group(ST.OFFERED, 'Angeboten') + group(ST.DONE, 'Abgeschlossen');
+    } else if (tab === 'people') {
+      const ps = Object.values(W.entities).filter((e) => e.met || e.retainer || e.rival);
+      body = ps.map((e) => row(esc(e.role) + (e.rival ? ' <span class="bad">Rivale</span>' : e.retainer ? ' <span class="good">Gefolge</span>' : '') + dim(esc((D.factionById.get(e.faction) || {}).name || 'ohne Fraktion') + ' · zuletzt bekannt: ' + esc((D.locationById.get(e.location) || {}).name || '?') + dim(e.history.slice(-3).map((h) => esc(h.what || h.type || '')).filter(Boolean).join(' · '))), 'Beziehung ' + (e.rel || 0))).join('') || none('Noch keine prägenden Begegnungen.');
     } else if (tab === 'rep') {
-      body = D.factions.map((f) => { const r = W.player.rep[f.id] || 0; return '<div class="row"><span>' + esc(f.name) + '</span><span class="' + (r > 10 ? 'good' : r < -10 ? 'bad' : 'dim') + '">' + r + '</span></div>'; }).join('');
-    } else if (tab === 'char') {
-      const P = W.player;
-      body = '<div class="row"><span>Stufe ' + P.level + ' · Erfahrung ' + P.xp + '/' + (150 + 50 * (P.level - 1)) + '</span><span>Lernpunkte ' + P.learnPoints + '</span></div>' +
-        Object.entries(P.skills).map(([k, v]) => '<div class="row"><span>' + k + '</span><span>' + v + ' <span class="dim">(' + (P.practice[k] || 0) + '/' + (30 + v) + ' Praxis)</span></span></div>').join('') +
-        '<h3>Zauber</h3>' + (P.spells.map((s) => esc(D.spellById.get(s).name)).join(', ') || '<span class="dim">keine</span>') +
-        '<h3>Verletzungen</h3>' + (P.injuries.map((i) => (i.kind === 'heavy' ? 'schwer' : 'leicht') + ' bis Tag ' + dayOf(i.until) + ' ' + hourOf(i.until) + ':00').join('<br>') || '<span class="dim">keine</span>');
-    } else if (tab === 'world') {
-      const known = Object.entries(W.knowledge).filter(([id]) => id.startsWith('event:')).slice(-30).reverse();
-      body = '<div class="dim">Nur Nachrichten, die dich erreicht haben (Boten, eigene Beobachtung).</div>' + (known.map(([id, e]) => '<div class="row"><span>' + esc(e.text) + '<br><span class="dim">' + esc(e.source) + ' · Tag ' + dayOf(e.learned) + '</span></span></div>').join('') || '<div class="dim">Keine Nachrichten.</div>') +
-        '<h3>Plage</h3>' + (W.flags.active_plague ? '<span class="bad">aktiv</span>' : '<span class="good">beendet</span>');
+      body = D.factions.map((f) => { const r = P.rep[f.id] || 0; return row(esc(f.name) + (P.faction === f.id ? ' <span class="good">Mitglied</span>' : ''), '<span class="' + (r > 10 ? 'good' : r < -10 ? 'bad' : 'dim') + '">Ruf ' + r + (r <= -50 ? ' (feindlich)' : '') + '</span>'); }).join('');
+    } else if (tab === 'places') {
+      body = D.locations.filter((l) => W.knownLocations[l.id]).map((l) => { const k = know.filter(([, e]) => e.location === l.id).slice(0, 2); return row(esc(l.name) + (k.length ? dim(k.map(([, e]) => esc(e.text)).join(' · ')) : '')); }).join('');
+    } else if (tab === 'world' || tab === 'rumor') {
+      const k = know.filter(([, e]) => (tab === 'rumor') === (e.confidence < 0.6)).slice(0, 80);
+      body = (tab === 'world' ? none('Nur was du selbst gesehen oder erfahren hast.') + row('Plage', W.flags.active_plague || !W.knowledge.plague_ended ? '<span class="bad">aktiv</span>' : '<span class="good">beendet</span>') : '') + (k.map(([, e]) => fact(e)).join('') || none('Nichts bekannt.'));
+    } else if (tab === 'recipes') {
+      body = D.raw.items.recipes.filter((r) => r.skill <= P.skills.craft + 10).sort((a, b) => a.skill - b.skill).map((r) => row(esc(D.itemName(r.output)) + ' ×' + r.quantity + dim(Object.entries(r.inputs).map(([k, n]) => esc(D.itemName(k)) + ' ' + n).join(', ') + ' · ' + { smith: 'Schmiede', healer: 'Heilstube', machine: 'Maschinenwerkstatt' }[r.station]), 'Handwerk ' + r.skill)).join('');
+    } else {
+      const N = { onehand: 'Einhand', twohand: 'Zweihand', polearm: 'Stangenwaffe', shield: 'Schild', bow: 'Bogen', crossbow: 'Armbrust', firearm: 'Feuerwaffe', magic: 'Magie', stealth: 'Heimlichkeit', craft: 'Handwerk', trade: 'Handel', command: 'Führung' };
+      body = row('Stufe ' + P.level + ' · Erfahrung ' + P.xp + '/' + (150 + 50 * (P.level - 1)), 'Lernpunkte ' + P.learnPoints) + Object.entries(P.skills).map(([k, v]) => row(N[k] || k, v + ' <span class="dim">(' + (P.practice[k] || 0) + '/' + (30 + v) + ' Praxis)</span>')).join('') +
+        '<h3>Zauber</h3>' + (P.spells.map((s) => esc(D.spellById.get(s).name)).join(', ') || none('keine')) + '<h3>Verletzungen</h3>' + (P.injuries.map((i) => (i.kind === 'heavy' ? 'schwer (Ausdauer und Tempo −20 %)' : 'leicht (Sprint und Haltung −10 %)') + ' bis ' + when(i.until)).join('<br>') || none('keine'));
     }
-    this.open('<h2>Journal</h2><div class="tabs">' + tabs.map(([k, n]) => '<button data-a="tab:' + k + '" class="' + (k === tab ? 'on' : '') + '">' + n + '</button>').join('') + '<button data-a="close">Schließen (J)</button></div>' + body,
-      (a) => { if (a === 'close') return this.close(); const [c, v] = a.split(':'); if (c === 'tab') this.journal(v); if (c === 'track') { this.g.tracked = v; this.journal('quests'); } });
+    this.open('<h2>Journal</h2><div class="tabs">' + tabs.map(([k, n]) => '<button data-a="tab:' + k + '" class="' + (k === tab ? 'on' : '') + '">' + n + '</button>').join('') + '<button data-a="close">Schließen (J)</button></div><input id="jsearch" type="search" placeholder="Suchen" aria-label="Journal durchsuchen" value="' + esc(filter) + '">' + body,
+      (a) => { if (a === 'close') return this.close(); const c = a.split(':')[0], v = a.slice(c.length + 1); if (c === 'tab') this.journal(v); if (c === 'track') { this.g.tracked = v; this.journal('quests'); }
+        if (c === 'pin') { const p = P.pins || []; P.pins = p.includes(v) ? p.filter((x) => x !== v) : [...p, v].slice(-D.sim.journal.max_pinned_objectives); this.journal('quests'); } });
     this.kind = 'journal';
+    const inp = this.panel.querySelector('#jsearch'), go = () => { this.jf = inp.value; const t = inp.value.toLowerCase(); this.panel.querySelectorAll('.jrow').forEach((r) => { r.hidden = !!t && !r.textContent.toLowerCase().includes(t); }); };
+    inp.addEventListener('input', go); go();
+  }
+
+  downed(actor) {
+    const D = this.D, W = this.W, e = actor.e, ctrl = (W.locations[W.player.location] || {}).controller, ok = ctrl && ctrl !== 19 && (W.player.rep[ctrl] || 0) > -20;
+    this.open('<h2>' + esc(e.role) + '</h2><div class="speech">Am Boden, außer Gefecht. Was tust du?</div><div class="opts"><button data-a="spare">Verschonen</button><button data-a="rob">Ausrauben</button><button data-a="arrest"' + (ok ? '' : ' disabled') + '>Den Wachen übergeben' + (ok ? '' : ' (hier nicht möglich)') + '</button><button data-a="cloth">Kleidung nehmen (Verkleidung)</button><button data-a="kill">Töten</button><button data-a="x">Liegen lassen</button></div>', (a) => {
+      this.close(); if (a === 'x') return;
+      if (a === 'kill') return this.g.execute(actor);
+      if (a === 'cloth') { W.player.outfits = W.player.outfits || {}; W.player.outfits[e.faction] = (W.player.outfits[e.faction] || 0) + 1; this.notify('Kleidung genommen: ' + ((D.factionById.get(e.faction) || {}).name || 'ohne Zeichen')); a = 'rob'; }
+      const wasHostile = e.hostile, r = resolveDowned(D, W, e.id, a);
+      if (a === 'arrest' && wasHostile) { changeRep(W, ctrl, 3); W.player.cash += 10; r.text += ' (Ruf +3, 10 Kupfer)'; }
+      if (e.status === 'captured') this.g.actors.despawn(actor); else { actor.f.hp = e.hp; actor.f.state = 'idle'; actor.f.t = 0; actor.f.weaponId = e.weapon || 'fists'; actor.lastHitByPlayer = false; actor.target = null; actor.intent = 'routine'; }
+      if (e.battle) { e.status = 'downed'; e.hold = 1; } // aus der Schlacht ausgeschieden, wird als Verwundeter verbucht
+      this.notify(r.text);
+    });
+    this.kind = 'downed';
+  }
+  loan(actor) {
+    this.open('<h2>Kredit der Konklave</h2><div class="speech">„Ein Prozent am Tag. Zehn Tage. Danach mahnen wir einmal.“</div><div class="opts">' + [500, 1000, 3000, 10000].map((n) => '<button data-a="' + n + '">' + money(n) + ' aufnehmen</button>').join('') + '<button data-a="back">Zurück</button></div>', (a) => { if (a === 'back') return this.dialogue(actor); const r = takeLoan(this.D, this.W, Number(a)); this.dialogue(actor, r.ok ? '„Unterschrieben. Wir vergessen keine Fristen.“' : r.why); });
+    this.g.dialogOpen = true;
+  }
+  repair(actor) {
+    const D = this.D, W = this.W;
+    const draw = (m) => { this.g.player.syncToWorld(); this.open('<h2>Reparatur</h2>' + (m ? '<div class="speech">' + esc(m) + '</div>' : '') + (damagedGear(D, W).map((g) => '<div class="row"><span>' + esc(D.itemName(g.id)) + ' <span class="dim">Zustand ' + g.dur + ' %</span></span><button data-a="' + g.id + '"' + (W.player.cash < g.cost ? ' disabled' : '') + '>Reparieren (' + g.cost + ' K)</button></div>').join('') || '<div class="dim">Alles in Ordnung.</div>') + '<div class="opts"><button data-a="back">Zurück</button></div>', (a) => { if (a === 'back') return this.dialogue(actor); const r = repairItem(D, W, a); if (r.ok && this.g.player.f.weaponId === a) this.g.player.f.durability = 100; draw(r.ok ? 'Repariert.' : r.why); }); this.g.dialogOpen = true; };
+    draw();
+  }
+  spy(id) {
+    const D = this.D, W = this.W, e = W.entities[id];
+    this.open('<h2>Auskundschaften</h2><div class="dim">' + esc(e.role) + ' beobachtet einen bekannten Ort und berichtet nach 6 bis 24 Stunden. Bei Entdeckung droht Gefangenschaft.</div>' + D.locations.filter((l) => W.knownLocations[l.id] && l.id !== W.player.location && !['interior', 'entrance', 'road'].includes(l.type)).map((l) => '<div class="row"><span>' + esc(l.name) + '</span><button data-a="' + l.id + '">Losschicken</button></div>').join('') + '<div class="opts"><button data-a="back">Zurück</button></div>', (a) => {
+      if (a === 'back') return this.tacticalPanel(); const r = sendAgent(D, W, id, a); if (r.ok) { const x = this.g.actors.live.get(id); if (x) this.g.actors.despawn(x); } this.close(); this.notify(r.ok ? e.role + ' bricht auf. Rückkehr in etwa ' + r.hours + ' Stunden.' : r.why); });
+    this.kind = 'tactical';
   }
 
   map() {
@@ -357,19 +403,20 @@ export class UI {
       if (w) act = P.weapon === k ? '<span class="good">ausgerüstet</span>' : '<button data-a="eqw:' + k + '">Ausrüsten</button>';
       else if (a) act = P.armor === k ? '<span class="good">getragen</span>' : '<button data-a="eqa:' + k + '">Anziehen</button>';
       else if (s) act = P.shield === k ? '<span class="good">getragen</span>' : '<button data-a="eqs:' + k + '">Anlegen</button>';
-      else if (['food', 'fish', 'fruit', 'meat', 'water', 'bandage', 'herbs'].includes(k)) act = '<button data-a="use:' + k + '">Benutzen</button>';
+      else if (['food', 'fish', 'fruit', 'meat', 'water', 'bandage'].includes(k)) act = '<button data-a="use:' + k + '">Benutzen</button>';
       return '<div class="row"><span>' + esc(D.itemName(k)) + ' ×' + n + ' <span class="dim">' + (D.itemMass(k) * n).toFixed(1) + ' kg</span></span><span>' + act + ' <button data-a="drop:' + k + '">Ablegen</button></span></div>';
     };
     const qi = Object.keys(P.questItems);
     this.open('<h2>Inventar</h2><div class="dim">Last ' + (load * D.combat.inventory_capacity_kg).toFixed(1) + ' / ' + D.combat.inventory_capacity_kg + ' kg · ' + money(P.cash) + '</div>' +
       '<div class="row"><span>Waffe: ' + esc(D.weaponById.get(P.weapon).name) + ' · Rüstung: ' + esc(D.armorById.get(P.armor).name) + ' · Schild: ' + esc(D.shieldById.get(P.shield).name) + '</span>' + (P.weapon !== 'fists' ? '<button data-a="eqw:fists">Waffe ablegen</button>' : '') + (P.shield !== 'none' ? ' <button data-a="eqs:none">Schild ablegen</button>' : '') + '</div>' +
-      inv.map(line).join('') + (qi.length ? '<h3>Questgegenstände</h3>' + qi.map((k) => '<div class="row"><span>' + esc(k) + '</span></div>').join('') : '') +
+      inv.map(line).join('') + (Object.keys(P.outfits || {}).length ? '<h3>Verkleidung</h3>' + Object.keys(P.outfits).map((f) => '<div class="row"><span>Kleidung: ' + esc((D.factionById.get(Number(f)) || {}).name || 'ohne Zeichen') + '</span><button data-a="dis:' + f + '">' + (P.disguise === Number(f) ? 'Ablegen' : 'Anlegen') + '</button></div>').join('') : '') + (qi.length ? '<h3>Questgegenstände</h3>' + qi.map((k) => '<div class="row"><span>' + esc(((W.systemic || {}).list || []).find((o) => o.id === k)?.title || k.replace(/_/g, ' ')) + '</span></div>').join('') : '') +
       '<div class="opts"><button data-a="close">Schließen (I)</button></div>', (a) => {
         if (a === 'close') return this.close();
         const [c, k] = a.split(':');
         if (c === 'eqw') { P.weapon = k; P.drawn = k !== 'fists'; this.g.player.setWeapon(P.drawn ? k : 'fists'); }
         if (c === 'eqa') { P.armor = k; this.g.player.setWeapon(this.g.player.f.weaponId); }
         if (c === 'eqs') { P.shield = k; this.g.player.setWeapon(this.g.player.f.weaponId); }
+        if (c === 'dis') wearDisguise(W, P.disguise === Number(k) ? null : Number(k));
         if (c === 'use') this.notify(this.g.useItem(k));
         if (c === 'drop') { removeItem(W, k, 1); if (P.weapon === k && !P.inventory[k]) { P.weapon = 'fists'; this.g.player.setWeapon('fists'); } }
         this.inventory();
@@ -399,10 +446,12 @@ export class UI {
       '<div class="row"><span>Sichtfeld Verfolger (°)</span><input type="range" min="60" max="100" step="1" value="' + s.fovThird + '" data-k="fovThird"></div>' +
       '<div class="row"><span>Grafik</span><select data-k="quality"><option value="low">niedrig</option><option value="mid">mittel</option><option value="high">hoch</option></select></div>' +
       '<div class="row"><span>Lautstärke</span><input type="range" min="0" max="1" step="0.05" value="' + s.volume + '" data-k="volume"></div>' +
+      '<div class="row"><span>Umgebungsgeräusche</span><input type="range" min="0" max="1" step="0.05" value="' + (s.volAmb ?? 1) + '" data-k="volAmb"></div><div class="row"><span>Effekte</span><input type="range" min="0" max="1" step="0.05" value="' + (s.volFx ?? 1) + '" data-k="volFx"></div>' +
+      '<div class="row"><span>Schriftgröße (100–160 %)</span><input type="range" min="100" max="160" step="10" value="' + (s.fontScale || 100) + '" data-k="fontScale"></div>' +
+      '<div class="row"><span>Kamerawackeln</span><input type="checkbox" data-k="shake"' + (s.shake !== false ? ' checked' : '') + '></div><div class="row"><span>Sprinten und Ducken umschalten statt halten</span><input type="checkbox" data-k="toggleMove"' + (s.toggleMove ? ' checked' : '') + '></div><div class="row"><span>Farbblind-Modus (Muster und Werte an den Balken)</span><input type="checkbox" data-k="colorBlind"' + (s.colorBlind ? ' checked' : '') + '></div>' +
       '<div class="row"><span>Schwierigkeit</span><select data-k="difficulty"><option value="easy">leicht</option><option value="normal">normal</option><option value="hard">schwer</option></select></div>' +
       '<div class="row"><span>Einstiegshinweise bei neuem Spiel</span><input type="checkbox" id="set-hints" data-k="hints"' + (s.hints !== false ? ' checked' : '') + '></div>' +
-      '<div class="row"><span>Untertitel / Hinweise groß</span><input type="checkbox" data-k="bigText"' + (s.bigText ? ' checked' : '') + '></div>' +
-      '<div class="dim">Tasten: WASD, Shift Sprint, C Ducken, Leertaste Springen, LMT Angriff (halten = schwer), RMT Block (antippen = Parade), Alt Ausweichen, R Laden, F Waffe ziehen, E Interagieren (halten bei Vorgängen), V Perspektive, Q Zauber wählen, X Zauber wirken, M Karte, J Journal, I Inventar, K Schnellspeichern, L Schnellladen, Esc Pause.</div>' +
+      '<div class="dim">Tasten: WASD, Shift Sprint, C Ducken, Leertaste Springen, LMT Angriff (halten = schwer), RMT Block (antippen = Parade), Alt Ausweichen, R Laden, F Waffe ziehen, E Interagieren (halten bei Vorgängen), V Perspektive, Q Zauber wählen, X Zauber wirken, M Karte, J Journal, I Inventar, G Reiten, T Ziel fixieren, B Schulter, Y Waffensatz, H Sammeln, Tab Taktik, K Schnellspeichern, L Schnellladen, Esc Pause. Geduckt von hinten mit E bestehlen.</div>' +
       '<h3>Tastenbelegung</h3><div class="dim">Klicke eine Aktion und drücke dann die neue Taste. Esc bleibt Pause. Gamepad wird automatisch erkannt.</div>' +
       ACTIONS.map(([code, name]) => '<div class="row"><span>' + name + '</span><button data-a="key:' + code + '">' + esc(((s.keys || {})[code] || code).replace(/^Key|^Digit/, '')) + '</button></div>').join('') +
       '<div class="opts"><button data-a="resetkeys">Standardbelegung</button><button data-a="back">Zurück</button></div>', (a, btn) => {

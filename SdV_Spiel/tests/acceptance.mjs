@@ -8,7 +8,7 @@ import { newGame } from '../src/core/game.js';
 import { questEvent, acceptQuest, complete, ST } from '../src/core/quests.js';
 import { advanceTime, deliverInfo, trade, totalStock, priceAt, offerCeasefire } from '../src/core/sim.js';
 import { resolveDefeat, captivityOptions, leaveCaptivity } from '../src/core/defeat.js';
-import { writeSlot, readSlot, memoryStorage, serialize, deserialize } from '../src/core/save.js';
+import { decodeSlot, writeSlot, readSlot, memoryStorage, serialize, deserialize } from '../src/core/save.js';
 import { makeFighter, startAttack, update, meleeHit, receiveHit, startBlock, startParry, startDodge, startReload, startCast, applySpell } from '../src/core/combat.js';
 import { decide, canSee } from '../src/core/ai.js';
 import { startRecipe, cancelRecipe, finishRecipe } from '../src/core/craft.js';
@@ -22,12 +22,17 @@ import * as CA from '../src/core/career.js';
 import * as LV from '../src/core/living.js';
 import { execSync } from 'child_process';
 import { ensureRole } from '../src/core/world.js';
+import * as SY from '../src/core/systemic.js';
+import * as SO from '../src/core/social.js';
+import * as SV from '../src/core/services.js';
+import * as WR from '../src/core/war.js';
+import { pack, unpack } from '../src/core/pack.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const D = await loadData(async (f) => JSON.parse(fs.readFileSync(path.join(here, '..', 'data', f), 'utf8')));
 const results = [];
 function T(id, fn) {
-  const spec = D.tests.find((t) => t.id === id) || { milestone: 'Zusatz', domain: ({ T050: 'Reisen', T051: 'Laufbahn', T052: 'Handwerk/Heiler', T053: 'Training/Ruestung' })[id] || 'Zusatz', expected: 'eigener Zusatztest (Decision Log)' };
+  const spec = D.tests.find((t) => t.id === id) || { milestone: 'Zusatz', domain: ({ T050: 'Reisen', T051: 'Laufbahn', T052: 'Handwerk/Heiler', T053: 'Training/Ruestung', T054: 'Dynamische Auftraege', T055: 'Beziehungen/Rivalen', T056: 'Krieg/Kopfbilanz', T057: 'Kredit/Reparatur/Rezepte', T058: 'Zutritt/Diebstahl/Spionage', T059: 'Prolog/Besitz/Unterstuetzung', T060: 'Komprimierung', T061: 'Geleitverlust/Vertretung' })[id] || 'Zusatz', expected: 'eigener Zusatztest (Decision Log)' };
   const checks = [];
   const check = (c, what) => checks.push({ ok: !!c, what });
   let status, note = '';
@@ -421,12 +426,12 @@ T('T020', (check) => {
   W.player.inventory = {}; advanceTime(D, W, 3 * DAY);
   const p = W.properties[id];
   check(p.paidDays === 3, 'genau ein Lohn pro Tag (' + p.paidDays + ')');
-  check((p.stock.tools || 0) >= 3, 'Produktion offscreen');
+  check((p.stock.parts || 0) >= 3, 'Produktion offscreen');
   const owner = p.owner, ctrlBefore = W.locations.miliz_hq.controller;
   W.player.rep[13] = -60; PO.setController(D, W, 'miliz_hq', 13);
   check(W.properties[id].owner === owner && W.locations.miliz_hq.controller === 13 && ctrlBefore !== 13, 'Eigentum getrennt von Kontrolle');
-  const stock = p.stock.tools; advanceTime(D, W, DAY);
-  check(p.paused && p.stock.tools === stock, 'Betrieb pausiert bei verweigertem Zugang');
+  const stock = p.stock.parts; advanceTime(D, W, DAY);
+  check(p.paused && p.stock.parts === stock, 'Betrieb pausiert bei verweigertem Zugang');
   check(!Object.values(W.properties).some((x) => x.loc === 'village_w'), 'kein automatischer Dorfbesitz');
 });
 T('T021', (check) => {
@@ -498,7 +503,7 @@ T('T039', (check) => {
   learn(W, 'q03_market_report', { source: 't' }); W.quests.Q01.status = ST.DONE;
   const st = memoryStorage(); writeSlot(st, 'slot1', W, {});
   // Inhaltsupdate simulieren: alte Inhaltsversion im Spielstand, fehlende neuere Felder
-  const raw = JSON.parse(st.get('sdv17:slot1')); const payload = JSON.parse(raw.payload);
+  const raw = JSON.parse(decodeSlot(st.get('sdv17:slot1'))); const payload = JSON.parse(raw.payload);
   payload.content = 'v17.0-browser.0'; delete payload.properties; delete payload.recoverable;
   raw.payload = JSON.stringify(payload); raw.header.checksum = checksum(raw.payload); st.set('sdv17:slot1', JSON.stringify(raw));
   const r = readSlot(st, 'slot1');
@@ -704,6 +709,78 @@ T('T053', (check) => {
   setArmor(D, g, 'heavy');
   check(Math.abs(moveFactor(g, D) - m0 * 0.83) < 1e-9, 'schwere Ruestung bremst um 17 %');
   check(g.poiseMax > p0 && g.poise <= g.poiseMax, 'Haltung folgt der Ruestung (' + p0.toFixed(1) + ' -> ' + g.poiseMax.toFixed(1) + ')');
+});
+
+// ------------------------------------------------------------------ Vollausbau (D-073 ff.)
+T('T054', (check) => {
+  const W = newGame(D, 54); materialize(D, W, 'miliz_hq', 40); const seen = {};
+  for (let d = 0; d < 40 && Object.keys(seen).length < 5; d++) {
+    for (const e of Object.values(W.entities).filter((x) => x.location === 'miliz_hq' && x.alive)) { const o = SY.offerSystemic(D, W, { entityId: e.id, role: e.role, faction: e.faction }, 'miliz_hq'); if (o && !seen[o.kind]) seen[o.kind] = o; }
+    W.time += DAY + 1;
+  }
+  check(Object.keys(seen).length >= 5, 'mindestens 5 Auftragsarten: ' + Object.keys(seen).join(', '));
+  check(Object.values(seen).every((o) => o.copper >= 20 && o.copper <= 100 && o.xp >= 50 && o.xp <= 180), 'Lohn 20-100 Kupfer, 50-180 Erfahrung');
+  const o = seen.delivery; o.status = 'offered'; check(SY.acceptSystemic(D, W, o.id).ok && W.player.questItems[o.id] === 1, 'Lieferung angenommen');
+  const c = W.player.cash; SY.systemicEvent(D, W, { type: 'enter', location: o.dest }); SY.systemicEvent(D, W, { type: 'enter', location: o.dest });
+  check(o.status === 'done' && W.player.cash === c + o.copper && !W.player.questItems[o.id], 'genau einmal bezahlt');
+  const s = seen.security; s.status = 'offered'; SY.acceptSystemic(D, W, s.id); W.time += 3 * DAY + 1; SY.systemicDay(D, W); check(s.status === 'failed', 'Frist 3 Tage');
+  check(!SY.offerSystemic(D, W, { entityId: 'x', faction: 19 }, 'miliz_hq'), 'Nekromanten vergeben nichts');
+});
+T('T055', (check) => {
+  const W = newGame(D, 55); materialize(D, W, 'miliz_hq', 20); const [e, f] = Object.values(W.entities).filter((x) => x.location === 'miliz_hq' && !x.unique && !x.mandatory);
+  e.status = 'downed'; e.hp = 0; SO.resolveDowned(D, W, e.id, 'spare'); check(e.alive && e.status === 'active' && e.rel > 0 && !e.rival, 'Verschonen: lebt, Beziehung steigt');
+  f.status = 'downed'; SO.resolveDowned(D, W, f.id, 'rob'); SO.remember(W, f.id, { rel: -20, what: 'erneut' }); check(f.rival, 'Rivale ab Beziehung -40 mit zwei Vorfaellen');
+  W.player.location = 'market'; W.time += 2 * DAY; for (let i = 0; i < 4 && !f.hunting; i++) { SO.rivalDay(D, W); W.time += DAY; } check(f.location === 'market' && f.hunting, 'Rivale reist zum Spieler');
+  e.status = 'downed'; SO.resolveDowned(D, W, e.id, 'arrest'); check(e.status === 'captured', 'Festnahme'); W.time += 6 * DAY; SO.captivesDay(D, W); check(e.status === 'active', 'Haft endet');
+});
+T('T056', (check) => {
+  const W = newGame(D, 56); for (const q of ['Q01', 'Q02', 'Q03']) W.quests[q].status = ST.DONE; W.player.location = 'miliz_hq';
+  const heads = () => { let n = 0; for (const p of Object.values(W.population)) for (const [k, c] of Object.entries(p)) if (!/Zombie|Skelett|Ghul|Fleischmutant/.test(D.profileById.get(k).name)) n += c;
+    for (const c of (W.war || { campaigns: [] }).campaigns) if (!c.done) for (const S of [c.att, c.b]) if (S) { for (const r of [S.roster, S.back || {}]) for (const x of Object.values(r)) n += x; } return n + Object.keys(W.entities).filter((i) => i.startsWith('bat:') && W.entities[i].alive).length; };
+  const h0 = heads(); W.war = W.war || { campaigns: [], seq: 0, since: {}, lastHorde: W.time }; const k = relKey(3, 1); W.relations[k].war = true;
+  const c = WR.startCampaign(D, W, k); check(c && heads() === h0, 'Aushebung veraendert die Kopfzahl nicht'); c.arrive = W.time; WR.campaignTick(D, W); check(c.phase === 'battle' && heads() === h0, 'Schlacht beginnt');
+  WR.localizeBattle(D, W, c); check(c.local.att.length === 12 && heads() === h0, '12 Figuren je Seite, Kopfzahl gleich');
+  for (const id of c.local.b) W.entities[id].status = 'downed'; WR.localizeBattle(D, W, c); check(c.b.dead > 0 && c.b.wounded > 0 && heads() === h0 - (W.war.fallen || 0), 'Tote und Verwundete, Bilanz stimmt');
+  const back = roundtrip(W); check(back.war.campaigns.find((x) => x.id === c.id).local.att.length === 12, 'Schlacht uebersteht Speichern'); WR.foldLocal(D, W, c); check(!Object.keys(W.entities).some((i) => i.startsWith('bat:')), 'keine Restfiguren');
+  advanceTime(D, W, 30 * DAY, { playerLocation: 'miliz_hq' }); check(h0 - heads() === (W.war.fallen || 0), '30 Tage: fehlende Koepfe = Gefallene (' + (W.war.fallen || 0) + ')');
+  check(Object.values(W.locations).every((L) => L.marketCash >= 0 && Object.values(L.stocks).every((v) => v >= 0)), 'keine negativen Bestaende');
+});
+T('T057', (check) => {
+  check(D.weaponById.get('rapier').damage === 21, 'Rapier-Schaden 21 (D-073)');
+  const W = newGame(D, 57), P = W.player, sum = P.cash + W.factions[14].treasury;
+  check(!SV.takeLoan(D, W, 100).ok && SV.takeLoan(D, W, 1000).ok && P.cash + W.factions[14].treasury === sum, 'Kredit 500-10000, Geld stammt aus der Kasse');
+  W.time += 10 * DAY; check(SV.loanDue(W, SV.openLoan(W)) === 1100, '10 Tage: 1 100'); W.time += 3 * DAY; SV.loanDay(D, W); SV.loanDay(D, W); check(W.crimes.some((c) => c.loan), 'Mahnung, dann Vertragsbruch');
+  P.cash = 5000; check(SV.repayLoan(D, W).ok && !SV.openLoan(W) && W.crimes.filter((c) => c.loan).every((c) => c.settled), 'Rueckzahlung loescht Forderung');
+  P.inventory.sword = 1; SV.setDurability(W, 'sword', 40); check(SV.damagedGear(D, W).length === 1 && SV.repairItem(D, W, 'sword').ok && SV.durabilityOf(W, 'sword') === 100, 'Reparatur');
+  check(D.raw.items.recipes.filter((r) => r.family).every((r) => Object.keys(r.inputs).length && Object.keys(r.inputs).every((k) => D.itemPrice(k) > 0)), 'Rezeptfamilien nutzen nur bestehende Rohstoffe');
+});
+T('T058', (check) => {
+  const W = newGame(D, 58), P = W.player, l = D.locations.find((x) => x.access_policy === 'permission_or_quest' && W.locations[x.id].controller && W.locations[x.id].controller !== 19 && !PO.mayEnter(D, W, x.id));
+  check(!!l, 'geschuetzter Ort vorhanden'); const f = W.locations[l.id].controller; P.outfits = { [f]: 1 }; check(SV.wearDisguise(W, f) && PO.mayEnter(D, W, l.id), 'Verkleidung oeffnet'); SV.wearDisguise(W, null); P.rep[f] = 10; check(PO.mayEnter(D, W, l.id), 'Ruf 10 oeffnet');
+  materialize(D, W, 'market', 20); const e = Object.values(W.entities).find((x) => x.location === 'market' && !x.unique); e.cash = 50; const t = P.cash + e.cash; const r = SV.pickpocket(D, W, e.id, 0); check(P.cash + e.cash === t && (r.ok || r.caught) && !SV.pickpocket(D, W, e.id, 0).ok, 'Diebstahl verschiebt Geld, einmal je Tag');
+  P.location = 'market'; W.knownLocations.miliz_hq = true; e.retainer = 'player'; P.retinue = [e.id]; const s = SV.sendAgent(D, W, e.id, 'miliz_hq'); check(s.ok && s.hours >= 6 && s.hours <= 24 && !P.retinue.length, 'Spion bricht auf'); advanceTime(D, W, 25 * 3600); check(!W.missions.length && Object.keys(W.knowledge).some((k) => k.startsWith('spy:')), 'Bericht oder Ausbleiben gemeldet');
+});
+T('T059', (check) => {
+  const W = newGame(D, 59), P = W.player, z = Object.values(W.entities).filter((e) => e.id.startsWith('prolog:')); check(z.length === 2 && z.every((e) => { const c = D.fixtureById.get('q01_supply_crate').position_offset_m, w = D.locationById.get('west_farm'), d = Math.hypot(e.pos.x - w.x_m - c[0], e.pos.y - w.y_m - c[1]); return d > 18 && d < 30; }), 'zwei Zombies rund 25 m von der Kiste');
+  const f = 17; check(PO.supportCheck(D, W, f) !== null, 'ohne Belege keine Unterstuetzung'); W.knowledge.crypt_location = W.knowledge.plague_origin = { learned: 0, lastSeen: 0, text: '', source: '', confidence: 1 }; W.factions[f].reserve = 20; P.rep[f] = 0;
+  check(PO.supportCheck(D, W, f) === null, 'mit zwei Belegen moeglich'); PO.makeSupport(D, W, f); check(W.factions[f].reserve === 15, '5 reserviert'); W.time += 7 * DAY + 1; PO.contractsDay(W); check(W.factions[f].reserve === 20, 'nach 7 Tagen zurueck');
+  check(typeof IA.trainSkill(D, Object.assign(W, { player: { ...P, learnPoints: 9, cash: 9999, skills: { ...P.skills, onehand: 45 } } }), 'onehand', 'miliz_hq', 40) === 'string' && W.player.skills.onehand === 45, 'Schwelle 50 braucht besseren Lehrer');
+});
+T('T060', (check) => {
+  for (const t of ['', 'a', 'aaaaaa', 'äöü €\u0001\u0080', JSON.stringify(newGame(D, 60))]) check(unpack(pack(t)) === t, 'verlustfrei (' + t.length + ' Zeichen)');
+  const st = memoryStorage(), W = newGame(D, 60); st.set('sdv17:slot2', serialize(W, {})); check(readSlot(st, 'slot2').ok, 'alte unkomprimierte Staende bleiben lesbar');
+});
+
+T('T061', (check) => {
+  const W = newGame(D, 61), q = D.quests.find((x) => x.steps.some((s) => s.event === 'escort_complete')), i = q.steps.findIndex((s) => s.event === 'escort_complete'), a = q.steps[i].args, S = W.quests[q.id];
+  S.status = ST.ACTIVE; S.step = i; const start = () => { IA.ensureQuestRoles(D, W); const e = Object.values(W.entities).find((x) => (x.role === q.giver_role || x.actsFor === q.giver_role) && x.location === a.origin && x.alive); const npc = { role: e.role, faction: e.faction, entityId: e.id }, o = IA.dialogueOptions(D, W, npc, { location: a.origin }).find((x) => x.kind === 'escort'); if (o) IA.chooseDialogue(D, W, npc, o, { location: a.origin }); return e; };
+  const e = start(); check(W.player.escort, 'Geleit beginnt'); e.alive = false; e.status = 'dead'; IA.escortTick(D, W); check(S.status === ST.SUSP && !W.player.escort, 'Totalverlust: Suspended');
+  advanceTime(D, W, 5 * 3600); check(S.status === ST.SUSP, 'nach 5 h noch ausgesetzt'); advanceTime(D, W, 2 * 3600); check(S.status === ST.ACTIVE, 'nach 6 h Ersatz');
+  const f = start(); check(f && f.alive && W.player.escort, 'Ersatz uebernimmt'); IA.onEnterLocation(D, W, a.destination); check(S.step > i || S.status !== ST.ACTIVE, 'Auftrag abschliessbar');
+  // einzigartiger Questgeber tot: Vertretung bietet den Auftrag an
+  const X = newGame(D, 62); IA.ensureQuestRoles(D, X); const u = D.quests.find((x) => D.profileByRole.get(x.giver_role) && D.profileByRole.get(x.giver_role).unique_cap === 1); X.quests[u.id].status = ST.OFFERED; IA.ensureQuestRoles(D, X);
+  const g = X.entities['uniq:' + D.profileByRole.get(u.giver_role).id] || Object.values(X.entities).find((x) => x.role === u.giver_role); g.alive = false; g.status = 'dead'; IA.ensureQuestRoles(D, X); IA.ensureQuestRoles(D, X);
+  const d = Object.values(X.entities).filter((x) => x.actsFor === u.giver_role); check(d.length === 1 && IA.dialogueOptions(D, X, { role: d[0].role, faction: d[0].faction, entityId: d[0].id }, { location: d[0].location }).some((o) => o.quest === u.id), 'genau eine Vertretung, bietet ' + u.id + ' an');
 });
 
 // M7: Ergebnisse des Browser-Tests (tests/browser/m7.cjs schreibt tests/LEISTUNG_BROWSER.md)
