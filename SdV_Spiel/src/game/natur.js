@@ -26,7 +26,7 @@ export function hoehenfeld(D, inside) {
   }
   const bil = (F, x, y) => { const u = Math.min(M - 0.001, Math.max(0, x / 50)), v = Math.min(M - 0.001, Math.max(0, y / 50)), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * (M + 1) + i; return (F[k] * (1 - a) + F[k + 1] * a) * (1 - b) + (F[k + M + 1] * (1 - a) + F[k + M + 2] * a) * b; };
   // Bauplatz: um jeden Ort eben, damit Haeuser und Mauern nicht am Hang haengen
-  const platz = D.locations.filter((l) => l.type !== 'interior').map((l) => [l.x_m, l.y_m, bil(base, l.x_m, l.y_m), /village|farm|camp|hq/.test(l.type) || /barbaren|village/.test(l.id) ? 1 : 0]);
+  const platz = D.locations.filter((l) => l.type !== 'interior').map((l) => [l.x_m, l.y_m, bil(base, l.x_m, l.y_m) + Math.max(-11, Math.min(11, l.z_m - bil(base, l.x_m, l.y_m))), /village|farm|camp|hq/.test(l.type) || /barbaren|village/.test(l.id) ? 1 : 0]);
   const H = new Float32Array((N + 1) ** 2), W = new Float32Array((N + 1) ** 2);
   for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
     const x = i * G, y = j * G, m = bil(mask, x, y); let h = bil(base, x, y);
@@ -59,7 +59,7 @@ export function bodenMaterial() {
         vec4 g = mix(texture2D(map, w/3.1), texture2D(map, w.yx/11.3), 0.4); g.rgb *= mix(vec3(0.44,0.50,0.30), vec3(0.72,0.70,0.44), a)*(1.0 - vErde.y*vec3(-0.15,0.06,0.3));
         g = mix(g, texture2D(tL, w/3.4)*0.9, wald*0.85);
         g = mix(g, mix(texture2D(tS, w/3.2), texture2D(tS, w.yx/9.0), 0.35)*1.15, matsch*0.92);
-        g = mix(g, texture2D(tP, w/1.9)*0.85, pfl);
+        g = mix(g, texture2D(tP, w/1.9)*mix(0.42,0.62,b), pfl);
         g = mix(g, mix(texture2D(tF, w/6.0), texture2D(tF, vec2(w.x+w.y, vW.y*1.5)/7.0), 0.5)*0.8, fels);
         g.rgb *= 0.82 + 0.36*n2(w*0.013); gG = vec4(matsch,pfl,fels,wald); gN = c; g.rgb *= 1.0 - 0.32*uNass; diffuseColor *= g;`)
       .replace('#include <normal_fragment_maps>', `
@@ -85,16 +85,16 @@ export function gelaende(scene, F, trocken) {
   return { m, update(px, py) { for (const t of tiles) { const d = Math.max(Math.abs(t.x - px), Math.abs(t.y - py)), nah = d < 620; if (nah && !t.nah) t.nah = mk(t.ti, t.tj, 1); const g = nah ? t.nah : t.fern; if (t.o.geometry !== g) t.o.geometry = g; if (!nah && t.nah && d > 1300) { t.nah.dispose(); t.nah = null; } } } };
 }
 /** Weg als Band mit weich auslaufenden Raendern */
-export function weg(T, a, b, strasse) {
-  const w = strasse ? 9 : 5, dx = b.x_m - a.x_m, dy = b.y_m - a.y_m, len = Math.hypot(dx, dy), n = Math.max(2, Math.ceil(len / 6)), nx = -dy / len, ny = dx / len, P = [], U = [], C = [], I = [], Q = [-0.5, -0.34, 0, 0.34, 0.5];
-  for (let i = 0; i <= n; i++) { const t = i / n, s = Math.sin(t * len / 23) * Math.min(1, Math.min(t, 1 - t) * len / 40) * (strasse ? 0 : 1.1); Q.forEach((q, k) => { const o = q * w * (1 + (vnoise(i * 0.7, k) - 0.5) * 0.12) + s, x = a.x_m + dx * t + nx * o, y = a.y_m + dy * t + ny * o; P.push(x, T.height(x, y) + 0.07, -y); U.push((q + 0.5) * w / 3, t * len / 3); C.push(1, 1, 1, k === 0 || k === 4 ? 0 : 1); }); }
+export function weg(T, a, b, strasse, zu = () => false) {
+  const w = strasse ? 9 : 5, dx = b.x_m - a.x_m, dy = b.y_m - a.y_m, len = Math.hypot(dx, dy), n = Math.max(2, Math.ceil(len / 3)), nx = -dy / len, ny = dx / len, P = [], U = [], C = [], I = [], Q = [-0.5, -0.34, 0, 0.34, 0.5];
+  for (let i = 0; i <= n; i++) { const t = i / n, s = Math.sin(t * len / 23) * Math.min(1, Math.min(t, 1 - t) * len / 40) * (strasse ? 0 : 1.1); Q.forEach((q, k) => { const o = q * w * (1 + (vnoise(i * 0.35, k) - 0.5) * 0.12) + s, x = a.x_m + dx * t + nx * o, y = a.y_m + dy * t + ny * o; P.push(x, T.height(x, y) + 0.07, -y); U.push((q + 0.5) * w / 3, t * len / 3); C.push(1, 1, 1, k === 0 || k === 4 || zu(x, y) ? 0 : 1); }); }
   for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) { const v = i * 5 + k; I.push(v, v + 5, v + 1, v + 1, v + 5, v + 6); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 4)); g.setIndex(I); g.computeVertexNormals(); if (g.attributes.normal.getY(0) < 0) { const x = g.index.array; for (let i = 0; i < x.length; i += 3) [x[i], x[i + 1]] = [x[i + 1], x[i]]; g.computeVertexNormals(); } return g;
 }
-export function wegMaterial(strasse) { const m = pbr(strasse ? 'pflaster' : 'weg', 0x808080).clone(); m.onBeforeCompile = pbr(strasse ? 'pflaster' : 'weg', 0x808080).onBeforeCompile; m.vertexColors = true; m.transparent = true; m.depthWrite = false; m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -2; m.color.setScalar(strasse ? 0.9 : 1.05); return m; }
+export function wegMaterial(strasse) { const m = pbr(strasse ? 'pflaster' : 'weg', 0x808080).clone(); m.onBeforeCompile = pbr(strasse ? 'pflaster' : 'weg', 0x808080).onBeforeCompile; m.vertexColors = true; m.transparent = true; m.depthWrite = false; m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -2; m.color.setScalar(strasse ? 0.62 : 0.8); return m; }
 
 export function wasser(scene) {
-  const m = new THREE.MeshStandardMaterial({ color: 0x0d1a1c, roughness: 0.12, metalness: 0.0, normalMap: tex('tex/wiese_n.jpg') });
+  const m = new THREE.MeshStandardMaterial({ color: 0x0a1416, roughness: 0.14, envMapIntensity: 0.55, metalness: 0.0, normalMap: tex('tex/wiese_n.jpg') });
   m.onBeforeCompile = (s) => { s.uniforms.uT = ZEIT; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=(modelMatrix*vec4(position,1.0)).xyz;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uT; varying vec3 vW;\n' + NOISE).replace('#include <normal_fragment_maps>', `{ vec2 p=vW.xz; float e=0.35; float fern=clamp(1.0-length(vViewPosition)/900.0,0.05,1.0);
       #define WH(q) (n2((q)*0.13+uT*0.35)*1.1+n2((q)*0.37-uT*0.5)*0.45+n2((q)*1.3+uT*0.9)*0.12)
@@ -106,15 +106,16 @@ export function wasser(scene) {
 // Blattwerk: Normalen beidseitig gleich (keine schwarzen Rueckseiten), etwas Gegenlicht
 const wind = (m, k) => { const alt = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { if (alt) alt(s, r); s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 geometryNormal = normal;'); s.uniforms.uT = ZEIT; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <begin_vertex>', `#include <begin_vertex>\n#ifdef USE_INSTANCING\n vec3 ip=instanceMatrix[3].xyz; float wk=${k.toFixed(3)}*max(0.0,position.y); transformed.x+=sin(uT*1.3+ip.x*0.15+position.y*0.4)*wk; transformed.z+=cos(uT*1.05+ip.z*0.17+position.x*0.5)*wk*0.7;\n#endif`); }; return m; };
 let nadel = null;
-export function nadelMaterial() { if (nadel) return nadel; nadel = wind(new THREE.MeshStandardMaterial({ map: tex('tex/tanne.webp', true, false), alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.95, color: 0xb8bca0 }), 0.006); nadel.map.anisotropy = 4; nadel.shadowSide = THREE.DoubleSide; return nadel; }
+export function nadelMaterial() { if (nadel) return nadel; nadel = wind(new THREE.MeshStandardMaterial({ map: tex('tex/tanne.webp', true, false), alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.95, color: 0x8f9880 }), 0.006); nadel.map.anisotropy = 4; nadel.shadowSide = THREE.DoubleSide; return nadel; }
 /** Tanne aus Zweigkarten: Stamm + Quirle; Normalen zeigen nach aussen, damit die Krone als Koerper schattiert */
 export function tanne(seed) {
   let r = seed * 7919 + 13; const R = () => ((r = (r * 16807) % 2147483647) / 2147483647); for (let i = 0; i < 4; i++) R();
   const H = 11 + R() * 4, P = [], Nn = [], U = [], I = [];
   const karte = (y, a, l, neig, b) => { const c = Math.cos(a), s = Math.sin(a), k = P.length / 3; const q = [[0, 0], [0.55, -neig * 0.35], [1, -neig]]; q.forEach(([t, dy], i) => { for (const e of [-1, 1]) { const ox = c * l * t - s * e * b * l, oz = s * l * t + c * e * b * l; P.push(ox, y + dy * l - Math.abs(e) * 0.03, oz); const n = new THREE.Vector3(ox, 0.7 * l + 0.2, oz).normalize(); Nn.push(n.x, n.y, n.z); U.push(e < 0 ? 0.52 : 0.98, 0.505 + t * 0.48); } if (i) { const v = k + (i - 1) * 2; I.push(v, v + 1, v + 2, v + 1, v + 3, v + 2); } }); };
   const q = 15; for (let i = 0; i < q; i++) { const t = i / (q - 1), y = H * (0.14 + 0.84 * Math.pow(t, 0.92)), l = (1 - Math.pow(t, 1.15)) * (2.9 + R() * 0.7) + 0.35, n = t > 0.85 ? 3 : 5; for (let j = 0; j < n; j++) karte(y + (R() - 0.5) * 0.4, j / n * 6.283 + i * 1.1 + R() * 0.5, l * (0.8 + R() * 0.35), 0.28 + (1 - t) * 0.22 - (t > 0.8 ? 0.5 : 0), 0.46); }
+  for (let j = 0; j < 5; j++) karte(H * (0.9 + j * 0.02), j * 1.257, 0.75, -0.9, 0.3);
   // Spitze: zwei gekreuzte schmale Karten aus dem Gesamtbild
-  for (const a of [0, Math.PI / 2]) { const k = P.length / 3, w = 0.42; for (const [e, yy, v] of [[-1, H * 0.9, 0.86], [1, H * 0.9, 0.86], [-1, H * 1.08, 0.985], [1, H * 1.08, 0.985]]) { P.push(Math.cos(a) * w * e, yy, Math.sin(a) * w * e); Nn.push(0, 1, 0); U.push(0.285 + e * 0.07, v); } I.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+  for (const a of [0, Math.PI / 2]) { const k = P.length / 3, w = 0.16; for (const [e, yy, v] of [[-1, H * 0.9, 0.86], [1, H * 0.9, 0.86], [-1, H * 1.08, 0.985], [1, H * 1.08, 0.985]]) { P.push(Math.cos(a) * w * e, yy, Math.sin(a) * w * e); Nn.push(0, 1, 0); U.push(0.285 + e * 0.07, v); } I.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(Nn, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I);
   const st = new THREE.CylinderGeometry(0.03, 0.24, H, 7, 1, true); st.translate(0, H / 2 - 0.3, 0); const uv = st.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 1, uv.getY(i) * H / 2.4); return { krone: g, stamm: st, H };
 }

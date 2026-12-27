@@ -74,7 +74,7 @@ export function hausDeko(s, o) {
     // Fenster
     const n = Math.max(1, Math.floor(len / (fach ? 2.6 : 3.4))), bh2 = fach ? bh : dunkel();
     for (let f = 0; f < floors; f++) for (let i = 0; i < n; i++) {
-      const nn = fach ? Math.max(2, Math.round(len / 2.6)) : n, a = -len / 2 + (i + 0.5) * len / nn; if (i >= nn || (istTuer && f === 0 && Math.abs(a) < 1.6) || R() < 0.22 || (fach && (i === 0 || i === nn - 1))) continue;
+      const nn = fach ? Math.max(2, Math.round(len / 2.6)) : n, a = -len / 2 + (i + 0.5) * len / nn; if (i >= nn || (istTuer && f === 0 && Math.abs(a) < 1.6) || R() < 0.22 || o.blind || (fach && (i === 0 || i === nn - 1))) continue;
       const y = f * 3 + 1.75, fw = 0.8, fh = fach ? 1 : 1.25; put(FENSTER, a, y, -0.05, fw, fh, 0.13); if (offen) { put(FENSTER_INNEN, a, y, -2 * T - 0.02, fw, fh, 0.02); for (const q of [-1, 1]) { put(bh2, a + q * (fw / 2 + 0.05), y, -2 * T - 0.04, 0.12, fh + 0.2, 0.08); put(bh2, a, y + q * (fh / 2 + 0.05), -2 * T - 0.05, fw + 0.2, 0.12, 0.1); } put(bh2, a, y, -2 * T - 0.04, 0.05, fh, 0.05); put(bh2, a, y, -2 * T - 0.04, fw, 0.05, 0.05); }
       put(bh2, a, y + fh / 2 + 0.06, 0.03, fw + 0.26, 0.13, 0.12); put(fach ? bh2 : st, a, y - fh / 2 - 0.06, 0.07, fw + 0.32, 0.12, 0.24); for (const e of [-1, 1]) put(bh2, a + e * (fw / 2 + 0.05), y, 0.03, 0.1, fh, 0.11); put(bh2, a, y, 0.03, 0.05, fh, 0.05); put(bh2, a, y, 0.03, fw, 0.05, 0.05);
       if (R() < 0.6) for (const e of [-1, 1]) put(pbr('bretter', 0x3d3a30), a + e * (fw + 0.12), y, 0.05, fw / 2 + 0.04, fh + 0.06, 0.05);

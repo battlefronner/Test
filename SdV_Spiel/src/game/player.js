@@ -6,17 +6,10 @@ import { makeHumanoid, animate } from './actors.js';
 import { toV } from './scene.js';
 import { FIG, disposeFigure } from './figuren.js';
 import { makeSpieler, bewege, ichAnsicht } from './gestalt.js';
+import { makePferd } from './pferd.js';
 import { practice } from '../core/world.js';
 import { durabilityOf, setDurability, hasMount } from '../core/services.js';
 const THREE = window.THREE;
-
-function makeMount() {
-  const g = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color: 0x4a3524, roughness: 1 }), legs = [];
-  const box = (w, h, d, x, y, z, p = g) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = true; p.add(b); return b; };
-  box(0.55, 0.6, 1.6, 0, 1.2, 0); box(0.3, 0.8, 0.35, 0, 1.75, -0.85).rotation.x = -0.5; box(0.26, 0.28, 0.6, 0, 2.05, -1.2); box(0.1, 0.6, 0.1, 0, 1.15, 0.85);
-  for (const [x, z] of [[-0.18, -0.6], [0.18, -0.6], [-0.18, 0.6], [0.18, 0.6]]) { const p = new THREE.Group(); p.position.set(x, 0.95, z); g.add(p); box(0.15, 0.95, 0.15, 0, -0.47, 0, p); legs.push(p); }
-  g.userData.legs = legs; return g;
-}
 
 export class Player {
   constructor(game) {
@@ -244,10 +237,10 @@ export class Player {
     if (this.z < ground) { this.z = ground; this.vz = 0; }
     this.moving = !!(fwd || side);
     // Figur
-    if (!this.horse) { this.horse = makeMount(); G.world.scene.add(this.horse); }
+    if (!this.horse) { this.horse = makePferd(); G.world.scene.add(this.horse); }
     this.horse.visible = !!this.mounted;
-    if (this.mounted) { this.horse.position.copy(toV(f.x, f.y, this.z + (this.moving ? Math.abs(Math.sin(now * 9)) * 0.08 : 0))); this.horse.rotation.y = -this.yaw; this.horse.userData.legs.forEach((l, i) => { l.rotation.x = this.moving ? Math.sin(now * 11 + (i % 3 ? 0 : Math.PI)) * 0.6 : 0; }); }
-    this.h.group.position.copy(toV(f.x, f.y, this.z + (this.mounted ? 0.95 : 0)));
+    let sitz = 0; if (this.mounted) { this.horse.position.copy(toV(f.x, f.y, this.z)); this.horse.rotation.y = -this.yaw; sitz = this.horse.userData.bewege(dt, this.v || 0, now); }
+    this.h.group.position.copy(toV(f.x, f.y, this.z + (this.mounted ? 0.72 + sitz : 0)));
     this.h.group.rotation.y = -this.yaw + Math.PI;
     this.h.root.position.y = this.crouch && !this.h.real ? -0.35 : 0;
     // Ausweichrolle sichtbar (Verfolgerkamera) und Riposte-Hinweis nach erfolgreicher Parade

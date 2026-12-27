@@ -99,14 +99,14 @@ export class UI {
     o.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) onBind && onBind(b.dataset.a, b); });
     return o;
   }
-  close(silent) { if (this.panel) { this.panel.remove(); this.panel = null; } this.g.dialogOpen = false; this.g.tactical = false; this.capture = null; if (!silent) this.g.setPaused(false); }
+  close(silent) { this.g.dialogWith = null; if (this.panel) { this.panel.remove(); this.panel = null; } this.g.dialogOpen = false; this.g.tactical = false; this.capture = null; if (!silent) this.g.setPaused(false); }
 
   // Dialog mit NPC (Akteur aus Actors)
   dialogue(actor, intro) {
     const D = this.D, W = this.W, e = actor.e;
     const npc = { role: e.role, faction: e.faction, entityId: e.id };
     const ctx = { location: W.player.location };
-    this.g.dialogOpen = true;
+    this.g.dialogOpen = true; this.g.dialogWith = e.id;
     const fac = (D.factionById.get(e.faction) || {}).name || '';
     const render = (speech) => {
       const opts = dialogueOptions(D, W, npc, ctx);
@@ -446,7 +446,7 @@ export class UI {
       '<div class="row"><span>Sichtfeld Verfolger (°)</span><input type="range" min="60" max="100" step="1" value="' + s.fovThird + '" data-k="fovThird"></div>' +
       '<div class="row"><span>Grafik</span><select data-k="quality"><option value="low">niedrig</option><option value="mid">mittel</option><option value="high">hoch</option></select></div>' +
       '<div class="row"><span>Lautstärke</span><input type="range" min="0" max="1" step="0.05" value="' + s.volume + '" data-k="volume"></div>' +
-      '<div class="row"><span>Umgebungsgeräusche</span><input type="range" min="0" max="1" step="0.05" value="' + (s.volAmb ?? 1) + '" data-k="volAmb"></div><div class="row"><span>Effekte</span><input type="range" min="0" max="1" step="0.05" value="' + (s.volFx ?? 1) + '" data-k="volFx"></div>' +
+      '<div class="row"><span>Umgebungsgeräusche</span><input type="range" min="0" max="1" step="0.05" value="' + (s.volAmb ?? 1) + '" data-k="volAmb"></div><div class="row"><span>Effekte</span><input type="range" min="0" max="1" step="0.05" value="' + (s.volFx ?? 1) + '" data-k="volFx"></div><div class="row"><span>Musik</span><input type="range" min="0" max="1" step="0.05" value="' + (s.volMus ?? 0.7) + '" data-k="volMus"></div>' +
       '<div class="row"><span>Schriftgröße (100–160 %)</span><input type="range" min="100" max="160" step="10" value="' + (s.fontScale || 100) + '" data-k="fontScale"></div>' +
       '<div class="row"><span>Kamerawackeln</span><input type="checkbox" data-k="shake"' + (s.shake !== false ? ' checked' : '') + '></div><div class="row"><span>Sprinten und Ducken umschalten statt halten</span><input type="checkbox" data-k="toggleMove"' + (s.toggleMove ? ' checked' : '') + '></div><div class="row"><span>Farbblind-Modus (Muster und Werte an den Balken)</span><input type="checkbox" data-k="colorBlind"' + (s.colorBlind ? ' checked' : '') + '></div>' +
       '<div class="row"><span>Schwierigkeit</span><select data-k="difficulty"><option value="easy">leicht</option><option value="normal">normal</option><option value="hard">schwer</option></select></div>' +

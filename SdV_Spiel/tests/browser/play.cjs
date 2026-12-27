@@ -9,6 +9,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   const errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
   await p.route('https://cdn.jsdelivr.net/**', (r) => r.fulfill({ body: fs.readFileSync(threePath), contentType: 'application/javascript' }));
   await p.goto(url); await p.waitForFunction(() => window.__sdv, null, { timeout: 30000 });
+  // Software-Renderer: hoechstens alle 3 s ein Bild zeichnen, die Spiellogik laeuft voll (window.__voll schaltet das ab)
+  await p.evaluate(() => { const g = window.__sdv, z = g.zeichne.bind(g); let t = -1e9; g.zeichne = () => { if (window.__voll || performance.now() - t > 3000) { z(); t = performance.now(); } }; });
   await p.click('text=Neues Spiel');
   const ev = (fn, arg) => p.evaluate(fn, arg);
   // Hilfen im Seitenkontext

@@ -5,6 +5,7 @@ const THREE = window.THREE;
 import { pbr, setFor } from './material.js';
 import { Satz, Einrichtung, hausDeko, zinnen, marktstand, zelt, FENSTER } from './bau.js';
 import { hoehenfeld, gelaende, weg, wegMaterial, wasser, tanne, kahl, nadelMaterial, rindenMaterial, grasMaterial, grasBueschel } from './natur.js';
+import { Stadt, schiff } from './stadt.js';
 import { MASSE, moebliere } from './moebel.js';
 export const toV = (x, y, h) => new THREE.Vector3(x, h, -y);
 
@@ -46,10 +47,15 @@ export class WorldScene {
     this.lampen = [];          // {x, y, h, farbe, kraft, weite, nacht}: Lichtquellen, die naechsten bekommen ein Punktlicht
     this.flammen = [];         // [x, h, y, groesse, nurNachts]
     this.raeume = [];          // Innenraeume {minX,maxX,minY,maxY,top}
-    this.baeume = []; this.einrichtung = new Einrichtung(this.scene);
+    this.pfahl = []; this.baeume = []; this.einrichtung = new Einrichtung(this.scene);
     this.build();
   }
 
+  wege() {
+    const D = this.D, S = this.scene;
+    const wm = { street: wegMaterial(true), path: wegMaterial(false) };
+    for (const e of D.edges) { if (e.type === 'tunnel') continue; const st = e.type === 'street', m = new THREE.Mesh(weg(this.T, D.locationById.get(e.a), D.locationById.get(e.b), st, (x, y) => this.raeume.some((r) => x > r.minX - 0.6 && x < r.maxX + 0.6 && y > r.minY - 0.6 && y < r.maxY + 0.6)), wm[st ? 'street' : 'path']); m.receiveShadow = true; S.add(m); }
+  }
   addBox(group, x, y, w, d, h, color, { base = null, solid = true, yaw = 0, role = null } = {}) {
     const g0 = base ?? this.T.height(x, y), tief = base === null && solid ? 1.2 : 0; // Fundament, damit am Hang keine Luecke bleibt
     this.satz(group, x, y, (s, px, pz) => s.box(mat(color, 0.92, role), w, h + tief, d, px, g0 + (h - tief) / 2, pz, yaw));
@@ -81,7 +87,7 @@ export class WorldScene {
     this.wallWithGap(group, x + w / 2, y, d, t, h, color, false, door === 'e' ? dw : 0);
     this.wallWithGap(group, x - w / 2, y, d, t, h, color, false, door === 'w' ? dw : 0);
     const u = group.userData, art = (NUTZUNG[u.id] || [])[u.n || 0] || 'wohn', saat = Math.round(x * 3 + y * 7); u.n = (u.n || 0) + 1;
-    this.satz(group, x, y, (s, px, pz) => { const z = new Satz(); hausDeko(z, { w, d, floors, wand: color, dach: roofColor, tuer: door, offen: open, seed: saat, innen: true }); s.uebernehme(z, px, g0, pz); });
+    this.satz(group, x, y, (s, px, pz) => { const z = new Satz(); hausDeko(z, { w, d, floors, wand: color, dach: roofColor, tuer: door, offen: open, seed: saat, innen: true, blind: art === 'gruft' }); s.uebernehme(z, px, g0, pz); });
     this.raeume.push({ minX: x - w / 2, maxX: x + w / 2, minY: y - d / 2, maxY: y + d / 2, bottom: g0 - 1, top: g0 + h + 3 });
     moebliere(this, group, { x, y, w, d, h, g0, art, door, saat });
     // Lampe neben der Tuer
@@ -105,11 +111,11 @@ export class WorldScene {
     Object.assign(this.sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 400 });
     S.add(this.sun); S.add(this.sun.target);
     wasser(S); this.boden = gelaende(S, this.T.F, (x, y) => (y < 2000 ? 1 : 0));
-    // Wege als Baender
-    const wm = { street: wegMaterial(true), path: wegMaterial(false) };
-    for (const e of D.edges) { if (e.type === 'tunnel') continue; const st = e.type === 'street', m = new THREE.Mesh(weg(this.T, D.locationById.get(e.a), D.locationById.get(e.b), st), wm[st ? 'street' : 'path']); m.receiveShadow = true; S.add(m); }
     for (const l of D.locations) { this.ort = l.id; this.buildLocation(l); }
-    this.cityWall(); this.wilderness();
+    this.cityWall(); this.stadt = new Stadt(this); { const g = this.group(3700, 3900, 9999); for (const [x, y] of this.pfahl) this.fackel(g, x, y); }
+    this.wilderness();
+    // Wege zuletzt: sie enden an Haeusern
+    this.wege();
     for (const g of this.groups) { g.group.position.copy(toV(g.x, g.y, 0)); g.group.userData.satz.in(g.group); g.group.userData.satz = null; }
     this.fertig = this.einrichtung.laden();
     // Kuppel der Koenigsburg (nur innerer Ring, Radius 95 m)
@@ -161,6 +167,7 @@ export class WorldScene {
     const roads = D.edges.filter((e) => e.type !== 'tunnel').map((e) => [D.locationById.get(e.a), D.locationById.get(e.b)]);
     this.wild = (x, y, pad = 0) => { if (!this.T.inside(x, y) || inC(x, y)) return false; for (const l of D.locations) if (Math.hypot(l.x_m - x, l.y_m - y) < 75 + pad) return false;
       for (const [a, b] of roads) { const dx = b.x_m - a.x_m, dy = b.y_m - a.y_m, t = Math.max(0, Math.min(1, ((x - a.x_m) * dx + (y - a.y_m) * dy) / (dx * dx + dy * dy))); if (Math.hypot(x - a.x_m - t * dx, y - a.y_m - t * dy) < 7 + pad) return false; } return true; };
+    this.innenstadt = inC;
     // Gras auch an Orten ausserhalb der Stadt, aber nicht auf Hoefen, Wegen oder in Haeusern
     this.grasOrt = (x, y) => { if (!this.T.inside(x, y) || inC(x, y)) return false; for (const l of D.locations) if (/village|hq|farm|camp/.test(l.type) && Math.abs(l.x_m - x) < 48 && Math.abs(l.y_m - y) < 48) return false; for (const [a, b] of roads) { const dx = b.x_m - a.x_m, dy = b.y_m - a.y_m, t = Math.max(0, Math.min(1, ((x - a.x_m) * dx + (y - a.y_m) * dy) / (dx * dx + dy * dy))); if (Math.hypot(x - a.x_m - t * dx, y - a.y_m - t * dy) < 4) return false; } for (const c of this.cells(x, x, y, y)) if (x > c.minX - 0.2 && x < c.maxX + 0.2 && y > c.minY - 0.2 && y < c.maxY + 0.2) return false; return true; };
     const wood = D.locationById.get('wood'), trees = [], rocks = [];
@@ -340,7 +347,10 @@ export class WorldScene {
     const x = l.x_m, y = l.y_m, stone = 0x6a645c, dark = 0x4a4642;
     switch (l.id) {
       case 'harbor': { // Kaimauer, Gueterlager
-        this.addBox(g, x, y + 30, 90, 4, 3, 0x5a5650);
+        this.addBox(g, x, y + 30, 90, 4, 1, 0x5a5650);
+        this.addBox(g, x + 50, y - 10, 3, 100, 0.5, 0x5a5650, { solid: false }); for (let i = 0; i < 9; i++) this.addBox(g, x + 50.8, y - 54 + i * 11, 0.4, 0.4, 1.1, 0x3a2a1e, { solid: false });
+        for (const dy of [-35, 5]) { this.addBox(g, x + 73, y + dy, 44, 4, 0.25, 0x5a4a38, { base: 1.1, solid: false, role: 'dielen' }); for (let i = 0; i < 8; i++) for (const e of [-1, 1]) this.addBox(g, x + 54 + i * 5.6, y + dy + e * 1.9, 0.35, 0.35, 7, 0x3a2a1e, { base: -5, solid: false }); }
+        [[78, -28, 0.03], [80, 12, 3.1], [84, -43, 0.05]].forEach(([dx, dy, yaw]) => this.satz(g, x + dx, y + dy, (s, px, pz) => { const z = new Satz(), t = new Satz(); schiff(z); const m = new THREE.Matrix4().makeRotationY(yaw); for (const [mt, l] of z.m) for (const [geo, a] of l) t.roh(geo, mt, a.premultiply(m)); s.uebernehme(t, px, 0.35, pz); }));
         for (let i = 0; i < 3; i++) this.house(g, x - 30 + i * 30, y - 5, 20, 12, 1, 0x7a6a55, { door: 's' });
         for (let i = 0; i < 8; i++) for (let k = 0; k < 3; k++) this.einrichtung.stell(['fass', 'kiste', 'fass'][(i + k) % 3], x - 35 + i * 10 + k * 0.85, this.T.height(x, y + 20), -(y + 20 + (k % 2) * 0.7), i + k, 1.1);
         return true;
@@ -439,7 +449,7 @@ export class WorldScene {
   // Sichtbarkeit nach Entfernung (Streaming-Ersatz)
   updateVisibility(px, py) {
     for (const g of this.groups) g.group.visible = Math.hypot(g.x - px, g.y - py) < (this.sichtweite || 1200);
-    this.boden.update(px, py); this.einrichtung.sicht(px, -py);
+    this.boden.update(px, py); this.stadt.update(px, py, this.sichtweite || 1200); this.einrichtung.sicht(px, -py);
     this.raum = null; for (const r of this.raeume) if (px > r.minX && px < r.maxX && py > r.minY && py < r.maxY) { this.raum = r; break; }
   }
 

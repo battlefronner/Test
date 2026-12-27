@@ -25,6 +25,7 @@ import { Flammen, LampenVorrat, makeBlut, Teilchen } from './effekte.js';
 import { FENSTER, FENSTER_INNEN } from './bau.js';
 import { LADEN } from './material.js';
 import { ZEIT } from './natur.js';
+import { Klang } from './klang.js';
 import { loadFiguren, disposeFigure } from './figuren.js';
 import { Player } from './player.js';
 import { Actors } from './actors.js';
@@ -66,7 +67,8 @@ class Game {
     this.applySettings();
     addEventListener('resize', () => this.resize()); this.resize();
     this.bindInput();
-    this.audio = null;
+    this.klang = new Klang(this);
+    for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => this.klang.start());
   }
 
   // ------------------------------------------------------------ Spielstart / Laden
@@ -181,7 +183,7 @@ class Game {
     });
     addEventListener('blur', () => { this.input = {}; });
     cv.addEventListener('mousedown', (e) => {
-      try { if (!this.audio) this.audio = new AudioContext(); } catch (er) { /* */ }
+      this.klang.start();
       if (!this.started || this.paused) return;
       if (!document.pointerLockElement) { this.requestLock(); return; }
       if (e.button === 0) this.player.lmb(true, this.now);
@@ -391,30 +393,7 @@ class Game {
     }
     if (r.result === 'parried') this.ui.notify('Parade!');
     if (r.result === 'guardbreak' && isPlayer) this.ui.notify('Deckung gebrochen!');
-    this.sound(r.result === 'hit' ? 160 : r.result === 'blocked' ? 420 : 700, 0.06);
-  }
-  // Umgebungsklang: gefiltertes Rauschen fuer Wind/Regen (startet nach erster Nutzeraktion)
-  ambience() {
-    if (!this.audio || !this.W) return;
-    const a = this.audio;
-    if (!this.amb) {
-      const buf = a.createBuffer(1, a.sampleRate * 2, a.sampleRate), d = buf.getChannelData(0);
-      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-      const mk = (type, freq) => { const src = a.createBufferSource(); src.buffer = buf; src.loop = true; const f = a.createBiquadFilter(); f.type = type; f.frequency.value = freq; const g = a.createGain(); g.gain.value = 0; src.connect(f).connect(g).connect(a.destination); src.start(); return g; };
-      this.amb = { wind: mk('lowpass', 380), rain: mk('highpass', 2500) };
-    }
-    const v = this.settings.volume * (this.settings.volAmb ?? 1), ug = this.player.underground, st = this.W.weather.state;
-    this.amb.wind.gain.value = ug ? 0.01 * v : (0.025 + (st === 'cloud' ? 0.02 : 0) + Math.sin(this.now * 0.3) * 0.01) * v;
-    this.amb.rain.gain.value = st === 'rain' && !ug ? 0.035 * v : 0;
-  }
-  sound(freq, dur) {
-    try {
-      if (!this.audio) this.audio = new AudioContext();
-      const a = this.audio, o = a.createOscillator(), g = a.createGain();
-      o.type = 'square'; o.frequency.value = freq; g.gain.value = 0.05 * this.settings.volume * (this.settings.volFx ?? 1);
-      g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + dur);
-      o.connect(g).connect(a.destination); o.start(); o.stop(a.currentTime + dur);
-    } catch (e) { /* kein Audio */ }
+    { const a = isPlayer ? null : [...this.actors.live.values()].find((x) => x.f === f); this.klang.treffer(f, r, isPlayer, a && a.e); }
   }
   onPlayerHit(r, attacker) {
     const W = this.W, loc = W.player.location;
@@ -526,7 +505,6 @@ class Game {
     const g = new THREE.BufferGeometry().setFromPoints([toV(from.x, from.y, from.h), toV(end.x, end.y, end.h)]);
     const line = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0xffe0a0 }));
     this.world.scene.add(line); this.tracers.push({ m: line, until: this.now + 0.12 });
-    this.sound(90, 0.15);
     if (best) {
       best.lastHitByPlayer = true;
       const r = receiveHit(this.D, best.f, Object.assign({}, hit, { fromX: f.x, fromY: f.y }), this.now, f);
@@ -753,6 +731,7 @@ class Game {
     const bel = ug ? 1.7 : 1.0 + nacht * 0.95 + innen * 0.55 * (1 - nacht * 0.5) + truebe * tag * 0.2; this.bel = (this.bel || bel) + (bel - (this.bel || bel)) * Math.min(1, dt * 2.5); this.renderer.toneMappingExposure = this.bel; const e = this.nachbild.end.uniforms; e.bel.value = this.bel * 1.12; e.sat.value = 0.88 - truebe * 0.1 - nacht * 0.12;
     FENSTER_INNEN.color.copy(F.h).multiplyScalar(nacht > 0.5 ? 0.6 : 1.5); FENSTER.emissiveIntensity = (1 - gl(0.0, 0.3, el)) * (h > 23.5 || h < 4.5 ? 0.35 : 1.1); w.boden.m.userData.u.uNass.value = this.nass = (this.nass || 0) + ((wetter === 'rain' ? 1 : 0) - (this.nass || 0)) * Math.min(1, dt * 0.25);
     updateRain(this.rain, this.camera, dt, wetter === 'rain' && !ug && !w.raum);
+    this.klang.tick(dt, el, wetter);
     ZEIT.value = this.now; this.sky.visible = !ug; this.sky.position.copy(this.camera.position); const dunkel = el < 0.22 || ug || truebe >= 1; this.flammen.update(this.now, px, py, dunkel); this.lampen.update(dt, this.now, px, py, dunkel, w.raum); this.teilchen.update(dt, this.renderer.domElement.height, Math.min(1, hell + 0.12));
     void hourOf;
   }
@@ -774,7 +753,7 @@ function nearestId(D, x, y) { let b = null, bd = Infinity; for (const l of D.loc
     let last = performance.now();
     const crash = (msg) => { try { const log = JSON.parse(localStorage.getItem('sdv17:crashlog') || '[]'); log.push({ t: Date.now(), msg: String(msg).slice(0, 500) }); localStorage.setItem('sdv17:crashlog', JSON.stringify(log.slice(-20))); } catch (e) { /* */ } };
     addEventListener('error', (e) => crash(e.message)); addEventListener('unhandledrejection', (e) => crash(e.reason));
-    const loop = (t) => { const dt = Math.min(0.05, (t - last) / 1000); last = t; try { game.frame(dt); } catch (e) { console.error(e); crash(e.stack || e.message); game.ui.notify('Fehler: ' + e.message); } requestAnimationFrame(loop); };
+    const loop = (t) => { const dt = Math.max(0, Math.min(0.05, (t - last) / 1000)); last = Math.max(last, t); try { game.frame(dt); } catch (e) { console.error(e); crash(e.stack || e.message); game.ui.notify('Fehler: ' + e.message); } requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
   } catch (e) {
     console.error(e);
