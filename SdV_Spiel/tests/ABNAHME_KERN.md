@@ -1,6 +1,6 @@
 # Abnahmetests v17 – Kern-Ebene (Browser-Projekt)
 
-Befehl: `node tests/acceptance.mjs` · Node v22.24.0 · 2026-12-27T19:45:41.161Z
+Befehl: `node tests/acceptance.mjs` · Node v22.24.0 · 2026-12-27T21:22:59.246Z
 
 **47 PASS · 5 PARTIAL · 0 FAIL · 0 NOT_RUN** (von 52)
 
@@ -45,9 +45,9 @@ Kern-Ebene bedeutet: Spiellogik ohne Darstellung. Darstellungsbezogene Teile (z.
 | T035 | M6 | Endgame | PASS | 3 |  |
 | T036 | M6 | Ritual | PASS | 8 |  |
 | T037 | M7 | Performance | PARTIAL | 4 | gemessen nur mit Software-Rendering im Container; Messung auf echter Hardware steht aus |
-| T038 | M7 | Release | PARTIAL | 5 | Browser-Paket statt Win64-Exe (Vorgabe: Browser statt UE5); three.js per CDN |
+| T038 | M7 | Release | PARTIAL | 5 | Browser-Paket statt Win64-Exe (Vorgabe: Browser statt UE5); laeuft ohne fremde Server |
 | T039 | M7 | Regression | PASS | 6 |  |
-| T040 | M7 | Access | PARTIAL | 3 | Gamepad-Code vorhanden, aber ohne angeschlossenes Geraet ungetestet; Schriftgroesse/Untertitel in Einstellungen |
+| T040 | M7 | Access | PARTIAL | 3 | Gamepad mit simuliertem Geraet geprueft (tests/browser/gamepad.cjs), echtes Geraet steht aus; Schriftgroesse/Untertitel in Einstellungen |
 | T050 | Zusatz | Reisen | PASS | 4 |  |
 | T051 | Zusatz | Laufbahn | PASS | 9 |  |
 | T052 | Zusatz | Handwerk/Heiler | PASS | 7 |  |

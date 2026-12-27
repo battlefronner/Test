@@ -16,6 +16,11 @@ export const EISEN = new THREE.MeshStandardMaterial({ color: 0x2e2d2e, roughness
 const TUCH = new Map(); const tuch = (c) => { if (!TUCH.has(c)) TUCH.set(c, new THREE.MeshStandardMaterial({ color: c, roughness: 0.95, side: THREE.DoubleSide })); return TUCH.get(c); };
 
 /** Sammelt Geometrien je Material */
+const SAMMEL = new Map();
+function sammel(mat) {
+  const k = mat && mat.userData && mat.userData.sammel; if (!k) return mat; if (SAMMEL.has(k)) return SAMMEL.get(k);
+  const m = mat.clone(); m.onBeforeCompile = mat.onBeforeCompile; m.color.setRGB(1, 1, 1); m.vertexColors = true; m.userData = { ...mat.userData, sammel: null }; SAMMEL.set(k, m); return m;
+}
 export class Satz {
   constructor() { this.m = new Map(); this.o = new THREE.Object3D(); this.versatz = 0; }
   add(geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) { const o = this.o; o.position.set(x, y, z); o.rotation.set(rx, ry, rz, 'YXZ'); o.scale.set(sx, sy, sz); o.updateMatrix(); return this.roh(geo, mat, o.matrix); }
@@ -25,15 +30,17 @@ export class Satz {
   uebernehme(z, x, y, zz) { const v = new THREE.Matrix4().makeTranslation(x, y, zz); for (const [m, l] of z.m) { if (!this.m.has(m)) this.m.set(m, []); const t = this.m.get(m); for (const [g, q] of l) t.push([g, q.premultiply(v)]); } }
   /** -> [[material, geometrie]] */
   bauen() {
+    // Bauteile gleicher Oberflaeche in verschiedenen Toenungen: Farbe in die Eckpunkte, ein Material, ein Zeichenaufruf
+    const m0 = this.m, ton = new Map(); this.m = new Map(); for (const [mat, l] of m0) { const g = sammel(mat); if (!this.m.has(g)) this.m.set(g, []); const q = this.m.get(g); for (const e of l) { if (g !== mat) ton.set(e, mat.color); q.push(e); } }
     const out = []; const v = new THREE.Vector3(), nm = new THREE.Matrix3();
     for (const [mat, list] of this.m) {
       let nv = 0, ni = 0; for (const [g] of list) { nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
-      const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), U = new Float32Array(nv * 2), I = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni); let a = 0, b = 0;
-      for (const [g, m] of list) { const p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv; nm.getNormalMatrix(m);
+      const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), U = new Float32Array(nv * 2), C = mat.vertexColors ? new Float32Array(nv * 3) : null, I = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni); let a = 0, b = 0;
+      for (const e of list) { const [g, m] = e, fc = C && ton.get(e); if (fc) for (let i = 0; i < g.attributes.position.count; i++) C.set([fc.r, fc.g, fc.b], (a + i) * 3); const p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv; nm.getNormalMatrix(m);
         for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m); P.set([v.x, v.y, v.z], (a + i) * 3); v.fromBufferAttribute(n, i).applyMatrix3(nm).normalize(); N.set([v.x, v.y, v.z], (a + i) * 3); if (u) { U[(a + i) * 2] = u.getX(i); U[(a + i) * 2 + 1] = u.getY(i); } }
         const spiegel = m.determinant() < 0; if (g.index) { for (let i = 0; i < g.index.count; i += 3) { const t = [g.index.getX(i), g.index.getX(i + 1), g.index.getX(i + 2)]; if (spiegel) t.reverse(); I[b++] = t[0] + a; I[b++] = t[1] + a; I[b++] = t[2] + a; } } else for (let i = 0; i < p.count; i++) I[b++] = i + a;
         a += p.count; }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.BufferAttribute(U, 2)); g.setIndex(new THREE.BufferAttribute(I, 1)); g.computeBoundingSphere(); out.push([mat, g]);
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.BufferAttribute(U, 2)); if (C) g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.setIndex(new THREE.BufferAttribute(I, 1)); g.computeBoundingSphere(); out.push([mat, g]);
     }
     return out;
   }

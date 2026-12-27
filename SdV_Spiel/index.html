@@ -61,6 +61,7 @@ select { font:inherit; background:#2a221a; color:var(--text); border:1px solid v
 .cb #hp > i { background:repeating-linear-gradient(45deg,#d55e00,#d55e00 6px,#a84a00 6px,#a84a00 12px); } .cb #st > i { background:#f0e442; } .cb #mp > i { background:repeating-linear-gradient(90deg,#0072b2,#0072b2 4px,#56b4e9 4px,#56b4e9 8px); }
 .cb .good::before { content:'✓ '; } .cb .bad::before { content:'! '; }
 #jsearch { width:100%; font:inherit; background:#2a221a; color:var(--text); border:1px solid var(--line); padding:6px 8px; margin-bottom:8px; }
+:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 </style>
 </head>
 <body>
@@ -80,7 +81,7 @@ select { font:inherit; background:#2a221a; color:var(--text); border:1px solid v
 <div id="ui"></div>
 <div id="lade" hidden><i></i></div>
 <div id="boot" class="overlay" style="background:#070504"><div>Lade Welt …</div></div>
-<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+<script src="src/game/lib/three.min.js"></script>
 <script type="module" src="src/game/main.js"></script>
 </body>
 </html>

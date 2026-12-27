@@ -69,7 +69,7 @@ function fit(k) { const o = FIG.gear[k].clone(true), c = FIT[k] || {}, g = new T
 function makeShield(id, color) {
   const g = new THREE.Group(); // Flaeche zeigt entlang +Z, Mitte im Griff
   const m = new THREE.MeshStandardMaterial({ color, roughness: 0.7, metalness: 0.15 });
-  if (id === 'tower' || id === 'integrated') { const s = G.tw = G.tw || new THREE.CylinderGeometry(0.75, 0.75, 1.15, 10, 1, true, -0.38, 0.76); const o = mesh(s, m, g, 0, -0.05, -0.68); m.side = THREE.DoubleSide; m.metalness = 0.6; m.roughness = 0.45; for (const y of [-0.62, 0.52]) mesh(G.tr = G.tr || new THREE.TorusGeometry(0.75, 0.012, 5, 10, 0.76), iron(), g, 0, y, -0.68).rotation.set(Math.PI / 2, 0, Math.PI / 2 - 0.38); o.receiveShadow = true; }
+  if (id === 'tower' || id === 'integrated') { m.color.convertSRGBToLinear().lerp(new THREE.Color(0x1c1c20), 0.55); const s = G.tw = G.tw || new THREE.CylinderGeometry(0.75, 0.75, 1.15, 10, 1, true, -0.38, 0.76); const o = mesh(s, m, g, 0, -0.05, -0.68); m.side = THREE.DoubleSide; m.metalness = 0.6; m.roughness = 0.45; for (const y of [-0.62, 0.52]) mesh(G.tr = G.tr || new THREE.TorusGeometry(0.75, 0.012, 5, 10, 0.76), iron(), g, 0, y, -0.68).rotation.set(Math.PI / 2, 0, Math.PI / 2 - 0.38); o.receiveShadow = true; }
   else if (id === 'shield' && FIG.gear.schild) g.add(fit('schild'));
   else { const r = id === 'buckler' ? 0.2 : 0.36; const o = mesh(cyl('rs' + r, r, r, 0.025, 20), wood(), g); o.rotation.x = Math.PI / 2; mesh(new THREE.TorusGeometry(r, 0.012, 6, 22), iron(), g); mesh(G.bu = G.bu || new THREE.SphereGeometry(0.075, 12, 6, 0, 7, 0, 1.4), steel(), g, 0, 0, 0.01).rotation.x = Math.PI / 2; }
   return g;

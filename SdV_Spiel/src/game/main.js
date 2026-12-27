@@ -34,6 +34,8 @@ import { UI } from './ui.js';
 import { ACTIONS } from './keys.js';
 const THREE = window.THREE;
 const $ = (s) => document.querySelector(s);
+// Gamepad (Standardbelegung): A springen, B ausweichen, X benutzen, Y Perspektive, LB Zauber, RB Zauber waehlen, Steuerkreuz Waffe/Ducken/Sammeln/Nachladen, R3 Ziel, Ansicht-Taste alle Aktionen
+const PAD = [[0, 'Space'], [1, 'AltLeft'], [3, 'KeyV'], [4, 'KeyX'], [5, 'KeyQ'], [11, 'KeyT'], [12, 'KeyF'], [14, 'KeyH'], [15, 'KeyR']];
 const TIME_SCALE = 12; // 1 reale Sekunde = 12 Spielsekunden (simulation_rules.clock)
 
 const lsStorage = {
@@ -588,7 +590,7 @@ class Game {
   frame(dt) {
     const D = this.D, W = this.W;
     this.now += dt; this._dt = dt;
-    if (!this.started) { this.menuBild(); this.zeichne(); return; }
+    if (!this.started) { this.pollGamepad(dt); this.menuBild(); this.zeichne(); return; }
     this.pollGamepad(dt);
     if (this.hitstop > 0) { this.hitstop -= dt; dt *= 0.15; } // Trefferstopp (combat_rules.hitstop_s)
     if (!this.paused) {
@@ -667,19 +669,32 @@ class Game {
   // Y Perspektive, LT Block, RT Angriff, LB Zauber, RB Zauber wählen, Back Journal, Start Pause.
   pollGamepad(dt) {
     const gp = navigator.getGamepads ? [...navigator.getGamepads()].find((g) => g) : null;
-    if (!gp || !this.started) return;
+    if (!gp) { if (this._gp) { this._gp = null; this.padLos(); } return; } // abgezogen: nichts bleibt gedrueckt
     const prev = this._gp || [], b = gp.buttons.map((x) => x.pressed), edge = (i) => b[i] && !prev[i], up = (i) => !b[i] && prev[i];
     this._gp = b;
-    const dz = (v) => (Math.abs(v) < 0.2 ? 0 : v);
-    const lx = dz(gp.axes[0]), ly = dz(gp.axes[1]), rx = dz(gp.axes[2] || 0), ry = dz(gp.axes[3] || 0);
-    if (lx || ly || this._gpMove) { this.input.KeyW = ly < -0.3; this.input.KeyS = ly > 0.3; this.input.KeyA = lx < -0.3; this.input.KeyD = lx > 0.3; this.input.ShiftLeft = b[10]; this._gpMove = !!(lx || ly); }
-    if (!this.paused && (rx || ry)) this.player.onMouse(rx * 900 * dt, ry * 600 * dt);
-    const key = (code) => dispatchEvent(new KeyboardEvent('keydown', { code })), keyUp = (code) => dispatchEvent(new KeyboardEvent('keyup', { code }));
-    if (edge(0)) key(this.settings.keys?.Space || 'Space'); if (edge(1)) key(this.settings.keys?.AltLeft || 'AltLeft');
-    if (edge(2)) key(this.settings.keys?.KeyE || 'KeyE'); if (up(2)) keyUp(this.settings.keys?.KeyE || 'KeyE');
-    if (edge(3)) key(this.settings.keys?.KeyV || 'KeyV'); if (edge(4)) key(this.settings.keys?.KeyX || 'KeyX'); if (edge(5)) key(this.settings.keys?.KeyQ || 'KeyQ');
-    if (edge(8)) key(this.settings.keys?.KeyJ || 'KeyJ'); if (edge(9)) key('Escape');
-    if (!this.paused) { if (edge(7)) this.player.lmb(true, this.now); if (up(7)) this.player.lmb(false, this.now); if (edge(6)) this.player.rmb(true, this.now); if (up(6)) this.player.rmb(false, this.now); }
+    const dz = (v) => (Math.abs(v || 0) < 0.2 ? 0 : v), lx = dz(gp.axes[0]), ly = dz(gp.axes[1]), rx = dz(gp.axes[2]), ry = dz(gp.axes[3]);
+    const phys = (a) => (this.settings.keys && this.settings.keys[a]) || a, key = (a) => dispatchEvent(new KeyboardEvent('keydown', { code: phys(a) })), keyUp = (a) => dispatchEvent(new KeyboardEvent('keyup', { code: phys(a) })), tipp = (a) => { key(a); keyUp(a); };
+    if (this.player) { if (up(7)) this.player.lmb(false, this.now); if (up(6)) this.player.rmb(false, this.now); } if (up(2)) keyUp('KeyE');
+    if (this.ui.panel || !this.started) { this.padLos(); this.padMenu(b, edge, lx, ly, dt); return; }
+    if (this.paused) { this.padLos(); if (edge(9) || edge(0)) this.setPaused(false); return; }
+    if (lx || ly || this._gpMove) { const I = this.input; I.KeyW = ly < -0.3; I.KeyS = ly > 0.3; I.KeyA = lx < -0.3; I.KeyD = lx > 0.3; I.ShiftLeft = !!b[10] || (I.ShiftLeft && Math.hypot(lx, ly) > 0.7 && this._gpMove); this._gpMove = !!(lx || ly); }
+    if (rx || ry) this.player.onMouse(rx * 900 * dt, ry * 600 * dt);
+    for (const [i, a] of PAD) if (edge(i)) tipp(a);
+    if (edge(2)) key('KeyE'); if (edge(13)) this.input.KeyC = this._gpDuck = !this.input.KeyC;
+    if (edge(8)) this.ui.aktionen(tipp); if (edge(9)) tipp('Escape');
+    if (edge(7)) this.player.lmb(true, this.now); if (edge(6)) this.player.rmb(true, this.now);
+  }
+  padLos() { if (this._gpMove || this._gpDuck) { for (const k of ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ShiftLeft', 'KeyC']) this.input[k] = false; this._gpMove = this._gpDuck = false; } }
+  /** Menues mit dem Gamepad: Steuerkreuz/Stick waehlt, A bestaetigt, B zurueck, links/rechts verstellt Regler und Auswahl */
+  padMenu(b, edge, lx, ly, dt) {
+    const L = [...document.querySelectorAll('.overlay')].filter((o) => o.id !== 'boot').pop(); if (!L) return; const E = [...L.querySelectorAll('button,input,select')].filter((e) => !e.disabled && e.type !== 'search' && e.offsetParent); if (!E.length) { if (edge(1)) dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' })); return; }
+    let i = E.indexOf(document.activeElement); const richt = b[12] || ly < -0.5 ? 'o' : b[13] || ly > 0.5 ? 'u' : b[14] || lx < -0.5 ? 'l' : b[15] || lx > 0.5 ? 'r' : null;
+    this._padT = richt && richt === this._padR ? (this._padT || 0) - dt : 0; const los = richt && this._padT <= 0; if (los) this._padT = richt === this._padR ? 0.11 : 0.38; this._padR = richt;
+    if (i < 0) { E[0].focus({ focusVisible: true }); i = 0; if (los) return; }
+    if (los) { const e = E[i], d = richt === 'o' || richt === 'l' ? -1 : 1, melde = () => { e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); };
+      if (/[lr]/.test(richt) && e.type === 'range') { d > 0 ? e.stepUp() : e.stepDown(); melde(); } else if (/[lr]/.test(richt) && e.tagName === 'SELECT') { e.selectedIndex = Math.max(0, Math.min(e.options.length - 1, e.selectedIndex + d)); melde(); }
+      else { const n = E[(i + d + E.length) % E.length]; n.focus({ focusVisible: true }); n.scrollIntoView({ block: 'nearest' }); } }
+    if (edge(0)) E[i].click(); if (edge(1) || edge(9)) { const z = E.find((e) => /^(Zurück|Schließen|Weiter)/.test(e.textContent)); if (this.started && !z) dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' })); else if (z) z.click(); }
   }
   // Schlachten in der Naehe: Truppen werden zu Figuren, beim Verlassen zurueckgebucht (eine Autoritaet)
   battleTick(dt) {

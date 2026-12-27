@@ -101,6 +101,12 @@ export class UI {
   }
   close(silent) { this.g.dialogWith = null; if (this.panel) { this.panel.remove(); this.panel = null; } this.g.dialogOpen = false; this.g.tactical = false; this.capture = null; if (!silent) this.g.setPaused(false); }
 
+  /** Alle Aktionen als Liste: damit ist auch ohne Tastatur alles erreichbar */
+  aktionen(tipp) {
+    const L = ACTIONS.filter(([a]) => !/^(KeyW|KeyS|KeyA|KeyD|ShiftLeft|KeyC|KeyE|Space|AltLeft)$/.test(a)); this.kind = 'aktionen';
+    this.open('<h2>Aktionen</h2><div class="opts">' + L.map(([a, n]) => '<button data-a="' + a + '">' + esc(n) + '</button>').join('') + '<button data-a="zu">Zurück</button></div>', (a) => { this.close(); if (a !== 'zu') tipp(a); });
+  }
+
   // Dialog mit NPC (Akteur aus Actors)
   dialogue(actor, intro) {
     const D = this.D, W = this.W, e = actor.e;

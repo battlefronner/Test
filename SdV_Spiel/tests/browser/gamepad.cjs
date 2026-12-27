@@ -1,0 +1,28 @@
+// Bedienung nur mit (simuliertem) Gamepad: Hauptmenue, Bewegung, Kampf, Menues, Dialog, Umbelegung, Abziehen. Aufruf: node gamepad.cjs <url> <three.min.js>
+const { chromium } = require('playwright');
+const [url] = process.argv.slice(2);
+let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
+(async () => {
+  const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] }), p = await b.newPage({ viewport: { width: 960, height: 540 } });
+  const errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
+  await p.addInitScript(() => { window.PADDLE = { axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) }; navigator.getGamepads = () => [window.PADDLE]; });
+  await p.goto(url); await p.waitForFunction(() => window.__sdv);
+  const ev = (f, a) => p.evaluate(f, a);
+  await ev(() => { const g = __sdv; g.zeichne = () => {}; const echt = g.frame.bind(g); g.frame = () => {}; // Schleife ruht, der Test taktet selbst
+    window.F = (n = 1) => { for (let i = 0; i < n; i++) echt(0.05); }; window.taste = (i, n = 2) => { PADDLE.buttons[i].pressed = true; F(n); PADDLE.buttons[i].pressed = false; F(1); }; window.stick = (x, y, n) => { PADDLE.axes[0] = x; PADDLE.axes[1] = y; F(n); PADDLE.axes[0] = PADDLE.axes[1] = 0; F(1); };
+    window.waehle = (t) => { for (let i = 0; i < 80; i++) { if (document.activeElement && document.activeElement.tagName === 'BUTTON' && document.activeElement.textContent.includes(t)) { taste(0, 1); return true; } taste(13, 1); } return false; }; });
+  ok(await ev(() => waehle('Einstellungen') && !!document.querySelector('[data-k="volume"]')), 'Hauptmenü: Einstellungen per Steuerkreuz und A');
+  ok(await ev(() => { const v = __sdv.settings.volume; for (let i = 0; i < 80 && document.activeElement.dataset.k !== 'volume'; i++) taste(13, 1); taste(14, 1); return document.activeElement.dataset.k === 'volume' && __sdv.settings.volume < v; }), 'Regler mit links/rechts verstellt');
+  ok(await ev(() => { taste(1, 1); return waehle('Neues Spiel') && __sdv.started; }), 'Zurück mit B, neues Spiel gestartet');
+  ok(await ev(() => { const g = __sdv; F(2); if (g.ui.panel) taste(1, 1); g.setPaused(false); F(5); const f = g.player.f, x = f.x, y = f.y; stick(0, -1, 30); const d = Math.hypot(f.x - x, f.y - y); const x2 = f.x, y2 = f.y; F(10); return d > 1.5 && Math.hypot(f.x - x2, f.y - y2) < 0.2; }), 'Stick bewegt, Loslassen hält an');
+  ok(await ev(() => { const g = __sdv, y = g.player.yaw; PADDLE.axes[2] = 1; F(5); PADDLE.axes[2] = 0; return Math.abs(g.player.yaw - y) > 0.1; }), 'rechter Stick dreht die Kamera');
+  ok(await ev(() => { const g = __sdv; g.W.player.inventory.sword = 1; g.W.player.weapon = 'sword'; const vor = g.W.player.drawn; taste(12); return g.W.player.drawn !== vor; }), 'Steuerkreuz hoch: Waffe');
+  ok(await ev(() => { const g = __sdv, f = g.player.f; F(30); PADDLE.buttons[7].pressed = true; F(2); PADDLE.buttons[7].pressed = false; F(1); const an = ['windup', 'active', 'recovery'].includes(f.state); F(40); PADDLE.buttons[6].pressed = true; F(8); const bl = f.state; PADDLE.buttons[6].pressed = false; F(20); return an && ['block', 'parry'].includes(bl) && f.state === 'idle'; }), 'Angriff RT, Block LT, danach frei');
+  ok(await ev(() => { const g = __sdv, z = g.player.z; PADDLE.buttons[0].pressed = true; F(2); PADDLE.buttons[0].pressed = false; F(2); const h = g.player.z > z + 0.1; F(20); taste(13); F(2); const d = g.player.crouch; taste(13); F(2); return h && d && !g.player.crouch; }), 'Springen A, Ducken an/aus');
+  ok(await ev(() => { const g = __sdv; for (const [n, k] of [['Karte', 'map'], ['Journal', 'journal'], ['Inventar', 'inventory'], ['Sammeln', 'gather'], ['Taktik', 'tactical']]) { taste(8); if (g.ui.kind !== 'aktionen' || !waehle(n) || g.ui.kind !== k || !g.ui.panel) return n; taste(1); if (g.ui.panel) return n + ' zu'; } return true; }) === true, 'Aktionsliste öffnet Karte, Journal, Inventar, Sammeln, Taktik; B schließt');
+  ok(await ev(() => { const g = __sdv, a = [...g.actors.live.values()][0] || (g.actors.scan(g.now), [...g.actors.live.values()][0]); if (!a) { const l = g.D.locationById.get('west_gate'); g.player.f.x = l.x_m; g.player.f.y = l.y_m; g.player.z = g.terrain.height(l.x_m, l.y_m); F(15); g.actors.scan(g.now); } const q = [...g.actors.live.values()].find((o) => !g.actors.hostileToPlayer(o) && o.f.state !== 'downed'); if (!q) return 'niemand'; g.player.f.x = q.f.x; g.player.f.y = q.f.y - 1.2; g.player.z = g.terrain.height(q.f.x, q.f.y); F(1); taste(2); const auf = !!g.ui.panel; taste(1); return auf && !g.ui.panel; }) === true, 'X spricht Person an, B beendet');
+  ok(await ev(() => { const g = __sdv; taste(9); const auf = !!g.ui.panel; taste(1); return auf && !g.ui.panel && !g.paused; }), 'Menü-Taste pausiert und setzt fort');
+  ok(await ev(() => { const g = __sdv; g.settings.keys = { ...(g.settings.keys || {}), KeyV: 'KeyU' }; const v = g.W.player.fp; taste(3); return g.W.player.fp !== v; }), 'folgt der Tastenumbelegung');
+  ok(await ev(() => { const g = __sdv, alt = navigator.getGamepads; PADDLE.axes[1] = -1; F(5); navigator.getGamepads = () => []; F(3); const f = g.player.f, x = f.x, y = f.y; F(10); navigator.getGamepads = alt; PADDLE.axes[1] = 0; return Math.hypot(f.x - x, f.y - y) < 0.2; }), 'Abziehen: keine hängende Bewegung');
+  ok(errs.length === 0, 'keine Browserfehler ' + errs.slice(0, 3).join(' | ')); console.log(fails ? fails + ' FEHLER' : 'ALLE PASS'); await b.close(); process.exit(fails ? 1 : 0);
+})();

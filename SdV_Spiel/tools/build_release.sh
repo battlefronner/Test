@@ -4,7 +4,6 @@ set -e
 cd "$(dirname "$0")/.."
 rm -rf dist/pkg && mkdir -p dist/pkg/StadtDerVerlorenen
 cp -r index.html src data assets dist/pkg/StadtDerVerlorenen/
-rm -f dist/pkg/StadtDerVerlorenen/data/tests.json
 cat > dist/pkg/StadtDerVerlorenen/START_WINDOWS.bat <<'B'
 @echo off
 cd /d "%~dp0"
@@ -23,7 +22,7 @@ cat > dist/pkg/StadtDerVerlorenen/LIESMICH.txt <<'B'
 Stadt der Verlorenen: Asche und Blut - Browser-Fassung (v17)
 Start: START_WINDOWS.bat (benoetigt Python 3) oder START_LINUX_MAC.sh, dann http://localhost:8017/index.html.
 Direktes Oeffnen von index.html per Doppelklick funktioniert nicht (Browser blockieren Module/Daten von file://).
-three.js wird beim Start von cdn.jsdelivr.net geladen (Internet noetig).
+Laeuft ohne Internet; three.js r149 (MIT) liegt bei: src/game/lib.
 Spielstaende liegen im Browser-Speicher (localStorage) dieses Browsers. Absturzprotokoll: localStorage-Schluessel sdv17:crashlog.
 Modelle, Oberflaechen und Geraeusche stammen aus CC0-Quellen, siehe assets/QUELLEN.md; die Musik ist eigens errechnet.
 B

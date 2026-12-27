@@ -811,14 +811,14 @@ T('T038', (check) => {
   check(brOk('alle Menuepfade vorhanden') && brOk('Einstellungen mit Tastenbelegung'), 'Menuepfade erreichbar');
   check(brOk('Absturzprotokoll leer'), 'Absturzprotokoll vorhanden und leer');
   check(brOk('keine Browserfehler'), 'keine Fehler beim frischen Start');
-  return { partial: 'Browser-Paket statt Win64-Exe (Vorgabe: Browser statt UE5); three.js per CDN' };
+  return { partial: 'Browser-Paket statt Win64-Exe (Vorgabe: Browser statt UE5); laeuft ohne fremde Server' };
 });
 T('T040', (check) => {
   if (!br) return { notRun: 'Browser-Test m7.cjs noch nicht gelaufen' };
   check(brOk('Journal auf O umbelegt und gespeichert'), 'Umbelegung gespeichert');
   check(brOk('umbelegte Taste oeffnet Journal') && brOk('alte Taste J ist frei'), 'kein haengender/doppelter Eingang');
   check(brOk('Egoperspektive funktioniert') && brOk('Sonderform sichtbar (Verfolgerkamera)'), 'Kamerawechsel');
-  return { partial: 'Gamepad-Code vorhanden, aber ohne angeschlossenes Geraet ungetestet; Schriftgroesse/Untertitel in Einstellungen' };
+  return { partial: 'Gamepad mit simuliertem Geraet geprueft (tests/browser/gamepad.cjs), echtes Geraet steht aus; Schriftgroesse/Untertitel in Einstellungen' };
 });
 
 

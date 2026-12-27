@@ -2,6 +2,7 @@
 // Detaillierte Blockouts fuer die Startregion (Westweg bis Unterstadt) nach den Massen der Spezifikation,
 // vereinfachter Aufbau fuer alle uebrigen Orte. Oberflaechen und Einrichtung: CC0-Quellen, siehe assets/QUELLEN.md.
 const THREE = window.THREE;
+import { plaetze } from './platz.js';
 import { pbr, setFor } from './material.js';
 import { Satz, Einrichtung, hausDeko, zinnen, marktstand, zelt, FENSTER } from './bau.js';
 import { hoehenfeld, gelaende, weg, wegMaterial, wasser, tanne, kahl, nadelMaterial, rindenMaterial, grasMaterial, grasBueschel } from './natur.js';
@@ -29,7 +30,7 @@ export class Terrain {
 const mats = {};
 export function mat(color, rough = 0.92, role = null) {
   if (role !== 'plain') return pbr(setFor(color, role), color);
-  const key = color + ':' + rough; if (!mats[key]) mats[key] = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0.02 }); return mats[key];
+  const key = color + ':' + rough; if (!mats[key]) { mats[key] = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0.02 }); mats[key].userData.sammel = 'glatt:' + rough; } return mats[key];
 }
 
 // Einrichtung der begehbaren Haeuser je Ort, in Baureihenfolge; ohne Eintrag: Wohnhaus
@@ -112,7 +113,7 @@ export class WorldScene {
     S.add(this.sun); S.add(this.sun.target);
     wasser(S); this.boden = gelaende(S, this.T.F, (x, y) => (y < 2000 ? 1 : 0));
     for (const l of D.locations) { this.ort = l.id; this.buildLocation(l); }
-    this.cityWall(); this.stadt = new Stadt(this); { const g = this.group(3700, 3900, 9999); for (const [x, y] of this.pfahl) this.fackel(g, x, y); }
+    this.cityWall(); this.stadt = new Stadt(this); this.requisiten = plaetze(this, D); { const g = this.group(3700, 3900, 9999); for (const [x, y] of this.pfahl) this.fackel(g, x, y); }
     this.wilderness();
     // Wege zuletzt: sie enden an Haeusern
     this.wege();

@@ -70,3 +70,6 @@ Technische Detailentscheidungen, die die Spezifikation v17 offenlässt (CLAUDE.m
 | D-092 | Skelettkrieger, Golems, Blechmännchen, Titanen, Känguru-Balliste, Skorpion, Widder-Ramme, Engelsflügel und Zyklopenauge haben eigene Formen nach den Profilbeschreibungen. Runen und Bauteile sind Umsetzungsentscheidungen, keine Wappen. | Profile. | Kampfwerte unverändert. |
 | D-093 | Arbeitsraum des Schinders als Gewölbe mit Werkbank, Spannrahmen, Feuerstelle und vergittertem Kanal. | `world.json`: „Unterirdischer Werkraum mit separatem Zugang“. | Einrichtung ist technischer Vorschlag. |
 | D-094 | Tiere ohne Beute (`loot: null`) ergeben nichts; vorher entstand ein leerer Gegenstand. | Fehlerkorrektur. | – |
+| D-095 | Bauteile gleicher Oberfläche teilen ein Material, die Tönung steckt in den Eckpunkten: weniger Zeichenaufrufe bei gleichem Bild. | Technik. | – |
+| D-096 | Gamepad bedient alle Menüs; Ansicht-Taste öffnet eine Liste aller Aktionen. three.js r149 liegt bei, kein fremder Server nötig. | T038, T040. | – |
+| D-097 | Plätze und Höfe erhalten anonyme Requisiten (Karren, Brunnen, Holz, Säcke, Waffenständer, Übungspuppen, Trümmer, Laternen); Wege, Stationen und Questobjekte bleiben frei. | Technischer Vorschlag. | Keine Wappen, keine neuen Orte. |

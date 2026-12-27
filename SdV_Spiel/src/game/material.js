@@ -27,7 +27,7 @@ export function pbr(name, color = 0x808080, { side = THREE.FrontSide, unit = 3, 
       float mn(vec3 x){ vec3 i=floor(x),f=fract(x); f=f*f*(3.0-2.0*f); return mix(mix(mix(mh(i),mh(i+vec3(1,0,0)),f.x),mix(mh(i+vec3(0,1,0)),mh(i+vec3(1,1,0)),f.x),f.y),mix(mix(mh(i+vec3(0,0,1)),mh(i+vec3(1,0,1)),f.x),mix(mh(i+vec3(0,1,1)),mh(i+vec3(1,1,1)),f.x),f.y),f.z); }`)
       .replace('#include <map_fragment>', '#include <map_fragment>\n{ float g=mn(vWp*0.35)*0.6+mn(vWp*1.3)*0.4; float s=mn(vec3(vWp.x*1.6,vWp.y*0.22,vWp.z*1.6)); diffuseColor.rgb*=(0.62+0.7*g)*mix(1.0,0.72,smoothstep(0.5,0.85,s)); diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(0.80,0.86,0.66),smoothstep(0.55,0.8,mn(vWp*0.22+7.0))*0.6); }');
   };
-  m.normalScale.set(1.15, 1.15); m.userData.pbr = name; mats.set(key, m); return m;
+  m.normalScale.set(1.15, 1.15); m.userData.pbr = name; m.userData.sammel = [name, side, unit, metal].join(':'); mats.set(key, m); return m;
 }
 // Materialwahl nach Bauteilfarbe (gleiche Heuristik wie die frueheren Platzhalter): Brauntoene Holz, helle Toene Putz, sonst Mauerwerk
 export function setFor(color, role) {
