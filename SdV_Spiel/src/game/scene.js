@@ -55,7 +55,14 @@ export class WorldScene {
   wege() {
     const D = this.D, S = this.scene;
     const wm = { street: wegMaterial(true), path: wegMaterial(false) };
-    for (const e of D.edges) { if (e.type === 'tunnel') continue; const st = e.type === 'street', m = new THREE.Mesh(weg(this.T, D.locationById.get(e.a), D.locationById.get(e.b), st, (x, y) => this.raeume.some((r) => x > r.minX - 0.6 && x < r.maxX + 0.6 && y > r.minY - 0.6 && y < r.maxY + 0.6)), wm[st ? 'street' : 'path']); m.receiveShadow = true; S.add(m); }
+    const teile = { street: [], path: [] }; // alle Wege einer Art in einem Netz
+    for (const e of D.edges) { if (e.type === 'tunnel') continue; const st = e.type === 'street'; teile[st ? 'street' : 'path'].push(weg(this.T, D.locationById.get(e.a), D.locationById.get(e.b), st, (x, y) => this.raeume.some((r) => x > r.minX - 0.6 && x < r.maxX + 0.6 && y > r.minY - 0.6 && y < r.maxY + 0.6))); }
+    for (const k of ['street', 'path']) {
+      const g = new THREE.BufferGeometry(), T = teile[k]; if (!T.length) continue;
+      for (const n of ['position', 'normal', 'uv', 'color']) { const w = T[0].attributes[n].itemSize, a = new Float32Array(T.reduce((s, t) => s + t.attributes[n].array.length, 0)); let o = 0; for (const t of T) { a.set(t.attributes[n].array, o); o += t.attributes[n].array.length; } g.setAttribute(n, new THREE.BufferAttribute(a, w)); }
+      const I = new Uint32Array(T.reduce((s, t) => s + t.index.count, 0)); let o = 0, v = 0; for (const t of T) { for (let i = 0; i < t.index.count; i++) I[o++] = t.index.array[i] + v; v += t.attributes.position.count; t.dispose(); }
+      g.setIndex(new THREE.BufferAttribute(I, 1)); const m = new THREE.Mesh(g, wm[k]); m.receiveShadow = true; S.add(m);
+    }
   }
   addBox(group, x, y, w, d, h, color, { base = null, solid = true, yaw = 0, role = null } = {}) {
     const g0 = base ?? this.T.height(x, y), tief = base === null && solid ? 1.2 : 0; // Fundament, damit am Hang keine Luecke bleibt

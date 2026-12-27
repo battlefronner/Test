@@ -7,7 +7,7 @@ import { ST, currentStep, questEvent } from '../core/quests.js';
 import { resolveDefeat, captivityOptions, leaveCaptivity } from '../core/defeat.js';
 import { writeSlot, readSlot, listSlots, autosaveSlot } from '../core/save.js';
 import { applySpell, receiveHit } from '../core/combat.js';
-import { ensureQuestRoles, activeFixtures, useFixture, onEnterLocation, enterSubzone, WORKSHOP_RADIUS_M, stationTick, takeQ02Food, rest } from '../core/interact.js';
+import { loanedSpell, ensureQuestRoles, activeFixtures, useFixture, onEnterLocation, enterSubzone, WORKSHOP_RADIUS_M, stationTick, takeQ02Food, rest } from '../core/interact.js';
 import { UNDEAD } from '../core/sim.js';
 import { commitCrime, travel, travelPlan, siegeTick, mayEnter, leaderDeath } from '../core/politics.js';
 import { createUnit, issueOrder, tacticalStep } from '../core/military.js';
@@ -119,12 +119,12 @@ class Game {
     if (p && document.pointerLockElement) { this.expectUnlock = true; document.exitPointerLock(); }
     if (!p && this.started) this.requestLock();
   }
-  requestLock() { if (!this.touch && this.renderer.domElement.requestPointerLock) try { this.renderer.domElement.requestPointerLock(); } catch (e) { /* Browser verweigert ohne Geste */ } }
+  requestLock() { if (!this.touch && this.renderer.domElement.requestPointerLock) try { const v = this.renderer.domElement.requestPointerLock(); if (v && v.catch) v.catch(() => {}); } catch (e) { /* Browser verweigert ohne Geste */ } }
   applySettings() {
     try { localStorage.setItem('sdv17:settings', JSON.stringify(this.settings)); } catch (e) { /* */ }
     const q = this.settings.quality;
     this.renderer.setPixelRatio((q === 'low' ? 0.75 : q === 'high' ? Math.min(2, devicePixelRatio || 1) : 1) * (this.settings.autoRes === false ? 1 : this.skala || 1));
-    this.renderer.shadowMap.enabled = q !== 'low';
+    this.renderer.shadowMap.enabled = q !== 'low'; this._sb = 0;
     const ms = q === 'high' ? 2048 : 1024; if (this.world.sun.shadow.mapSize.x !== ms) { this.world.sun.shadow.mapSize.set(ms, ms); if (this.world.sun.shadow.map) { this.world.sun.shadow.map.dispose(); this.world.sun.shadow.map = null; } }
     this.renderer.toneMapping = q === 'low' ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping; this.world.sichtweite = { low: 700, mid: 1100, high: 1700 }[q]; this.world.grasWeite = q === 'high' ? 38 : 28; this.world._gx = undefined; this.resize();
     if (this.settings.bigText) { this.settings.fontScale = 120; this.settings.bigText = false; }
@@ -141,6 +141,8 @@ class Game {
   /** Ein Bild: niedrig direkt, sonst ueber HDR-Ziel mit Nachbearbeitung */
   zeichne() {
     const r = this.renderer; r.info.reset(); if (this.settings.quality === 'low') { r.setRenderTarget(null); r.render(this.world.scene, this.camera); return; }
+    // Schattenkarte: hoch jedes Bild, mittel jedes zweite (Karte und Lichtmatrix bleiben dabei zusammen)
+    r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = this.settings.quality === 'high' || (this._sb = (this._sb || 0) ^ 1) === 1;
     const b = r.getDrawingBufferSize(this._gr || (this._gr = new THREE.Vector2())); this.nachbild.groesse(b.x, b.y, this.settings.quality); this.nachbild.render(this.world.scene, this.camera, this.now);
   }
   resize() { this.renderer.setSize(innerWidth, innerHeight); this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix(); }
@@ -227,7 +229,7 @@ class Game {
     const D = this.D, W = this.W, f = this.player.f, out = [];
     const near = (x, y, r) => Math.hypot(x - f.x, y - f.y) < r;
     for (const a of this.actors.live.values()) if (a.f.state === 'downed' && a.byPlayer && a.e.alive && a.e.status === 'downed' && near(a.f.x, a.f.y, 2.4)) out.push({ kind: 'downed', a, label: 'Am Boden: ' + a.e.role, d: 0.1 });
-    const a = this.actors.nearestTalkable(f.x, f.y, 3);
+    const a = this.actors.nearestTalkable(f.x, f.y, 3, this.player.yaw);
     const behind = a && Math.abs(Math.atan2(Math.sin(Math.atan2(f.x - a.f.x, f.y - a.f.y) - a.f.yaw), Math.cos(Math.atan2(f.x - a.f.x, f.y - a.f.y) - a.f.yaw))) > 1.9;
     if (a && this.player.crouch && behind && !a.e.following) out.push({ kind: 'steal', a, label: 'Bestehlen: ' + a.e.role, d: 0.2 });
     if (a) out.push({ kind: 'npc', a, label: 'Sprechen: ' + a.e.role, d: Math.hypot(a.f.x - f.x, a.f.y - f.y) });
@@ -322,7 +324,7 @@ class Game {
   sysEvent(ev) { for (const n of systemicEvent(this.D, this.W, { location: this.W.player.location, ...ev })) this.ui.notify(n); }
   afterQuestChange() {
     const D = this.D, W = this.W;
-    ensureQuestRoles(D, W);
+    ensureQuestRoles(D, W); this.player.setLeih(loanedSpell(D, W));
     this.questSnapshot = this.questSnapshot || {};
     for (const q of D.quests) {
       const s = W.quests[q.id], key = s.status + ':' + s.step;
@@ -419,9 +421,9 @@ class Game {
     if (a.e.spar) { if (r.damage > 0 || r.result === 'stagger') this.training('hit'); return; }
     // Angriff auf Friedliche: Ruf und Feindseligkeit (nur bei echtem Schaden)
     if (!this.actors.hostileToPlayer(a) && r.damage > 0) {
-      a.e.hostile = true;
+      a.e.hostile = true; a.e.hostileAt = W.time;
       this.crime('assault', a);
-      for (const o of this.actors.live.values()) if (o !== a && o.e.faction === a.e.faction && Math.hypot(o.f.x - a.f.x, o.f.y - a.f.y) < 30) o.e.hostile = true;
+      for (const o of this.actors.live.values()) if (o !== a && o.e.faction === a.e.faction && Math.hypot(o.f.x - a.f.x, o.f.y - a.f.y) < 30) { o.e.hostile = true; o.e.hostileAt = W.time; }
     }
   }
   witnesses(victim) {
@@ -473,14 +475,17 @@ class Game {
     }
     if (a.e.unique) this.ui.notify(a.e.role + ' ist tot. Das bleibt so.');
   }
-  training(what) {
+  training(what, spell) {
     const W = this.W;
-    questEvent(this.D, W, { type: 'training', what, location: W.player.location });
+    questEvent(this.D, W, { type: 'training', what, spell, location: W.player.location });
     this.afterQuestChange();
+    // Uebungsziel erreicht: der Partner senkt die Waffe
+    const a = this.sparring, st = a && this.sparQuest && currentStep(this.D, W, this.sparQuest);
+    if (a && this.sparQuest && (!st || st.event !== 'training_complete')) { a.e.spar = false; a.f.state = 'idle'; a.f.t = 0; a.f.attack = null; a.intent = 'routine'; a.target = null; a.nextThink = 0; this.sparring = null; this.sparEnde = this.now + 1.5; this.sparQuest = null; this.ui.notify('„Genug. Du hast gezeigt, was du kannst.“'); }
   }
-  startSpar(actor, qid, opt = {}) { this.arenaDuel = !!opt.arena; actor.e.spar = true; actor.intent = 'engage'; actor.target = { f: this.player.f, isPlayer: true }; this.sparring = actor; this.ui.notify('Übungskampf: Blocken, parieren, treffen. Niemand stirbt.'); void qid; }
+  startSpar(actor, qid, opt = {}) { this.arenaDuel = !!opt.arena; actor.e.spar = true; actor.intent = 'engage'; actor.target = { f: this.player.f, isPlayer: true }; this.sparring = actor; this.sparQuest = opt.arena ? null : qid; this.ui.notify('Übungskampf: Blocken, parieren, treffen. Niemand stirbt.'); void qid; }
   onSparEnd(a, won) {
-    this.sparring = null;
+    this.sparring = null; this.sparEnde = this.now + 1.5;
     if (won) this.sysEvent({ type: 'duel', entity: a.e.id });
     if (this.arenaDuel) { this.arenaDuel = false; const c = won ? arenaReward(this.D, this.W, 'aetherdom') : 0; this.ui.notify(won ? (c ? 'Arenasieg! ' + c + ' Kupfer, Ruhm +3.' : 'Sieg – der Preis für heute ist schon vergeben.') : 'Arenaduell verloren.'); return; }
     this.ui.notify(won ? 'Übungskampf gewonnen.' : 'Übungskampf beendet.'); this.training('hit');
@@ -505,7 +510,7 @@ class Game {
     const dx = aim.x - from.x, dy = aim.y - from.y, dh = aim.h - from.h, L = Math.hypot(dx, dy, dh);
     let best = null, bt = Infinity;
     for (const a of this.actors.live.values()) {
-      if (a.f.state === 'downed') continue;
+      if (a.f.state === 'downed' || this.actors.geschont(a, this.now)) continue;
       const tx = a.f.x - from.x, ty = a.f.y - from.y, th = this.terrain.height(a.f.x, a.f.y) + 1.1 - from.h;
       const t = (tx * dx + ty * dy + th * dh) / L;
       if (t < 0 || t > 60) continue;
@@ -538,7 +543,7 @@ class Game {
     const self = ['ward', 'heal', 'defense', 'blood_boost'].includes(sp.id) && (!target || this.actors.hostileToPlayer(target) || (sp.id === 'heal' && target.f.hp >= target.f.hpMax && f.hp < f.hpMax)); // Heilung nicht an Unverletzte verschwenden
     const r = applySpell(D, f, cast, self ? null : target && target.f, now, { los });
     if (!r.ok) this.ui.notify({ target: 'Kein gültiges Ziel', no_revival: 'Heilung belebt nicht wieder' }[r.why] || 'Zauber ohne Wirkung');
-    else { this.klang.zauber(sp.id, self || !target ? null : target.f); this.ui.notify(sp.name + ' gewirkt'); practice(this.W, 'magic', sp.id); if (r.hit && target) { target.lastHitByPlayer = true; this.hitFx(target.f, r.hit); this.onPlayerHitNpc(target, r.hit); } this.training('cast'); }
+    else { this.klang.zauber(sp.id, self || !target ? null : target.f); this.ui.notify(sp.name + ' gewirkt'); practice(this.W, 'magic', sp.id); if (r.hit && target) { target.lastHitByPlayer = true; this.hitFx(target.f, r.hit); this.onPlayerHitNpc(target, r.hit); } this.training('cast', sp.id); }
   }
   useItem(k) {
     const W = this.W, P = W.player, f = this.player.f;
@@ -559,7 +564,7 @@ class Game {
     for (const o of this.actors.live.values()) if (o !== a && o.f.state !== 'downed' && !this.actors.hostileToPlayer(o) && !UNDEAD.test(o.e.role) && o.p.ai_role !== 'civilian' && Math.hypot(o.f.x - this.player.f.x, o.f.y - this.player.f.y) < 20 && (W.player.rep[o.e.faction] || 0) >= 0 && a && o.e.faction !== a.e.faction) { ally = o.e.faction; break; }
     const ctx = { nonlethal, allyFaction: ally, location: W.player.location, captorAlive: !!(a && a.f.state !== 'downed'),
       attacker: a ? { tier: a.p.runtime_balance_tier || 1, faction: a.e.faction, role: a.e.role, undead: UNDEAD.test(a.e.role), human: !UNDEAD.test(a.e.role) && a.p.body_kind !== 'construct' && a.p.ai_role !== 'animal' } : {} };
-    if (nonlethal && a) { a.e.spar = false; a.intent = 'routine'; this.sparring = null; }
+    if (nonlethal && a) { a.e.spar = false; a.intent = 'routine'; this.sparring = null; this.sparEnde = this.now + 1.5; }
     // Verfolger geben auf und kehren heim (keine Niederlagenschleife)
     for (const o of this.actors.live.values()) { if (o.e.hostile && !o.e.unique) o.e.hostile = false; o.e.pos = { ...o.home }; }
     if (a && !nonlethal && !UNDEAD.test(a.e.role)) { a.e.successes++; remember(W, a.e.id, { fame: 10, what: 'hat den Spieler besiegt' }); a.e.hunting = false; }
@@ -645,7 +650,7 @@ class Game {
           if (r.captured) { this.siegeInfo = null; this.ui.notify(c.name + ' gehört jetzt ' + D.factionById.get(W.player.faction).name + '.'); changeRep(W, W.player.faction, 10); }
         } else this.siegeInfo = null;
       } else this.siegeInfo = null;
-      if ((this._qt = (this._qt || 0) + dt) > 1) { this._qt = 0; this.afterQuestChange(); this.syncFixtures(); if (W.flags.q01_recovery_requested && !W.flags.militia_recovery_arrived && W.time >= W.flags.q01_recovery_eta && W.player.location === 'west_farm') { W.flags.militia_recovery_arrived = true; this.ui.notify('Der Bergungstrupp der Miliz ist am Westhof eingetroffen.'); } }
+      if ((this._qt = (this._qt || 0) + dt) > 1) { this._qt = 0; if (this.sparring && !this.actors.live.has(this.sparring.e.id)) { this.sparring.e.spar = false; this.sparring = null; } this.afterQuestChange(); this.syncFixtures(); if (W.flags.q01_recovery_requested && !W.flags.militia_recovery_arrived && W.time >= W.flags.q01_recovery_eta && W.player.location === 'west_farm') { W.flags.militia_recovery_arrived = true; this.ui.notify('Der Bergungstrupp der Miliz ist am Westhof eingetroffen.'); } }
       if (this.now - this.lastAuto > 300) { this.autosave(); this.lastAuto = this.now; }
       if (this.hintQueue && this.hintQueue.length && this.now - (this._hintT || 0) > 6) { this._hintT = this.now; this.ui.notify(this.hintQueue.shift()); }
       if (f.state === 'downed') this.handleDefeat();

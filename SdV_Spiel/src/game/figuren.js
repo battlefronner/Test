@@ -187,6 +187,6 @@ export function play(h, name, { fade = 0.18, once = false, dauer = 0, t = 0, neu
 }
 export function setBlut(h, v) { if (h.mat) h.mat.userData.u.uBlut.value = v; }
 /** Entfernung zur Kamera: Detailstufe, Schatten, Animationstakt */
-export function setNaehe(h, d) { const f = d > 26; if (h.isFern !== f) { h.isFern = f; h.body.geometry = f ? h.fern : h.nah; } h.takt = d > 90 ? 0.12 : d > 45 ? 0.06 : 0; h.body.castShadow = d < 60; }
+export function setNaehe(h, d) { const f = d > 26; if (h.isFern !== f) { h.isFern = f; h.body.geometry = f ? h.fern : h.nah; if (!h.wurf) { h.wurf = []; h.group.traverse((o) => { if (o.isMesh && o !== h.body && o.castShadow) h.wurf.push(o); }); } for (const o of h.wurf) o.castShadow = !f; } /* Kleinteile werfen nur nah Schatten */ h.takt = d > 90 ? 0.12 : d > 45 ? 0.06 : 0; h.body.castShadow = d < 60; }
 export function tick(h, dt) { h.acc += dt; if (h.acc < (h.takt || 0)) return; h.mixer.update(h.acc); h.acc = 0; }
 export function disposeFigure(h) { h.mixer.stopAllAction(); h.mixer.uncacheRoot(h.body); h.body.skeleton.dispose(); h.mat.dispose(); }

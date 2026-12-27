@@ -1,6 +1,6 @@
 # Abnahmetests v17 – Kern-Ebene (Browser-Projekt)
 
-Befehl: `node tests/acceptance.mjs` · Node v22.24.0 · 2026-12-27T21:22:59.246Z
+Befehl: `node tests/acceptance.mjs` · Node v22.24.0 · 2026-12-27T22:00:33.063Z
 
 **47 PASS · 5 PARTIAL · 0 FAIL · 0 NOT_RUN** (von 52)
 
@@ -35,7 +35,7 @@ Kern-Ebene bedeutet: Spiellogik ohne Darstellung. Darstellungsbezogene Teile (z.
 | T025 | M4 | Diplomacy | PASS | 4 |  |
 | T026 | M4 | Succession | PASS | 4 |  |
 | T027 | M4 | Siege | PASS | 6 |  |
-| T028 | M5 | Content | PARTIAL | 6 | Abschluss mit Abkuerzungen fuer Reise/Kampf; manuelles Durchspielen aller 57 steht aus |
+| T028 | M5 | Content | PARTIAL | 12 | alle 57 im Browser automatisch durchgespielt (tests/browser/quests.cjs, Ortswechsel zu unbekannten Orten und die Wegsicherung in Q08 abgekuerzt); Durchspielen durch einen Menschen steht aus |
 | T029 | M5 | Ecology | PASS | 4 |  |
 | T030 | M5 | Events | PASS | 7 |  |
 | T031 | M5 | Boss | PARTIAL | 6 | nur Bot-Vergleich; echte Spielerversuche sind ein manueller Test |

@@ -49,16 +49,22 @@ export function questRoleNeeds(D, W) {
 function hqOr(D, W, q) { return activeOfferLocation(D, W, q); }
 
 export function ensureQuestRoles(D, W) {
-  let n = 0;
-  for (const [role, loc] of questRoleNeeds(D, W)) {
+  let n = 0; const needs = questRoleNeeds(D, W);
+  for (const [role, loc] of needs) {
     const before = Object.keys(W.entities).length;
     const r = ensureRole(D, W, role, loc);
     if (r && !r.alive) appointDeputy(D, W, role, loc);
+    else if (r && r.location !== loc && !r.following && !r.battle && !['captured', 'downed'].includes(r.status) && W.player.location !== r.location && !needs.some(([x, l]) => x === role && l === r.location)) returnTo(D, r, loc);
     if (Object.keys(W.entities).length > before) n++;
   }
   return n;
 }
 
+// Einzigartige Figur, die anderswo steht (z. B. nach einem Geleit), kehrt an den Ort zurueck, an dem ein Auftrag sie braucht - nie vor den Augen des Spielers
+function returnTo(D, e, loc) {
+  const L = D.locationById.get(loc);
+  e.location = e.home = loc; e.versetzt = true; e.pos = { x: L.x_m + 5, y: L.y_m - 9 };
+}
 // resolve_rule 'authorized replacement': ist eine einzigartige Figur tot, vertritt sie eine vorhandene Rolle ihrer Fraktion (kein Duplikat)
 function appointDeputy(D, W, role, loc) {
   if (Object.values(W.entities).some((e) => e.actsFor === role && e.location === loc && e.alive)) return;
@@ -69,6 +75,11 @@ function appointDeputy(D, W, role, loc) {
 }
 const speakAs = (W, npc) => { const e = W.entities[npc.entityId]; return e && e.actsFor ? { ...npc, role: e.actsFor } : npc; };
 // 05: Totalverlust der Begleitung -> Suspended, Ersatz nach 6 Spielstunden
+// Leihzauber einer Uebung: nur am Uebungsort, nur bis zum Abschluss, nie dauerhaft gelernt
+export function loanedSpell(D, W) {
+  for (const id in W.quests) { const s = W.quests[id]; if (s.status !== ST.ACTIVE || !s.data.loan) continue; const st = currentStep(D, W, id); if (st && st.args.loaned_spell && st.args.location === W.player.location) return st.args.spell; }
+  return null;
+}
 export function escortTick(D, W) {
   const x = W.player.escort, e = x && W.entities[x.entity];
   if (x && x.quest && (!e || !e.alive)) { const s = W.quests[x.quest]; s.status = ST.SUSP; s.resumeAt = W.time + 6 * 3600; W.player.escort = null; learn(W, 'escortlost:' + x.quest + ':' + W.time, { source: 'Auftrag', text: D.questById.get(x.quest).title + ': Die Begleitung ist tot. In sechs Stunden steht Ersatz bereit.' }); }
@@ -118,7 +129,8 @@ export function dialogueOptions(D, W, npc, ctx) {
       if (!done) opts.push({ kind: 'contact', quest: q.id, label: q.title + ': Um Unterstützung bitten' });
     }
     if (step.event === 'training_complete' && a.location === loc && (npc.role === q.giver_role)) {
-      opts.push({ kind: 'spar', quest: q.id, label: q.title + ': Übungskampf beginnen (nicht tödlich)' });
+      if (!a.loaned_spell) opts.push({ kind: 'spar', quest: q.id, label: q.title + ': Übungskampf beginnen (nicht tödlich)' });
+      else if (!W.quests[q.id].data.loan) opts.push({ kind: 'spellloan', quest: q.id, label: q.title + ': ' + D.spellById.get(a.spell).name + ' für die Übung leihen' });
     }
     if (step.event === 'escort_complete' && a.origin === loc && !W.player.escort && npc.role === q.giver_role) {
       opts.push({ kind: 'escort', quest: q.id, label: q.title + ': Geleit nach ' + locName(D, a.destination) + ' beginnen' });
@@ -261,6 +273,10 @@ export function chooseDialogue(D, W, npc, opt, ctx) {
       return { text: '„Gut. Ich schicke zwei Leute zum Westhof. In etwa einer Stunde sind sie dort.“' };
     }
     case 'spar': return { text: '„Zeig, was du kannst. Wir hören auf, bevor jemand ernsthaft verletzt wird.“', spar: true, close: true };
+    case 'spellloan': {
+      const st = currentStep(D, W, opt.quest); W.quests[opt.quest].data.loan = true;
+      return { text: '„' + D.spellById.get(st.args.spell).name + ' gehört dir, solange du in unserem Hof übst. Wirke ihn mit X.“', close: true };
+    }
     case 'escort': {
       const q = D.questById.get(opt.quest), step = currentStep(D, W, q.id);
       W.player.escort = { quest: q.id, entity: npc.entityId, destination: step.args.destination };

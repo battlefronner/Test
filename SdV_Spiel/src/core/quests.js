@@ -90,6 +90,7 @@ function stepMatches(D, W, q, s, step, ev) {
     case 'escort_complete': return ev.type === 'escort_arrived' && ev.destination === a.destination && (ev.survivors || 0) >= (a.min_survivors || 1);
     case 'training_complete': {
       if (ev.type !== 'training' || ev.location !== a.location) return false;
+      if (a.spell && ev.what === 'cast' && ev.spell && ev.spell !== a.spell) return false;
       s.data.tr = s.data.tr || {};
       s.data.tr[ev.what] = (s.data.tr[ev.what] || 0) + 1;
       return ['block', 'parry', 'hit', 'cast'].every((k) => !a[k] || (s.data.tr[k] || 0) >= a[k]) && (!a.spell || s.data.tr.cast >= 1);

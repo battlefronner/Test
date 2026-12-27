@@ -99,6 +99,9 @@ export class Actors {
       const a = this.live.get(e.id);
       if (e.status === 'downed' && !a && !e.battle) { resolveDowned(D, W, e.id, 'left'); } // ausser Sicht wieder auf die Beine gekommen
       if (e.status === 'subdued' && !a) { e.hp = D.profileById.get(e.profile).hp; e.hostile = false; } // zieht sich zurueck, bleibt ansprechbar (E01)
+      if (e.versetzt) { if (a) { this.despawn(a); e.versetzt = false; continue; } e.versetzt = false; }
+      // Persoenliche Feindschaft nach einem Uebergriff klingt nach einem Tag ausser Sicht ab (sonst blieben einzigartige Auftraggeber fuer immer gesperrt)
+      if (e.hostile && !a && !e.hunting && !e.battle) { if (e.hostileAt === undefined) { if (e.unique) e.hostileAt = W.time; } else if (W.time > e.hostileAt + 86400) { e.hostile = false; e.hostileAt = undefined; } }
       if (!a && d < lod.near_enter_m && (this.live.size < lod.near_actor_budget || e.battle) && e.hp > 0) this.spawn(e);
       if (a) {
         if (d > lod.near_leave_m) { a.farSince = a.farSince || now; if (now - a.farSince > lod.leave_delay_real_s && a.f.state !== 'windup' && a.f.state !== 'active') this.despawn(a); }
@@ -124,7 +127,7 @@ export class Actors {
   }
 
   despawn(a) { this.flush(a); this.g.world.scene.remove(a.h.group); if (a.h.body) disposeFigure(a.h); this.live.delete(a.e.id); }
-  flush(a) { const e = a.e; e.pos = { x: a.f.x, y: a.f.y }; e.yaw = a.f.yaw; e.hp = a.f.hp; e.lastSeen = this.W.time; e.version++; }
+  flush(a) { const e = a.e; if (!e.versetzt) e.pos = { x: a.f.x, y: a.f.y }; e.yaw = a.f.yaw; e.hp = a.f.hp; e.lastSeen = this.W.time; e.version++; }
   flushAll() { for (const a of this.live.values()) this.flush(a); }
   clear() { for (const a of [...this.live.values()]) { this.g.world.scene.remove(a.h.group); if (a.h.body) disposeFigure(a.h); } this.live.clear(); }
 
@@ -176,7 +179,7 @@ export class Actors {
         let threat = null, td = Infinity;
         for (const o of this.live.values()) {
           if (o === a || o.f.state === 'downed') continue;
-          if (a.e.battle && o.e.battle === a.e.battle ? a.e.side !== o.e.side : (UNDEAD.test(o.e.role) !== UNDEAD.test(a.e.role) && W.flags.active_plague)) {
+          if (a.e.battle && o.e.battle === a.e.battle ? a.e.side !== o.e.side : (UNDEAD.test(o.e.role) !== UNDEAD.test(a.e.role) && W.flags.active_plague && o.e.faction !== a.e.faction)) {
             const d = Math.hypot(o.f.x - f.x, o.f.y - f.y);
             if (d < td && d < (a.e.battle ? 70 : 30)) { td = d; threat = o; }
           }
@@ -362,11 +365,13 @@ export class Actors {
   }
 
   // Treffer des Spielers verarbeiten
+  // Im Uebungskampf und kurz danach treffen eigene Hiebe weder Umstehende noch den Partner, der die Waffe gesenkt hat
+  geschont(a, now) { const G = this.g; return (!!G.sparring || now < (G.sparEnde || 0)) && !a.e.spar && !this.hostileToPlayer(a); }
   playerHits(hit, now) {
     const G = this.g, out = [];
     for (const a of this.live.values()) {
       const f = a.f;
-      if (f.state === 'downed') continue;
+      if (f.state === 'downed' || this.geschont(a, now)) continue;
       const d = Math.hypot(f.x - hit.fromX, f.y - hit.fromY);
       if (d > (hit.range || 1.5) + 0.35) continue;
       const ang = Math.abs(((Math.atan2(f.x - hit.fromX, f.y - hit.fromY) - G.player.f.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
@@ -382,12 +387,15 @@ export class Actors {
     return out;
   }
 
-  nearestTalkable(px, py, maxD = 3) {
-    let best = null, bd = maxD;
+  // Naechste ansprechbare Person; wer in Blickrichtung steht, geht vor (yaw optional)
+  nearestTalkable(px, py, maxD = 3, yaw = null) {
+    let best = null, bd = Infinity;
     for (const a of this.live.values()) {
       if (a.f.state === 'downed' || UNDEAD.test(a.e.role) || a.intent === 'engage' || !a.h.group.visible) continue;
       const d = Math.hypot(a.f.x - px, a.f.y - py);
-      if (d < bd) { bd = d; best = a; }
+      if (d >= maxD) continue;
+      const w = yaw === null ? d : d + 1.2 * (1 - Math.cos(Math.atan2(a.f.x - px, a.f.y - py) - yaw));
+      if (w < bd) { bd = w; best = a; }
     }
     return best;
   }

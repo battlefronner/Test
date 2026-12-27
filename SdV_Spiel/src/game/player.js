@@ -118,18 +118,21 @@ export class Player {
     if (w.kind !== 'ranged') return;
     if (!startReload(this.D, this.f, () => (P.inventory[w.ammo_id] || 0) >= (w.ammo_per_attack || 1), now)) this.g.ui.notify(this.f.loaded ? 'Bereits geladen' : 'Keine Munition (' + this.D.itemName(w.ammo_id) + ')');
   }
+  // Leihzauber (Uebung im Arkaneum) steht vorn, solange er gilt
+  setLeih(id) { if (id === this.leih) return; this.leih = id; this.spellIndex = 0; this._zl = id ? [id, ...this.W.player.spells.filter((x) => x !== id)] : null; }
+  zauber() { return this._zl || this.W.player.spells; }
   cast(now) {
     const P = this.W.player;
-    if (!P.spells.length) { this.g.ui.notify('Du kennst keinen Zauber. Lehrer findest du nach Q02 im Lazarett der Miliz.'); return; }
-    const id = P.spells[this.spellIndex % P.spells.length];
-    const r = startCast(this.D, this.f, id, now, { skillMagic: P.skills.magic });
+    const L = this.zauber(); if (!L.length) { this.g.ui.notify('Du kennst keinen Zauber. Lehrer findest du nach Q02 im Lazarett der Miliz.'); return; }
+    const id = L[this.spellIndex % L.length], leih = id === this.leih; if (leih) this.f.knownSpells.add(id);
+    const r = startCast(this.D, this.f, id, now, { skillMagic: leih ? 100 : P.skills.magic });
     if (!r.ok) this.g.ui.notify({ mana: 'Nicht genug Mana', cooldown: 'Noch nicht bereit', gcd: 'Noch nicht bereit', skill: 'Magie-Fertigkeit zu gering', busy: 'Gerade beschäftigt' }[r.why] || 'Zauber nicht möglich');
   }
   cycleSpell() {
-    const P = this.W.player;
-    if (!P.spells.length) return this.g.ui.notify('Keine Zauber bekannt');
-    this.spellIndex = (this.spellIndex + 1) % P.spells.length;
-    this.g.ui.notify('Zauber: ' + this.D.spellById.get(P.spells[this.spellIndex]).name);
+    const L = this.zauber();
+    if (!L.length) return this.g.ui.notify('Keine Zauber bekannt');
+    this.spellIndex = (this.spellIndex + 1) % L.length;
+    this.g.ui.notify('Zauber: ' + this.D.spellById.get(L[this.spellIndex]).name);
   }
   togglePerspective() {
     if (this.g.dialogOpen) return;

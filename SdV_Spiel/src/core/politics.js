@@ -81,6 +81,7 @@ export function payFine(D, W, faction) {
   W.player.cash -= sum;
   if (W.factions[faction]) W.factions[faction].treasury += sum;
   for (const c of openCrimes(W, faction)) c.settled = true;
+  for (const e of Object.values(W.entities)) if (e.faction === faction && e.hostileAt !== undefined) { e.hostile = false; e.hostileAt = undefined; }
   addEvent(W, { type: 'fine_paid', faction, amount: sum, key: 'fine:' + faction + ':' + W.time });
   return { ok: true, paid: sum };
 }

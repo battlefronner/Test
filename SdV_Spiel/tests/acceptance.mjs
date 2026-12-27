@@ -574,7 +574,12 @@ T('T028', (check) => {
   check(/Abgeschlossen: 70\/70/.test(out), 'alle Auftraege ueber Interaktionsschicht abschliessbar (' + (out.match(/Abgeschlossen: \d+\/\d+/) || ['?'])[0] + ')');
   const W2 = newGame(D, 29); PO.setController(D, W2, 'merc_hq', 13);
   check(PO.activeOfferLocation(D, W2, D.questById.get('F12')) !== 'merc_hq' || W2.factions[12].hq === null, 'Auftrag folgt dem verlegten Sitz');
-  return { partial: 'Abschluss mit Abkuerzungen fuer Reise/Kampf; manuelles Durchspielen aller 57 steht aus' };
+  // Sackgassen aus dem Browser-Durchlauf (D-098): begleitete einzigartige Figur kehrt zurueck, Leihzauber wird verliehen und zaehlt nur selbst
+  const W3 = newGame(D, 30), pf = Object.values(W3.entities).find((e) => e.role === 'Präfekt der Eisenwacht'); W3.quests.F05_3.status = 'Active'; W3.quests.F05_3.step = 1; pf.location = pf.home = 'court'; W3.player.location = 'court'; IA.ensureQuestRoles(D, W3);
+  check(pf.location === 'court', 'Praefekt verschwindet nicht vor den Augen des Spielers'); W3.player.location = 'market'; IA.ensureQuestRoles(D, W3); check(pf.location === 'guard', 'Praefekt nach dem Geleit wieder in der Garde');
+  W3.quests.F07.status = 'Active'; W3.quests.F07.step = 0; W3.player.location = 'arkaneum'; const nm = { role: 'Runenmagier', faction: 7, entityId: 'x' }, lo = IA.dialogueOptions(D, W3, nm, { location: 'arkaneum' }).find((o) => o.kind === 'spellloan'); check(!!lo && !IA.loanedSpell(D, W3), 'Leihzauber wird angeboten'); IA.chooseDialogue(D, W3, nm, lo, { location: 'arkaneum' }); check(IA.loanedSpell(D, W3) === 'ward', 'Schutzzauber geliehen');
+  questEvent(D, W3, { type: 'training', what: 'cast', spell: 'fire', location: 'arkaneum' }); check(W3.quests.F07.step === 0, 'fremder Zauber zaehlt nicht'); questEvent(D, W3, { type: 'training', what: 'cast', spell: 'ward', location: 'arkaneum' }); check(W3.quests.F07.step === 1 && !IA.loanedSpell(D, W3) && !W3.player.spells.includes('ward'), 'Leihe endet, nichts dauerhaft gelernt');
+  return { partial: 'alle 57 im Browser automatisch durchgespielt (tests/browser/quests.cjs, Ortswechsel zu unbekannten Orten und die Wegsicherung in Q08 abgekuerzt); Durchspielen durch einen Menschen steht aus' };
 });
 T('T029', (check) => {
   const W = newGame(D, 29);
