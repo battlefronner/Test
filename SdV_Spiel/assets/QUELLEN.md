@@ -61,6 +61,7 @@ Poly Haven, CC0, über `github.com/zuujis-cc0/polyhaven-textures-*`, `tools/asse
 | acker_*.jpg | dry_mud_field_001 |
 | platten_*.jpg | stone_pavers |
 | dielen_*.jpg | dark_wooden_planks |
+| grau.jpg | rock_face (Graustufen, geglättet) |
 | rinde_*.jpg | bark_brown_02 |
 | laub_*.jpg | forest_leaves_03 |
 | fels_*.jpg | rock_face |

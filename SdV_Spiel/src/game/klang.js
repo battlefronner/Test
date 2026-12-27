@@ -4,6 +4,7 @@ import { UNDEAD } from '../core/sim.js';
 const BASE = new URL('../../assets/snd/', import.meta.url).href;
 const SCHLEIFEN = ['wind', 'regen', 'grillen', 'voegel', 'feuer', 'menge', 'tropfen', 'wellen', 'trab'], MUSIK = ['reise', 'nacht', 'kampf'];
 
+const tag0 = (h) => h % 24 >= 6 && h % 24 <= 20;
 export class Klang {
   constructor(game) { this.g = game; this.tab = null; this.fx = null; this.l = {}; this.m = {}; this.kampf = 0; this.zuletzt = {}; this.z = new WeakMap(); this.gespielt = 0; }
   start() {
@@ -24,6 +25,7 @@ export class Klang {
     const s = a.createBufferSource(), q = a.createGain(); s.buffer = this.fx; s.playbackRate.value = hoehe * (0.92 + Math.random() * 0.16); q.gain.value = v; s.connect(q); if (pan && a.createStereoPanner) { const p = a.createStereoPanner(); p.pan.value = pan; q.connect(p).connect(this.bFx); } else q.connect(this.bFx);
     s.start(0, L[i][0], L[i][1]); this.gespielt++;
   }
+  zauber(id, ort) { this.spiel({ flame: 'feuerzauber', heal: 'heilung', banish: 'blitz', bind: 'erdzauber', blood_weaken: 'erdzauber', blood_boost: 'heilung' }[id] || 'erdzauber', ort, 0.9, { ward: 1.25, defense: 0.8, blood_boost: 0.7 }[id] || 1); }
   treffer(f, r, spieler, e) {
     const o = spieler ? null : f; if (r.result === 'blocked' || r.result === 'guardbreak') this.spiel(f.shieldId && f.shieldId !== 'none' ? 'metall' : 'klinge', o, 0.8); else if (r.result === 'parried') this.spiel('klinge', o, 1); else if (r.damage > 0) { this.spiel('treffer', o, 0.9); this.spiel('fleisch', o, 0.6); this.spiel(e && UNDEAD.test(e.role) ? 'zombie' : e && /f_|female/.test(e.koerper || '') ? 'schmerz_f' : 'schmerz_m', o, 0.55); }
   }
@@ -49,6 +51,8 @@ export class Klang {
       if ((this.ruf = (this.ruf ?? 9) - dt) < 0) { this.ruf = 14 + Math.random() * 26; if (!ug && !innen) { const o = { x: f.x + (Math.random() - 0.5) * 40, y: f.y + (Math.random() - 0.5) * 40 }; if (wetter === 'rain') this.spiel('donner', null, 0.35, 0.8); else if (el < -0.1 && !g.world.innenstadt(f.x, f.y)) this.spiel('heulen', o, 0.8, 0.8); else if (el > 0) this.spiel(g.world.innenstadt(f.x, f.y) && Math.random() < 0.3 ? 'amboss' : 'kraehe', o, 0.9); } }
       let feuer = 0; for (const q of g.world.flammen) if (!q[4] && Math.abs(q[0] - f.x) < 14 && Math.abs(q[2] - f.y) < 14) feuer = Math.max(feuer, 1 - Math.hypot(q[0] - f.x, q[2] - f.y) / 14); Z.feuer = feuer * 0.6;
     }
+    // Haustuer beim Betreten und Verlassen, Stundenglocke in der Stadt (nur tagsueber)
+    if (g.started && !g.paused) { const r = g.world.raum || null; if (this.tuer !== undefined && r !== this.tuer) this.spiel('tuer', null, 0.6); this.tuer = r; const h = Math.floor(W.time / 3600); if (this.std !== undefined && h !== this.std && tag0(h) && !ug && g.world.innenstadt(f.x, f.y)) this.spiel('glocke', null, innen ? 0.15 : 0.35); this.std = h; }
     this.kampf = kampf ? 8 : Math.max(0, this.kampf - dt); const dr = innen ? 0.3 : 1, st = g.started && g.world.innenstadt(f.x, f.y), tag = el > 0;
     Z.wind = ug ? 0 : (wetter === 'clear' ? 0.28 : 0.5) * dr; Z.regen = wetter === 'rain' && !ug ? 0.8 * dr : 0; Z.grillen = !tag && !ug && wetter !== 'rain' ? 0.22 * dr : 0; Z.voegel = tag && !st && !ug && wetter !== 'rain' ? 0.3 * dr : 0; Z.tropfen = ug ? 0.7 : 0;
     const ort = g.started && W.player.location; Z.menge = tag && /market|harbor|durnach/.test(ort || '') ? 0.22 * dr : 0; const hf = g.started && g.D.locationById.get('harbor'); Z.wellen = hf && !ug ? Math.max(0, 1 - Math.hypot(hf.x_m + 60 - f.x, hf.y_m - f.y) / 160) * 0.6 : 0; Z.trab = g.started && g.player.mounted && g.player.moving && !g.paused ? 0.6 : 0;

@@ -156,7 +156,7 @@ export class UI {
       '<div class="opts"><button data-a="back">Zurück</button></div>', (a) => {
         if (a === 'back') return this.dialogue(actor);
         const [side, k] = a.split(':');
-        const r = trade(D, W, loc, k, 1, side);
+        const r = trade(D, W, loc, k, 1, side); if (!r || r.ok !== false) this.g.klang.spiel('muenze', null, 0.7);
         draw(r && r.ok === false ? r.why : (side === 'buy' ? 'Gekauft: ' : 'Verkauft: ') + D.itemName(k));
       });
     draw();
@@ -287,7 +287,7 @@ export class UI {
           advanceTime(D, W, 1800, { playerLocation: loc });
           let r = c === 'h' ? harvest(D, W, loc, id) : hunt(D, W, loc, id);
           if (r.ok && c === 'j') { const an2 = D.raw.ecology.animals.find((x) => x.id === id); if (an2.behavior === 'territorial' && Math.random() < 0.3) { this.g.player.f.hp = Math.max(1, this.g.player.f.hp - 8); r = { ok: true, item: r.item, hurt: true }; } }
-          draw(r.ok ? 'Erhalten: ' + D.itemName(r.item) + (r.qty ? ' ×' + r.qty : '') + (r.hurt ? ' (das Tier hat sich gewehrt: −8 Leben)' : '') : r.why);
+          draw(r.ok ? (r.item ? 'Erhalten: ' + D.itemName(r.item) : 'Nichts Verwertbares') + (r.qty ? ' ×' + r.qty : '') + (r.hurt ? ' (das Tier hat sich gewehrt: −8 Leben)' : '') : r.why);
         });
       this.kind = 'gather';
     };

@@ -26,6 +26,7 @@ import { FENSTER, FENSTER_INNEN } from './bau.js';
 import { LADEN } from './material.js';
 import { ZEIT } from './natur.js';
 import { Klang } from './klang.js';
+import { Tiere } from './tiere.js';
 import { loadFiguren, disposeFigure } from './figuren.js';
 import { Player } from './player.js';
 import { Actors } from './actors.js';
@@ -84,6 +85,7 @@ class Game {
     if (this.player) { this.world.scene.remove(this.player.h.group); this.camera.remove(this.player.fpArms); }
     this.player = new Player(this);
     this.actors = new Actors(this);
+    if (this.tiere) this.tiere.leeren(); this.tiere = new Tiere(this);
     ensureQuestRoles(this.D, this.W);
     this.started = true; $('#hud').hidden = false;
     this.lastLoc = null;
@@ -227,7 +229,7 @@ class Game {
     const behind = a && Math.abs(Math.atan2(Math.sin(Math.atan2(f.x - a.f.x, f.y - a.f.y) - a.f.yaw), Math.cos(Math.atan2(f.x - a.f.x, f.y - a.f.y) - a.f.yaw))) > 1.9;
     if (a && this.player.crouch && behind && !a.e.following) out.push({ kind: 'steal', a, label: 'Bestehlen: ' + a.e.role, d: 0.2 });
     if (a) out.push({ kind: 'npc', a, label: 'Sprechen: ' + a.e.role, d: Math.hypot(a.f.x - f.x, a.f.y - f.y) });
-    const under = this.player.underground;
+    const under = this.player.underground, tier = under ? null : this.tiere.naechstes(f.x, f.y); if (tier) out.push({ kind: 'tier', tier, label: 'Ausnehmen: ' + tier.S.name, d: 0.15 });
     for (const fx of activeFixtures(D, W)) {
       if ((fx.location === 'schinder') !== under) continue;
       if (near(fx.x, fx.y, 2.6)) out.push({ kind: 'fixture', fx, label: (fx.event === 'pickup' ? 'Lieferung aufnehmen' : fx.event === 'interact' ? 'Bedienen (halten)' : fx.event === 'retrieve' || fx.kind === 'quest_container' ? 'Aufnehmen' : 'Untersuchen') + ': ' + fx.id.replace(/_/g, ' '), d: Math.hypot(fx.x - f.x, fx.y - f.y), hold: fx.duration });
@@ -254,6 +256,7 @@ class Game {
     const D = this.D, W = this.W, P = W.player;
     if (this.player.mounted) this.player.mounted = false;
     if (c.kind === 'downed') { this.ui.downed(c.a); return; }
+    if (c.kind === 'tier') { this.ui.notify(this.tiere.ausnehmen(c.tier)); this.klang.spiel('fleisch', null, 0.5, 0.8); return; }
     if (c.kind === 'steal') {
       const r = pickpocket(D, W, c.a.e.id, this.detect || 0);
       if (r.ok) { practice(W, 'stealth', 'steal'); this.ui.notify(r.copper ? 'Gestohlen: ' + r.copper + ' Kupfer' : 'Leere Taschen'); }
@@ -299,7 +302,7 @@ class Game {
       const s = D.locationById.get('sewer');
       this.player.underground = false; this.player.f.x = s.x_m + 2; this.player.f.y = s.y_m + 2; W.player.location = 'sewer';
     }
-    this.player.z = this.player.groundAt(this.player.f.x, this.player.f.y);
+    this.player.z = this.player.groundAt(this.player.f.x, this.player.f.y); this.klang.spiel('eisentor', null, 0.7);
     this.actors.clear();
     this.enterLocation(W.player.location);
   }
@@ -507,7 +510,8 @@ class Game {
       const px = from.x + dx / L * t, py = from.y + dy / L * t, ph = from.h + dh / L * t;
       if (Math.hypot(a.f.x - px, a.f.y - py) < 0.6 && Math.abs(this.terrain.height(a.f.x, a.f.y) + 1.1 - ph) < 1.1 && t < bt) { bt = t; best = a; }
     }
-    const end = best ? { x: best.f.x, y: best.f.y, h: this.terrain.height(best.f.x, best.f.y) + 1.1 } : { x: from.x + dx / L * 60, y: from.y + dy / L * 60, h: from.h + dh / L * 60 };
+    const wild = this.tiere.schuss(from, { x: dx / L, y: dy / L, h: dh / L }), jagd = wild && wild.t < bt && !this.world.segmentBlocked(from.x, from.y, from.h, wild.a.x, wild.a.y, this.terrain.height(wild.a.x, wild.a.y) + wild.a.hoch + wild.a.r * 0.6); if (jagd) { best = null; this.tiere.treffe(wild.a, hit.base); }
+    const end = jagd ? { x: wild.a.x, y: wild.a.y, h: this.terrain.height(wild.a.x, wild.a.y) + wild.a.hoch + wild.a.r * 0.6 } : best ? { x: best.f.x, y: best.f.y, h: this.terrain.height(best.f.x, best.f.y) + 1.1 } : { x: from.x + dx / L * 60, y: from.y + dy / L * 60, h: from.h + dh / L * 60 };
     if (best && this.world.segmentBlocked(from.x, from.y, from.h, end.x, end.y, end.h)) best = null; // echte Sichtlinie
     const g = new THREE.BufferGeometry().setFromPoints([toV(from.x, from.y, from.h), toV(end.x, end.y, end.h)]);
     const line = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0xffe0a0 }));
@@ -532,7 +536,7 @@ class Game {
     const self = ['ward', 'heal', 'defense', 'blood_boost'].includes(sp.id) && (!target || this.actors.hostileToPlayer(target) || (sp.id === 'heal' && target.f.hp >= target.f.hpMax && f.hp < f.hpMax)); // Heilung nicht an Unverletzte verschwenden
     const r = applySpell(D, f, cast, self ? null : target && target.f, now, { los });
     if (!r.ok) this.ui.notify({ target: 'Kein gültiges Ziel', no_revival: 'Heilung belebt nicht wieder' }[r.why] || 'Zauber ohne Wirkung');
-    else { this.ui.notify(sp.name + ' gewirkt'); practice(this.W, 'magic', sp.id); if (r.hit && target) { target.lastHitByPlayer = true; this.hitFx(target.f, r.hit); this.onPlayerHitNpc(target, r.hit); } this.training('cast'); }
+    else { this.klang.zauber(sp.id, self || !target ? null : target.f); this.ui.notify(sp.name + ' gewirkt'); practice(this.W, 'magic', sp.id); if (r.hit && target) { target.lastHitByPlayer = true; this.hitFx(target.f, r.hit); this.onPlayerHitNpc(target, r.hit); } this.training('cast'); }
   }
   useItem(k) {
     const W = this.W, P = W.player, f = this.player.f;
@@ -591,7 +595,7 @@ class Game {
       for (const [uid, type] of tacticalStep(W, this.now, false)) if (uid === 'retinue') { const inv = { move: 'follow', hold: 'hold', attack: 'attack', retreat: 'retreat' }; W.player.retinueOrder = inv[type] || 'follow'; this.ui.notify('Gefolge: ' + ({ follow: 'folgt', hold: 'hält die Stellung', attack: 'greift an', retreat: 'zieht sich zu dir zurück' }[W.player.retinueOrder])); }
       advanceTime(D, W, dt * TIME_SCALE);
       this.player.update(dt, this.now, this.input);
-      this.actors.update(dt, this.now);
+      this.actors.update(dt, this.now); this.tiere.update(dt, this.now);
       const f = this.player.f;
       W.player.pos = { x: f.x, y: f.y, z: this.player.z };
       // Ort bestimmen

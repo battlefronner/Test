@@ -44,8 +44,8 @@ export function hunt(D, W, loc, animalId) {
   const a = D.raw.ecology.animals.find((x) => x.id === animalId);
   if (!pop || !a || !(pop[animalId] > 0)) return { ok: false, why: 'Keine Tiere dieser Art hier' };
   pop[animalId]--;
-  W.player.inventory[a.loot] = (W.player.inventory[a.loot] || 0) + 1;
-  return { ok: true, item: a.loot };
+  if (a.loot) W.player.inventory[a.loot] = (W.player.inventory[a.loot] || 0) + 1; // Igel, Biber, Frosch und Kroete geben nichts her
+  return { ok: true, item: a.loot || null };
 }
 export const plantsAt = (D, W, loc) => Object.entries((W.ecology && W.ecology.plants[loc]) || {}).map(([id, st]) => ({ ...D.raw.ecology.plants.find((x) => x.id === id), ...st }));
 export const animalsAt = (D, W, loc) => Object.entries((W.ecology && W.ecology.animals[loc]) || {}).map(([id, n]) => ({ ...D.raw.ecology.animals.find((x) => x.id === id), count: n }));

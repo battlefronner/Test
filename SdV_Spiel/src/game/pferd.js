@@ -1,7 +1,7 @@
 // Reitpferd: weich verbundener Koerper aus Querschnitten, gegliederte Beine, Maehne, Schweif, Sattelzeug. Blickrichtung -z.
 const THREE = window.THREE;
 /** Schlauch durch Ringe [x, y, z, halbeBreite, halbeHoehe, neigung] */
-function schlauch(R, n = 14) {
+export function schlauch(R, n = 14) {
   const P = [], I = []; const w = R.length; R.forEach(([x, y, z, b, h, a = 0]) => { for (let i = 0; i < n; i++) { const t = i / n * 6.2832, u = Math.sin(t) * h, s = Math.cos(t) * b; P.push(x + s, y + u * Math.cos(a), z + u * Math.sin(a)); } });
   for (let k = 0; k < w - 1; k++) for (let i = 0; i < n; i++) { const a = k * n + i, b = k * n + (i + 1) % n; I.push(a, a + n, b, b, a + n, b + n); }
   const m0 = P.length / 3; P.push(...R[0].slice(0, 3), ...R[w - 1].slice(0, 3)); for (let i = 0; i < n; i++) { I.push(m0, i, (i + 1) % n); I.push(m0 + 1, (w - 1) * n + (i + 1) % n, (w - 1) * n + i); }

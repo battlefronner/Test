@@ -1,5 +1,6 @@
 // Figuren mit Skelett (assets/chars, CC0 Quaternius, gebaut mit tools/assets/chars.mjs).
 // Eine Person = ein Netz + ein Material (Atlas); Waffe und Schild haengen an den Handknochen.
+import { fluegel, zyklopenauge } from './gebein.js';
 import { GLTFLoader } from './lib/GLTFLoader.js';
 const THREE = window.THREE;
 const BASE = new URL('../../assets/', import.meta.url).href;
@@ -117,12 +118,18 @@ function figMat(o) {
 
 // ---------------------------------------------------------------- Netze und Skelett
 const geoCache = new Map();
+/** Das Schulterstueck gibt es im Quellmodell nur links: gespiegelt ergaenzen */
+function paar(name) {
+  const k = name + '*'; if (FIG.teile[k]) return FIG.teile[k]; const t = FIG.teile[name]; if (!t) return null; const N = FIG.names, tausch = N.map((n) => { const m = n.replace(/_([lr])$/, (_, s) => (s === 'l' ? '_r' : '_l')), i = N.indexOf(m); return i < 0 ? N.indexOf(n) : i; });
+  const dop = (a, f, C) => { const o = new C(a.length * 2); o.set(a); o.set(a.map(f), a.length); return o; }, um = (I) => { const o = new Uint16Array(I.length * 2); o.set(I); for (let i = 0; i < I.length; i += 3) { o[I.length + i] = I[i] + t.n; o[I.length + i + 1] = I[i + 2] + t.n; o[I.length + i + 2] = I[i + 1] + t.n; } return o; };
+  return (FIG.teile[k] = { n: t.n * 2, pos: dop(t.pos, (v, i) => (i % 3 ? v : -v), Float32Array), nor: dop(t.nor, (v, i) => (i % 3 ? v : -v), Int8Array), uv: dop(t.uv, (v) => v, Uint16Array), j: dop(t.j, (v) => tausch[v], Uint8Array), w: dop(t.w, (v) => v, Uint8Array), z: dop(t.z, (v) => v, Uint8Array), idx: um(t.idx), fern: um(t.fern) });
+}
 export function geometry(teile, fern) {
   const key = teile.join('+') + (fern ? '!' : ''); if (geoCache.has(key)) return geoCache.get(key);
-  const L = teile.map((t) => FIG.teile[t]).filter(Boolean), n = L.reduce((s, t) => s + t.n, 0), ni = L.reduce((s, t) => s + (fern ? t.fern : t.idx).length, 0);
+  const L = teile.map((t) => (/schulter/.test(t) ? paar(t) : FIG.teile[t])).filter(Boolean), n = L.reduce((s, t) => s + t.n, 0), ni = L.reduce((s, t) => s + (fern ? t.fern : t.idx).length, 0);
   const A = { pos: new Float32Array(n * 3), nor: new Int8Array(n * 3), uv: new Uint16Array(n * 2), j: new Uint8Array(n * 4), w: new Uint8Array(n * 4), z: new Uint8Array(n) }, idx = new Uint16Array(ni);
   let v = 0, i = 0;
-  L.forEach((t, k) => { A.pos.set(t.pos, v * 3); A.nor.set(t.nor, v * 3); A.uv.set(t.uv, v * 2); A.j.set(t.j, v * 4); A.w.set(t.w, v * 4); A.z.set(/kapuze|schulter/.test(teile[k]) ? t.z.map((x) => x || 5) : t.z, v); const I = fern ? t.fern : t.idx; for (let q = 0; q < I.length; q++) idx[i++] = I[q] + v; v += t.n; });
+  L.forEach((t, k) => { A.pos.set(t.pos, v * 3); A.nor.set(t.nor, v * 3); A.uv.set(t.uv, v * 2); A.j.set(t.j, v * 4); A.w.set(t.w, v * 4); A.z.set(/kapuze|schulter/.test(teile[k]) ? t.z.map((x) => x || (/schulter/.test(teile[k]) && teile.some((q) => /brust/.test(q)) ? 3 : 5)) : t.z, v); const I = fern ? t.fern : t.idx; for (let q = 0; q < I.length; q++) idx[i++] = I[q] + v; v += t.n; });
   const g = new THREE.BufferGeometry(), at = (name, a, s, norm) => g.setAttribute(name, new THREE.BufferAttribute(a, s, norm));
   at('position', A.pos, 3); at('normal', A.nor, 3, true); at('uv', A.uv, 2, true); at('skinIndex', A.j, 4); at('skinWeight', A.w, 4, true); at('zone', A.z, 1); g.setIndex(new THREE.BufferAttribute(idx, 1));
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.6); geoCache.set(key, g); return g;
@@ -159,9 +166,9 @@ export function makeFigure(o) {
   if (w) { const left = o.weapon === 'bow', B = left ? gl : gr, H = left ? h.bones.hl : h.bones.hr; w.quaternion.copy(B.q); if (left) w.rotateY(Math.PI / 2); w.position.copy(B.pos); w.position.addScaledVector(B.z, left ? 0.03 : -0.03); H.add(w); h.weapon = w; w.traverse((x) => x.isMesh && meshes.push(x)); }
   if (o.shield && o.shield !== 'none') { const s = makeShield(o.shield, o.zweit); s.quaternion.copy(gl.q); s.position.copy(gl.pos); h.bones.hl.add(s); h.schild = s; s.traverse((x) => x.isMesh && meshes.push(x)); if (SHIELD.rot) { s.rotateX(SHIELD.rot[0]); s.rotateY(SHIELD.rot[1]); s.rotateZ(SHIELD.rot[2]); s.translateZ(SHIELD.z); s.translateY(SHIELD.y); } }
   if (o.helm) { const k = makeHelmet(o.helm, o.helmFarbe); h.bones.head.add(k); k.traverse((x) => x.isMesh && meshes.push(x)); }
-  if (o.auge) { const e = mesh(G.ey = G.ey || new THREE.SphereGeometry(0.034, 14, 10), M.ew = M.ew || new THREE.MeshStandardMaterial({ color: 0xcfc4a8, roughness: 0.25 }), h.bones.head, 0, 0.135, 0.108); mesh(G.pu = G.pu || new THREE.SphereGeometry(0.018, 10, 8), M.pu = M.pu || new THREE.MeshStandardMaterial({ color: 0x1a0e06, roughness: 0.2 }), e, 0, 0, 0.02); mesh(G.bd = G.bd || new THREE.TorusGeometry(0.112, 0.022, 6, 18, 2.2), M.hd = M.hd || new THREE.MeshStandardMaterial({ color: 0x6a4a38, roughness: 0.9 }), h.bones.head, 0, 0.17, 0.008).rotation.set(-Math.PI / 2, 0, -Math.PI / 2 - 1.1 + Math.PI); }
+  if (o.auge) h.bones.head.add(zyklopenauge(o.haut));
   if (o.glut) for (const x of [-0.031, 0.031]) { const e = mesh(G.gl = G.gl || new THREE.SphereGeometry(0.0085, 8, 6), new THREE.MeshBasicMaterial({ color: o.glut }), h.bones.head, x, 0.112, 0.105); e.castShadow = false; }
-  if (o.fluegel) for (const k of [-1, 1]) { const w = mesh(shape('fl', [[0, 0], [0.35, 0.45], [0.95, 0.7], [1.15, 0.45], [1.05, 0.05], [0.85, -0.25], [0.65, -0.55], [0.4, -0.75], [0.15, -0.5]], 0.01, 0.012), M.fl = M.fl || new THREE.MeshStandardMaterial({ color: 0xe8e2d0, roughness: 0.7, emissive: 0x4a4028 }), h.bones.spine, k * 0.06, 0.12, -0.14); w.scale.x = k; w.rotation.y = k * 0.45; }
+  if (o.fluegel) { h.fluegel = fluegel(); for (const w of h.fluegel) { w.position.set(w.userData.k * 0.06, 0.12, -0.12); h.bones.spine.add(w); } }
   g.scale.setScalar(o.scale || 1); h.scale = o.scale || 1;
   play(h, o.hunch ? 'ztstehen' : 'stehen', { t: Math.random() * 2, fade: 0 }); h.mixer.update(0.01);
   return h;

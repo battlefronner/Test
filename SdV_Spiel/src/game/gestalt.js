@@ -1,5 +1,6 @@
 // Uebersetzt Profile (Fraktion, Rolle, Ruestung, Waffe, Koerperart) in Figuren und Kampfzustaende in Bewegungen.
 // Farben/Silhouetten sind Umsetzungsentscheidungen (10_ART), keine Canon-Aussagen; keine Wappen, keine neuen Wesen.
+import { starr, kriegsmaschine } from './gebein.js';
 import { FIG, makeFigure, geometry, play, setBlut, setNaehe, tick } from './figuren.js';
 const THREE = window.THREE;
 const hash = (s) => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0) / 4294967296; };
@@ -26,6 +27,7 @@ export function optionen(e, p, look) {
     var kopfhelm = helm;
   }
   const vary = (c, k) => { const q = new THREE.Color(c), hsl = {}; q.getHSL(hsl); q.setHSL(hsl.h + (r(k) - 0.5) * 0.03, hsl.s * (0.75 + r(k + 's') * 0.4), Math.max(0.05, Math.min(0.82, hsl.l * (0.8 + r(k + 'l') * 0.45)))); return q.getHex(); };
+  if (/Blut-Berserker/.test(role)) look = { ...look, cloth: 0x2a0c0a, accent: 0x200503 };
   const zivil = armor === 'cloth' && !caster, S = zivil ? vary([look.cloth, 0x7a6a50, 0x5a5a4a, 0x6a4a3a, 0x4a5058][Math.floor(r('stoff') * 5)], 'a') : vary(look.cloth, 'a');
   return { form, teile, stoff: S, zweit: look.accent, haut: undead ? [0x8e9a74, 0x9a9a8a, 0x7c8a70][Math.floor(r('u') * 3)] : SKIN[Math.floor(r('haut') * SKIN.length)], haar: HAIR[Math.floor(r('hf') * HAIR.length)], helm: kopfhelm || null, helmFarbe: look.helmet ? look.accent : null,
     stahl: p.faction_id === 9 ? 0x2c2426 : p.faction_id === 5 ? 0x8e939c : p.faction_id === 14 ? 0x8a7040 : p.faction_id === 4 ? 0x4e5156 : null, weapon: e.weapon || p.weapon_id, shield: e.shield || p.shield_id, scale: (p.height_m || 1.8) / 1.8 * (0.96 + r('gr') * 0.07), eisen: construct, dreck: undead ? 1 : zivil ? 0.7 : 0.45,
@@ -33,25 +35,22 @@ export function optionen(e, p, look) {
 }
 
 // Kriegsmaschinen ohne Menschengestalt (Balliste, Skorpion, Ramme): Rahmen, Laeufe, Waffe
-export function maschine(p, look) {
-  const g = new THREE.Group(), root = new THREE.Group(); g.add(root); const k = (p.height_m || 1.8) / 1.8, meshes = [], legs = [];
-  const fe = new THREE.MeshStandardMaterial({ color: 0x5a544e, roughness: 0.5, metalness: 0.8 }), ho = new THREE.MeshStandardMaterial({ color: 0x4a3424, roughness: 0.85 }), glow = new THREE.MeshBasicMaterial({ color: 0xff8a30 });
-  const add = (geo, m, x, y, z, par = root) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; par.add(o); meshes.push(o); return o; }, B = (a, b, c) => new THREE.BoxGeometry(a, b, c), C = (a, b, h, n = 12) => new THREE.CylinderGeometry(a, b, h, n);
-  add(B(0.7, 0.32, 1.3), fe, 0, 0.95, 0); add(B(0.62, 0.2, 1.1), ho, 0, 1.18, 0); add(C(0.2, 0.24, 0.3), fe, 0, 1.3, -0.45); for (const x of [-0.08, 0.08]) add(new THREE.SphereGeometry(0.035, 8, 6), glow, x, 1.02, 0.67);
-  for (const x of [-0.42, 0.42]) for (const z of [-0.5, 0, 0.5]) { const L = new THREE.Group(); L.position.set(x, 0.95, z); root.add(L); add(B(0.1, 0.5, 0.12), fe, x * 0.35, -0.2, 0, L).rotation.z = x > 0 ? 0.5 : -0.5; add(C(0.05, 0.03, 0.62, 7), fe, x * 0.68, -0.64, 0, L); legs.push(L); }
-  if (p.weapon_id === 'ram') { const r = add(C(0.17, 0.17, 1.7), ho, 0, 1.45, 0.3); r.rotation.x = Math.PI / 2; const s = add(new THREE.ConeGeometry(0.24, 0.45, 8), fe, 0, 1.45, 1.35); s.rotation.x = Math.PI / 2; }
-  else { const st = add(B(0.12, 0.12, 1.5), ho, 0, 1.55, 0.3); st.userData.arm = true; for (const x of [-1, 1]) { const a = add(B(0.75, 0.08, 0.09), fe, x * 0.4, 1.58, 0.85); a.rotation.y = x * 0.45; } add(C(0.02, 0.02, 1.3, 6), fe, 0, 1.64, 0.4).rotation.x = Math.PI / 2; }
-  g.scale.setScalar(k); return { group: g, root, meshes, legs, real: true, maschine: true, phase: 0, hunch: false };
+export function maschine(p) {
+  const art = p.weapon_id === 'ram' ? 'ramme' : /Skorpion/.test(p.name) ? 'skorpion' : 'kaenguru'; // Eigenhoehe der Netze: Kaenguru 1.75, Skorpion 1.75, Ramme 1.7
+  return kriegsmaschine(art, (p.height_m || 1.8) / 1.75);
 }
+/** Koerper aus starren Teilen statt Menschennetz */
+export function starrArt(e, p) { const r = e.role || p.name || ''; if (/Skelett/.test(r)) return 'knochen'; if (p.body_kind !== 'construct') return null; if (/Inkasso-Golem/.test(r)) return 'inkasso'; if (/Golem/.test(r)) return /Torwächter/.test(r) ? 'tor' : 'stein'; return /Titan|Mech/.test(r) ? 'titan' : 'blech'; }
 export function makePerson(e, p, look) {
   if (['ballista', 'ram'].includes(p.weapon_id)) return maschine(p, look);
-  const o = optionen(e, p, look), h = makeFigure(o); h.grundblut = o.blut; setBlut(h, o.blut); return h;
+  const o = optionen(e, p, look), art = starrArt(e, p), h = makeFigure(art ? { ...o, glut: null, hunch: false } : o); if (art) { starr(h, art, art === 'knochen' ? 0x9ad0a0 : o.glut); h.grundblut = 0; return h; } h.grundblut = o.blut; setBlut(h, o.blut); return h;
 }
 
 const FERN = new Set(['bow', 'crossbow', 'arquebus', 'musket', 'shieldmusket', 'sling', 'ballista']), STANGE = new Set(['spear', 'pike', 'halberd', 'glaive', 'staff']), ZWEI = new Set(['greatsword', 'flamberge', 'hammer']);
 /** s: {v: Tempo m/s, crouch, sprint, luft, mounted, kampf, routine} */
 export function bewege(h, f, s, dt, dist) {
-  if (h.maschine) { h.phase += dt * s.v * 5; h.legs.forEach((l, i) => { l.rotation.x = s.v > 0.1 ? Math.sin(h.phase + i * 2.1) * 0.4 : 0; }); h.root.rotation.z = f.state === 'downed' ? Math.min(1.2, (h.root.rotation.z || 0) + dt * 2) : 0; h.root.position.z = f.state === 'active' ? 0.3 : 0; return; }
+  if (h.maschine) { h.uhr = (h.uhr || 0) + dt; if (f.state !== 'downed') h.bewegeM(dt, s.v, f.state === 'active', h.uhr); h.root.rotation.z = f.state === 'downed' ? Math.min(1.2, (h.root.rotation.z || 0) + dt * 2) : 0; return; }
+  if (h.fluegel) { h.uhr = (h.uhr || 0) + dt; const a = Math.sin(h.uhr * 1.6) * 0.07 + (s.kampf || s.luft ? 0.12 : -0.28); for (const q of h.fluegel) q.rotation.y = q.userData.k * a; }
   if (dist !== undefined) setNaehe(h, dist);
   const w = h.weaponId || 'fists', st = f.state, neu = h.st !== st || (st === 'windup' && f.t < h.stT); h.stT = f.t; h.st = st;
   if (f.hpMax) { const b = Math.max(h.grundblut || 0, Math.min(1, (1 - f.hp / f.hpMax) * 1.05)); if (Math.abs(b - (h.blut || 0)) > 0.03) { h.blut = b; setBlut(h, b); } }
@@ -83,13 +82,21 @@ export function bewege(h, f, s, dt, dist) {
   else if (st === 'stagger') { if (neu) beide(f.staggerFor > 0.8 ? 'umgeworfen' : h.kombo ? 'treffer' : 'treffer2', { once: true, neu: true, fade: 0.05, dauer: Math.max(0.35, f.staggerFor || 0.4) }); }
   else if (st === 'reload') { if (neu) ober('laden', { once: false, neu: true, fade: 0.15, rate: 0.9 }); }
   else if (st === 'cast') { if (neu) ober('zauber', { once: true, neu: true, fade: 0.1, dauer: Math.max(0.4, (f.cast && f.cast.spell.cast_s) || 0.6) }); }
-  else { akt = false; if (FERN.has(w) && s.kampf && !h.hunch) ober('zielen', { fade: 0.2 }); else if (s.kampf && !geht && !h.hunch) ober(w === 'fists' ? 'kampf' : h.schild ? 'schild' : 'kampf', { fade: 0.2 }); else if (s.kampf && h.schild) ober('schild', { fade: 0.25 }); else if (h.schild && geht && v > 5) ober('laufen', { rate: 1.3 }); else ober(bein[0], { rate: bein[1], fade: 0.2 }); }
+  else { akt = false; if (FERN.has(w) && s.kampf && !h.hunch) ober('zielen', { fade: 0.2 }); else if (s.kampf && !geht && !h.hunch) ober(w === 'fists' ? 'kampf' : h.schild ? 'schild' : 'kampf', { fade: 0.2 }); else if (s.kampf && h.schild) ober('schild', { fade: 0.25 }); else ober(bein[0], { rate: bein[1], fade: 0.2 }); }
   h.st0 = st;
   // Bein-Ablauf beim Stehen waehrend einer Aktion nicht ueberschreiben
   if (akt && voll && h.schlag && (st === 'windup' || st === 'active' || st === 'recovery') && h.angriff) play(h, h.angriff, { lage: 'u', once: true });
   // Schusswaffen im Anschlag nach vorn, sonst getragen
   if (h.weapon && FERN.has(w) && w !== 'bow' && w !== 'sling') { const z = s.kampf && st !== 'reload' ? 1 : 0; h.ziel = (h.ziel || 0) + (z - (h.ziel || 0)) * Math.min(1, dt * 8); if (!h.q0) h.q0 = h.weapon.quaternion.clone(); h.weapon.quaternion.copy(h.q0).multiply(Q.setFromAxisAngle(Z, -h.ziel * Math.PI / 2)); }
   tick(h, dt);
+  if (h.schild) trage(h, s.kampf || st === 'block' || st === 'parry' || st === 'windup' || st === 'active' || st === 'recovery' ? 0 : 1, dt);
+}
+const TQ = new THREE.Quaternion(), TG = new THREE.Quaternion(), TS = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 2 - 0.25, 0)), TV = new THREE.Vector3();
+/** Getragener Schild: senkrecht aussen am Unterarm statt mit der Hand pendelnd; im Kampf wieder im Griff */
+function trage(h, ziel, dt) {
+  const S = h.schild; if (!S.userData.q) { S.userData.q = S.quaternion.clone(); S.userData.p = S.position.clone(); h.trag = ziel; } h.trag += (ziel - h.trag) * Math.min(1, dt * 7);
+  if (h.trag < 0.01) { S.quaternion.copy(S.userData.q); S.position.copy(S.userData.p); return; }
+  h.bones.hl.getWorldQuaternion(TQ).invert(); h.group.getWorldQuaternion(TG); TQ.multiply(TG); TV.set(0.09, 0.13, 0.02).applyQuaternion(TQ); S.position.copy(S.userData.p).lerp(TV, h.trag); S.quaternion.copy(S.userData.q).slerp(TQ.multiply(TS), h.trag);
 }
 const Q = new THREE.Quaternion(), Z = new THREE.Vector3(0, 0, 1);
 export const fertig = () => FIG.ready;

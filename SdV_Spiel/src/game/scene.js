@@ -300,11 +300,28 @@ export class WorldScene {
         const sx = D_loc(this.D, 'sewer');
         const base = this.T.height(x, y) - 8;
         this.underground = { x, y, base, room: { minX: x - 8, maxX: x + 8, minY: y - 6, maxY: y + 6 }, canal: { from: sx, to: { x, y } } };
-        const ug = this.group(x, y, 120);
-        this.addBox(ug, x, y, 16, 12, 0.3, 0x2c2a28, { base: base - 0.3, solid: false });
-        for (const [w, d, dx, dy] of [[16, 0.5, 0, 6], [16, 0.5, 0, -6], [0.5, 12, 8, 0], [0.5, 12, -8, 0]]) this.addBox(ug, x + dx, y + dy, w, d, 4, 0x34302c, { base });
-        this.addBox(ug, x + 3, y + 2, 3, 1.2, 0.9, 0x5a3a2a, { base, solid: false }); // Werkbank
-        this.lampe(x, y, base + 3, 0xffa060, 1.2, 14);
+        const ug = this.group(x, y, 120), E = this.einrichtung, st = (m, dx, dy, ry = 0, k = 1, auf = 0) => E.stell(m, x + dx, base + auf, -(y + dy), ry, k), halt = (dx, dy, w, d, h) => this.colliders.push({ minX: x + dx - w / 2, maxX: x + dx + w / 2, minY: y + dy - d / 2, maxY: y + dy + d / 2, bottom: base, top: base + h });
+        this.addBox(ug, x, y, 16, 12, 0.3, 0x2c2a28, { base: base - 0.3, solid: false, role: 'platten' });
+        for (const [w, d, dx, dy] of [[17, 0.5, 0, 6.25], [17, 0.5, 0, -6.25], [0.5, 12, -8.25, 0], [0.5, 4.5, 8.25, 3.75], [0.5, 4.5, 8.25, -3.75]]) this.addBox(ug, x + dx, y + dy, w, d, 4.2, 0x34302c, { base });
+        halt(8.25, 0, 0.5, 3, 2.8); this.addBox(ug, x + 8.25, y, 0.5, 3, 1.4, 0x34302c, { base: base + 2.8 }); this.addBox(ug, x, y, 17, 13, 0.4, 0x2a2624, { base: base + 4.1 });
+        // Gurtboegen auf Wandpfeilern
+        this.satz(ug, x, y, (s, px, pz) => { const m = mat(0x3c3834), ei = mat(0x2a282a, 0.5, 'plain'), ho = mat(0x4a3222), haut = mat(0x5c4430, 0.85, 'plain');
+          for (const dx of [-4.2, 0, 4.2]) { for (const dz of [-5.7, 5.7]) s.box(m, 0.7, 2.5, 0.6, px + dx, base + 1.25, pz + dz); let a = null; for (let i = 0; i <= 12; i++) { const w = Math.PI * i / 12, q = [Math.cos(w) * 5.7, 2.4 + Math.sin(w) * 1.6]; if (a) s.box(m, 0.62, 0.42, Math.hypot(q[0] - a[0], q[1] - a[1]) + 0.1, px + dx, base + (q[1] + a[1]) / 2, pz + (q[0] + a[0]) / 2, 0, -Math.atan2(q[1] - a[1], q[0] - a[0])); a = q; } }
+          // Kanalstollen (3 m breit) hinter Eisengitter in der Ostwand
+          const w = mat(0x0c100d, 0.12, 'plain'); s.box(w, 9, 0.1, 3, px + 13, base - 0.45, pz); s.box(m, 9, 0.5, 4, px + 13, base - 0.95, pz); for (const e of [-1, 1]) s.box(m, 9, 4, 0.5, px + 13, base + 1.1, pz + e * 1.75); s.box(m, 9, 0.4, 4, px + 13, base + 2.95, pz); s.box(m, 0.4, 4, 4, px + 17.5, base + 1.1, pz); s.box(m, 0.5, 0.35, 3, px + 8.25, base - 0.15, pz);
+          for (let i = 0; i < 11; i++) s.box(ei, 0.05, 2.85, 0.05, px + 8.15, base + 1.4, pz - 1.4 + i * 0.28); for (const h of [0.5, 1.5, 2.5]) s.box(ei, 0.07, 0.07, 3, px + 8.15, base + h, pz);
+          // Treppe hinauf im Suedwesten
+          for (let i = 0; i < 9; i++) s.box(m, 0.36, 0.22 * (i + 1), 1.6, px - 5.0 - i * 0.34, base + 0.11 * (i + 1), pz + 5.1);
+          // Spannrahmen mit Haeuten an der Nordwand
+          for (const dx of [-6.2, -2.1, 2.1]) { for (const e of [-0.8, 0.8]) s.box(ho, 0.09, 2.1, 0.09, px + dx + e, base + 1.05, pz - 5.55, 0, -0.1); for (const h of [0.35, 1.95]) s.box(ho, 1.7, 0.09, 0.09, px + dx, base + h, pz - 5.5 - (h - 1) * 0.1, 0, -0.1); s.box(haut, 1.25, 1.35, 0.025, px + dx, base + 1.15, pz - 5.55, 0, -0.1); s.box(haut, 0.8, 1.55, 0.024, px + dx, base + 1.15, pz - 5.55, 0, -0.1); }
+          // Stange mit Haken und Ketten ueber der Werkbank, Rinne im Boden, Werkzeug
+          s.box(ei, 3.4, 0.06, 0.06, px + 3, base + 2.7, pz - 2); for (let i = 0; i < 6; i++) { const q = px + 1.6 + i * 0.56; s.box(ei, 0.02, 0.5 + (i % 3) * 0.15, 0.02, q, base + 2.45 - (i % 3) * 0.07, pz - 2); s.box(ei, 0.09, 0.025, 0.025, q + 0.03, base + 2.2 - (i % 3) * 0.14, pz - 2); s.box(ei, 0.025, 0.09, 0.025, q + 0.07, base + 2.24 - (i % 3) * 0.14, pz - 2); }
+          for (const e of [-1.5, 1.5]) s.box(ei, 0.03, 1.4, 0.03, px + 3 + e, base + 3.4, pz - 2); s.box(ei, 12, 0.02, 0.22, px + 2, base + 0.005, pz); for (let i = 0; i < 5; i++) { s.box(ei, 0.05, 0.012, 0.3, px + 2 + i * 0.4, base + 0.915, pz - 2.1, 0.3 - i * 0.2); s.box(ho, 0.045, 0.03, 0.14, px + 2 + i * 0.4, base + 0.92, pz - 1.9, 0.3 - i * 0.2); } });
+        this.addBox(ug, x + 3, y + 2, 3, 1.2, 0.1, 0x5a3a2a, { base: base + 0.8, solid: false }); for (const e of [-1.35, 1.35]) this.addBox(ug, x + 3 + e, y + 2, 0.16, 1, 0.8, 0x4a3020, { base, solid: false }); halt(3, 2, 3, 1.2, 0.9); halt(-6.6, -5.1, 2.9, 1.7, 2);
+        for (const [dx, dy, k] of [[7.3, 5.3, 1], [6.5, 5.4, 0.9], [7.3, 4.4, 0.95], [-7.4, 3.2, 1]]) { st('fass', dx, dy, dx * 3, k); halt(dx, dy, 0.7, 0.7, 0.9); }
+        st('regal', -7.55, 0.6, Math.PI / 2); halt(-7.6, 0.6, 0.6, 1.4, 2); st('regal', 4.6, 5.65, 0); halt(4.6, 5.65, 1.4, 0.6, 2); st('kiste', 6.9, -5.2, 0.2); halt(6.9, -5.2, 0.8, 0.5, 0.4); st('kiste', 5.9, -5.35, -0.15); st('eimer', 1.2, 3.1); st('eimer', 4.9, 1.1, 1); st('hocker', 3.2, 0.8); st('tisch', -7.2, -1.8, Math.PI / 2); halt(-7.2, -1.8, 0.9, 1.4, 0.8); st('laterne', -7.2, -1.8, 0.5, 0.8, 0.8); st('laterne', 4.2, 2.2, 2, 0.8, 0.9);
+        st('feuerstelle', -1.2, 4.2, 0, 0.8); halt(-1.2, 4.2, 1.1, 1.1, 0.5); for (const [e, f, q] of [[0, 0, 0.8], [0.14, 0.1, 0.55], [-0.13, 0.05, 0.5]]) this.flammen.push([x - 1.2 + e, base + 0.05, y + 4.2 + f, q, false]);
+        this.lampe(x - 1.2, y + 4, base + 1.1, 0xff7a30, 2, 13); this.lampe(x + 4.2, y + 2.2, base + 1.5, 0xffa050, 1.4, 10); this.lampe(x - 7, y - 1.8, base + 1.4, 0xffa050, 1.2, 9); this.lampe(x + 10, y, base + 1.6, 0x7a9a80, 0.7, 9);
         this.interactables.push({ id: 'schinder_stairs', kind: 'stairs', x: x - 6, y: y - 4, h: base + 0.6, label: 'Treppe hinauf (Kanaleingang)', data: { to: 'sewer' } });
         break;
       }
