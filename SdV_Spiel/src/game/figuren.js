@@ -1,0 +1,185 @@
+// Figuren mit Skelett (assets/chars, CC0 Quaternius, gebaut mit tools/assets/chars.mjs).
+// Eine Person = ein Netz + ein Material (Atlas); Waffe und Schild haengen an den Handknochen.
+import { GLTFLoader } from './lib/GLTFLoader.js';
+const THREE = window.THREE;
+const BASE = new URL('../../assets/', import.meta.url).href;
+
+export const FIG = { ready: false, rigs: {}, teile: {}, clips: {}, atlas: null, gear: {}, tier: {} };
+
+export async function loadFiguren(onStep = () => {}) {
+  const [meta, bin, atlas] = await Promise.all([
+    fetch(BASE + 'chars/figuren.json').then((r) => r.json()), fetch(BASE + 'chars/figuren.bin').then((r) => r.arrayBuffer()),
+    new Promise((ok, no) => new THREE.TextureLoader().load(BASE + 'chars/atlas.jpg', ok, undefined, no))]);
+  atlas.flipY = false; atlas.encoding = THREE.sRGBEncoding; atlas.anisotropy = 4; FIG.atlas = atlas;
+  const T = { pos: Float32Array, nor: Int8Array, uv: Uint16Array, j: Uint8Array, w: Uint8Array, z: Uint8Array, idx: Uint16Array, fern: Uint16Array };
+  for (const [n, t] of Object.entries(meta.teile)) { const o = { n: t.n }; for (const k in T) o[k] = new T[k](bin, t[k][0], t[k][1]); FIG.teile[n] = o; }
+  FIG.rigs = meta.rigs; FIG.names = meta.rigs.m.names;
+  for (const [n, c] of Object.entries(meta.clips)) FIG.clips[n] = { ...c, q: new Int16Array(bin, c.q[0], c.q[1]), p: new Float32Array(bin, c.p[0], c.p[1]) };
+  FIG.pelvis = meta.animPelvis;
+  onStep(); await loadGear(); FIG.ready = true;
+}
+
+// ---------------------------------------------------------------- Ausruestung
+// Griffachse = +Y nach oben (Klinge), Ursprung im Griff. rot/off/scale bringen das jeweilige Modell dorthin.
+const GEARFILES = { estoc: { f: 'w_estoc' }, saebel: { f: 'w_saebel' }, dolch: { f: 'w_dolch' }, kolben: { f: 'w_kolben' }, hammer: { f: 'w_hammer' }, schild: { f: 'w_schild' } };
+async function loadGear() {
+  const L = new GLTFLoader();
+  await Promise.all(Object.entries(GEARFILES).map(([k, c]) => new Promise((ok) => L.load(BASE + 'models/' + c.f + '.glb', (g) => { FIG.gear[k] = g.scene; ok(); }, undefined, () => ok()))));
+}
+const M = {}; // einfache Metall/Holz-Materialien fuer selbst gebaute Waffen
+const steel = () => (M.s = M.s || new THREE.MeshStandardMaterial({ color: 0x7c7e84, roughness: 0.36, metalness: 0.88 }));
+const iron = () => (M.i = M.i || new THREE.MeshStandardMaterial({ color: 0x4c4c50, roughness: 0.55, metalness: 0.8 }));
+const wood = () => (M.w = M.w || new THREE.MeshStandardMaterial({ color: 0x4a3220, roughness: 0.8 }));
+const leather = () => (M.l = M.l || new THREE.MeshStandardMaterial({ color: 0x2c1e14, roughness: 0.9 }));
+const mesh = (geo, m, p, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; p.add(o); return o; };
+const G = {};
+function shape(name, pts, depth, bevel) { if (!G[name]) { const s = new THREE.Shape(); pts.forEach(([x, y], i) => (i ? s.lineTo(x, y) : s.moveTo(x, y))); G[name] = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 1 }); G[name].translate(0, 0, -depth / 2); } return G[name]; }
+const cyl = (name, a, b, h, n = 8) => (G[name] = G[name] || new THREE.CylinderGeometry(a, b, h, n));
+function blade(len, w, two) {
+  const g = new THREE.Group(), k = two ? 0.17 : 0.06;
+  mesh(shape('kl' + len, [[-w, 0], [-w * 0.72, len * 0.86], [0, len], [w * 0.72, len * 0.86], [w, 0]], 0.002, 0.004), steel(), g, 0, k + 0.03, 0);
+  mesh(shape('pa' + len, [[-0.1 - w, 0], [-0.1 - w, 0.025], [0, 0.012], [0.1 + w, 0.025], [0.1 + w, 0], [0, -0.012]], 0.016, 0.004), iron(), g, 0, k, 0);
+  mesh(cyl('gr' + two, 0.014, 0.016, two ? 0.3 : 0.15), leather(), g, 0, k - (two ? 0.16 : 0.08), 0); mesh(G.kn = G.kn || new THREE.SphereGeometry(0.026, 10, 8), iron(), g, 0, k - (two ? 0.33 : 0.18), 0);
+  return g;
+}
+const TIP = { spear: [[-0.03, 0], [-0.045, 0.07], [0, 0.3], [0.045, 0.07], [0.03, 0]], pike: [[-0.02, 0], [-0.025, 0.05], [0, 0.26], [0.025, 0.05], [0.02, 0]], halberd: [[-0.03, -0.22], [-0.05, 0], [0, 0.34], [0.04, 0.02], [0.2, 0.08], [0.24, -0.1], [0.18, -0.26], [0.03, -0.16]], glaive: [[-0.02, 0], [-0.03, 0.4], [0.02, 0.52], [0.075, 0.3], [0.05, 0]] };
+function makeWeapon(id) {
+  const g = new THREE.Group(); g.userData.kind = id;
+  if (id === 'sword') g.add(blade(0.82, 0.026, false));
+  else if (id === 'greatsword' || id === 'flamberge') g.add(blade(1.2, 0.034, true));
+  else if (id === 'rapier' && FIG.gear.estoc) g.add(fit('estoc')); else if (id === 'sabre' && FIG.gear.saebel) g.add(fit('saebel'));
+  else if (id === 'rapier' || id === 'sabre') g.add(blade(0.9, 0.018, false));
+  else if (id === 'knife') { if (FIG.gear.dolch) g.add(fit('dolch')); else g.add(blade(0.26, 0.018, false)); }
+  else if (TIP[id] || id === 'staff') { const L = id === 'pike' ? 3.6 : id === 'staff' ? 1.8 : 2.2; mesh(cyl('st' + L, 0.015, 0.018, L, 7), wood(), g, 0, L * 0.18, 0); const top = L * 0.68; if (id === 'staff') mesh(cyl('sk', 0.024, 0.02, 0.1, 7), iron(), g, 0, top, 0); else { mesh(shape(id, TIP[id], 0.004, 0.006), steel(), g, 0, top + (id === 'halberd' ? 0.1 : 0), 0); mesh(cyl('tl', 0.021, 0.021, 0.16, 7), iron(), g, 0, top - 0.04, 0); } }
+  else if (id === 'club') { if (FIG.gear.kolben) g.add(fit('kolben')); else mesh(cyl('kn', 0.045, 0.018, 0.65), wood(), g, 0, 0.25, 0); }
+  else if (id === 'hammer') { mesh(cyl('hs', 0.018, 0.02, 0.9), wood(), g, 0, 0.28, 0); mesh(G.hk = G.hk || new THREE.BoxGeometry(0.2, 0.1, 0.1), iron(), g, 0, 0.7, 0); }
+  else if (id === 'axe') { mesh(cyl('as', 0.016, 0.019, 0.8), wood(), g, 0, 0.24, 0); mesh(shape('ax', [[0.0, -0.05], [0.0, 0.05], [0.11, 0.13], [0.16, 0.03], [0.14, -0.1], [0.09, -0.09]], 0.008, 0.006), steel(), g, 0.005, 0.55, 0); }
+  else if (id === 'bow') { const c = new THREE.QuadraticBezierCurve3(new THREE.Vector3(0, -0.72, 0.18), new THREE.Vector3(0, 0, -0.2), new THREE.Vector3(0, 0.72, 0.18)); mesh(G.bo = G.bo || new THREE.TubeGeometry(c, 16, 0.013, 6), wood(), g); mesh(cyl('se', 0.0025, 0.0025, 1.44, 4), leather(), g, 0, 0, 0.18); }
+  else if (['crossbow', 'arquebus', 'musket', 'bayonet', 'shieldmusket'].includes(id)) {
+    // Lauf zeigt entlang +Y (Griffachse), Schaft nach hinten
+    const L = id === 'crossbow' ? 0.65 : 1.15; mesh(shape('sc' + L, [[-0.02, -0.38], [0.075, -0.4], [0.05, -0.12], [0.025, 0], [0.022, L * 0.8], [-0.018, L * 0.8], [-0.02, 0]], 0.03, 0.006), wood(), g);
+    if (id === 'crossbow') { const c = new THREE.QuadraticBezierCurve3(new THREE.Vector3(-0.012, 0.32, -0.36), new THREE.Vector3(-0.012, 0.66, 0), new THREE.Vector3(-0.012, 0.32, 0.36)); mesh(G.ar = G.ar || new THREE.TubeGeometry(c, 14, 0.011, 5), iron(), g); mesh(cyl('as2', 0.0025, 0.0025, 0.72, 4), leather(), g, -0.02, 0.32, 0).rotation.x = Math.PI / 2; }
+    else { mesh(cyl('la', 0.012, 0.016, L, 9), iron(), g, -0.028, L * 0.45, 0); mesh(G.sl = G.sl || new THREE.BoxGeometry(0.045, 0.1, 0.02), iron(), g, 0, -0.02, 0.028); if (id !== 'arquebus' && id !== 'musket') mesh(shape('ba', [[-0.012, 0], [0, 0.34], [0.012, 0]], 0.003, 0.002), steel(), g, -0.05, L, 0); }
+  } else return null;
+  return g;
+}
+const FIT = {}; export const setFit = (k, v) => { FIT[k] = v; };
+function fit(k) { const o = FIG.gear[k].clone(true), c = FIT[k] || {}, g = new THREE.Group(); o.traverse((m) => { if (m.isMesh) m.castShadow = true; }); if (k === 'dolch' && o.children[1]) o.remove(o.children[1]); if (c.rot) o.rotation.set(...c.rot); if (c.off) o.position.set(...c.off); if (c.s) g.scale.setScalar(c.s); g.add(o); return g; }
+function makeShield(id, color) {
+  const g = new THREE.Group(); // Flaeche zeigt entlang +Z, Mitte im Griff
+  const m = new THREE.MeshStandardMaterial({ color, roughness: 0.7, metalness: 0.15 });
+  if (id === 'tower' || id === 'integrated') { const s = G.tw = G.tw || new THREE.CylinderGeometry(0.75, 0.75, 1.15, 10, 1, true, -0.38, 0.76); const o = mesh(s, m, g, 0, -0.05, -0.68); m.side = THREE.DoubleSide; m.metalness = 0.6; m.roughness = 0.45; for (const y of [-0.62, 0.52]) mesh(G.tr = G.tr || new THREE.TorusGeometry(0.75, 0.012, 5, 10, 0.76), iron(), g, 0, y, -0.68).rotation.set(Math.PI / 2, 0, Math.PI / 2 - 0.38); o.receiveShadow = true; }
+  else if (id === 'shield' && FIG.gear.schild) g.add(fit('schild'));
+  else { const r = id === 'buckler' ? 0.2 : 0.36; const o = mesh(cyl('rs' + r, r, r, 0.025, 20), wood(), g); o.rotation.x = Math.PI / 2; mesh(new THREE.TorusGeometry(r, 0.012, 6, 22), iron(), g); mesh(G.bu = G.bu || new THREE.SphereGeometry(0.075, 12, 6, 0, 7, 0, 1.4), steel(), g, 0, 0, 0.01).rotation.x = Math.PI / 2; }
+  return g;
+}
+function lathe(name, pts, n = 16) { return (G[name] = G[name] || new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), n)); }
+// Helme sitzen auf dem Kopfknochen (Ursprung Halsansatz des Kopfes, +Y nach oben, +Z Gesicht)
+function makeHelmet(kind, tint) {
+  const g = new THREE.Group(), s = tint ? new THREE.MeshStandardMaterial({ color: tint, roughness: 0.38, metalness: 0.85, side: THREE.DoubleSide }) : (M.h = M.h || new THREE.MeshStandardMaterial({ color: 0x66686e, roughness: 0.42, metalness: 0.85, side: THREE.DoubleSide }));
+  const Y = 0.12;
+  if (kind === 'huthelm') mesh(lathe('hu', [[0.001, 0.145], [0.05, 0.14], [0.09, 0.115], [0.118, 0.07], [0.126, 0.02], [0.128, 0], [0.185, -0.035], [0.19, -0.04]]), s, g, 0, Y + 0.02, 0.005).scale.z = 1.12;
+  else if (kind === 'nasal') { mesh(lathe('na', [[0.001, 0.19], [0.03, 0.165], [0.08, 0.12], [0.115, 0.06], [0.126, 0], [0.13, -0.025]]), s, g, 0, Y + 0.01, 0.005).scale.z = 1.12; mesh(G.nb = G.nb || new THREE.BoxGeometry(0.022, 0.1, 0.012), s, g, 0, Y - 0.05, 0.148); }
+  else if (kind === 'topf') { mesh(lathe('to', [[0.001, 0.15], [0.09, 0.14], [0.118, 0.12], [0.13, 0.02], [0.133, -0.02], [0.128, -0.13], [0.12, -0.17]]), s, g, 0, Y, 0.01).scale.z = 1.14; mesh(G.sh = G.sh || new THREE.BoxGeometry(0.17, 0.013, 0.01), M.b = M.b || new THREE.MeshBasicMaterial({ color: 0x050505 }), g, 0, Y + 0.005, 0.158); mesh(G.kr = G.kr || new THREE.BoxGeometry(0.02, 0.2, 0.012), iron(), g, 0, Y - 0.04, 0.16); mesh(G.kq = G.kq || new THREE.BoxGeometry(0.2, 0.02, 0.012), iron(), g, 0, Y + 0.022, 0.15); }
+  return g;
+}
+
+// ---------------------------------------------------------------- Material
+const NOISE = `float fh(vec3 p){ p=fract(p*0.3183099+.1); p*=17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
+float fn(vec3 x){ vec3 i=floor(x),f=fract(x); f=f*f*(3.0-2.0*f); return mix(mix(mix(fh(i),fh(i+vec3(1,0,0)),f.x),mix(fh(i+vec3(0,1,0)),fh(i+vec3(1,1,0)),f.x),f.y),mix(mix(fh(i+vec3(0,0,1)),fh(i+vec3(1,0,1)),f.x),mix(fh(i+vec3(0,1,1)),fh(i+vec3(1,1,1)),f.x),f.y),f.z); }`;
+function figMat(o) {
+  const m = new THREE.MeshStandardMaterial({ map: FIG.atlas, roughness: 0.86, metalness: 0 });
+  const u = m.userData.u = { uStoff: { value: new THREE.Color(o.stoff) }, uZweit: { value: new THREE.Color(o.zweit) }, uHaut: { value: new THREE.Color(o.haut) }, uHaar: { value: new THREE.Color(o.haar) }, uStahl: { value: new THREE.Color(o.stahl || 0x6c6e74) }, uBlut: { value: 0 }, uDreck: { value: o.dreck ?? 0.5 }, uEisen: { value: o.eisen ? 1 : 0 }, uSaat: { value: Math.random() * 50 } };
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, u);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float zone; varying float vZone; varying vec3 vRuhe;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vZone = zone; vRuhe = position;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uStoff,uZweit,uHaut,uHaar,uStahl; uniform float uBlut,uDreck,uEisen,uSaat; varying float vZone; varying vec3 vRuhe; float fBlut, fStahl, fN;\n' + NOISE)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        vec3 c = diffuseColor.rgb; float mx = max(c.r,max(c.g,c.b)), mn = min(c.r,min(c.g,c.b)), grau = 1.0 - smoothstep(0.10,0.28,(mx-mn)/max(mx,0.02));
+        int z = int(vZone + 0.5); fStahl = 0.0; fN = fn(vRuhe*9.0+uSaat);
+        float web = 0.9 + 0.2*fn(vRuhe*vec3(260.0,90.0,260.0));
+        if (z==0) c = mix(c, c*uStoff*1.9, grau)*web; else if (z==5) c = mix(c, c*uZweit*1.9, grau)*web; else if (z==1) c *= uHaut; else if (z==2) c = c*uHaar*1.3;
+        if (z==4) c *= 0.5;
+        if (z==3) { fStahl = 1.0; c = uStahl*(0.72+0.38*fn(vRuhe*vec3(40.0,8.0,40.0)+uSaat)) * mix(vec3(1.0), vec3(0.55,0.36,0.24), smoothstep(0.62,0.85,fN)*0.8); }
+        if (uEisen>0.5) { fStahl = 1.0; c = mix(uStoff*(0.55+0.5*fn(vRuhe*30.0)), vec3(0.30,0.15,0.08), smoothstep(0.55,0.8,fN)*0.7); }
+        float dreck = uDreck*(0.35*smoothstep(0.35,0.8,fN) + 0.9*smoothstep(0.75,0.05,vRuhe.y+0.25*fN)); if (z!=4) c = mix(c, c*vec3(0.42,0.34,0.27), clamp(dreck,0.0,0.9));
+        fBlut = z==4 ? 0.0 : smoothstep(1.02-uBlut*0.62, 1.12-uBlut*0.62, fn(vRuhe*7.0+uSaat*3.0)*0.7+fn(vRuhe*23.0+uSaat)*0.4); c = mix(c, vec3(0.05,0.003,0.002), fBlut*0.9);
+        diffuseColor.rgb = c;`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, 0.36+0.3*fN, fStahl); roughnessFactor = mix(roughnessFactor, 0.28, fBlut);')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = fStahl*(1.0-fBlut)*0.82;')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        { float hh = fn(vRuhe*vec3(70.0,55.0,70.0))*0.0022 + fn(vRuhe*230.0)*0.0007; vec3 dpx=dFdx(-vViewPosition), dpy=dFdy(-vViewPosition); vec3 r1=cross(dpy,normal), r2=cross(normal,dpx); float dt=dot(dpx,r1); vec3 gr=sign(dt)*(dFdx(hh)*r1+dFdy(hh)*r2); normal = normalize(abs(dt)*normal-gr*(z1(vZone))); }`)
+      .replace('void main() {', 'float z1(float z){ return z>0.5&&z<2.5 ? 0.35 : z>3.5&&z<4.5 ? 0.0 : 1.0; }\nvoid main() {');
+  };
+  m.customProgramCacheKey = () => 'figur1';
+  return m;
+}
+
+// ---------------------------------------------------------------- Netze und Skelett
+const geoCache = new Map();
+export function geometry(teile, fern) {
+  const key = teile.join('+') + (fern ? '!' : ''); if (geoCache.has(key)) return geoCache.get(key);
+  const L = teile.map((t) => FIG.teile[t]).filter(Boolean), n = L.reduce((s, t) => s + t.n, 0), ni = L.reduce((s, t) => s + (fern ? t.fern : t.idx).length, 0);
+  const A = { pos: new Float32Array(n * 3), nor: new Int8Array(n * 3), uv: new Uint16Array(n * 2), j: new Uint8Array(n * 4), w: new Uint8Array(n * 4), z: new Uint8Array(n) }, idx = new Uint16Array(ni);
+  let v = 0, i = 0;
+  L.forEach((t, k) => { A.pos.set(t.pos, v * 3); A.nor.set(t.nor, v * 3); A.uv.set(t.uv, v * 2); A.j.set(t.j, v * 4); A.w.set(t.w, v * 4); A.z.set(/kapuze|schulter/.test(teile[k]) ? t.z.map((x) => x || 5) : t.z, v); const I = fern ? t.fern : t.idx; for (let q = 0; q < I.length; q++) idx[i++] = I[q] + v; v += t.n; });
+  const g = new THREE.BufferGeometry(), at = (name, a, s, norm) => g.setAttribute(name, new THREE.BufferAttribute(a, s, norm));
+  at('position', A.pos, 3); at('normal', A.nor, 3, true); at('uv', A.uv, 2, true); at('skinIndex', A.j, 4); at('skinWeight', A.w, 4, true); at('zone', A.z, 1); g.setIndex(new THREE.BufferAttribute(idx, 1));
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.6); geoCache.set(key, g); return g;
+}
+const clipCache = {}, UNTEN = /^(root|pelvis|thigh|calf|foot|ball)/;
+function clip(form, name, lage) {
+  const key = form + name + lage; if (clipCache[key]) return clipCache[key];
+  const c = FIG.clips[name], R = FIG.rigs[form], N = FIG.names.length, times = new Float32Array(c.bilder), tracks = [];
+  for (let f = 0; f < c.bilder; f++) times[f] = c.dauer * f / (c.bilder - 1);
+  for (let b = 1; b < N; b++) { if (/_leaf/.test(FIG.names[b]) || UNTEN.test(FIG.names[b]) !== (lage === 'u')) continue; const v = new Float32Array(c.bilder * 4); for (let f = 0; f < c.bilder; f++) for (let k = 0; k < 4; k++) v[f * 4 + k] = c.q[(f * N + b) * 4 + k] / 32767; tracks.push(new THREE.QuaternionKeyframeTrack(FIG.names[b] + '.quaternion', times, v)); }
+  if (lage === 'u') { const p = new Float32Array(c.bilder * 3), r = R.rest[1][0], k = r[1] / FIG.pelvis[1]; for (let f = 0; f < c.bilder; f++) { p[f * 3] = r[0] + (c.p[f * 3] - FIG.pelvis[0]) * k; p[f * 3 + 1] = c.p[f * 3 + 1] * k; p[f * 3 + 2] = r[2] + (c.p[f * 3 + 2] - FIG.pelvis[2]) * k; } tracks.push(new THREE.VectorKeyframeTrack('pelvis.position', times, p)); }
+  return (clipCache[key] = new THREE.AnimationClip(key, c.dauer, tracks));
+}
+function skeleton(form) {
+  const R = FIG.rigs[form], bones = R.names.map((n, i) => { const b = new THREE.Bone(); b.name = n; const [t, q, s] = R.rest[i]; b.position.fromArray(t); b.quaternion.fromArray(q); b.scale.fromArray(s); return b; });
+  R.parent.forEach((p, i) => { if (p >= 0) bones[p].add(bones[i]); });
+  return new THREE.Skeleton(bones, (R.inv = R.inv || R.ibm.map((m) => new THREE.Matrix4().fromArray(m))).map((m) => m.clone()));
+}
+// Griffbasis in Handkoordinaten: Achse von Kleinfinger- zu Zeigefingerknoechel, Mitte der Faust
+function grip(form, side) {
+  const R = FIG.rigs[form], k = 'grip' + side; if (R[k]) return R[k];
+  const at = (n) => new THREE.Vector3().fromArray(R.rest[R.names.indexOf(n + '_' + side)][0]), i = at('index_01'), p = at('pinky_01'), m = at('middle_01').add(at('ring_01')).multiplyScalar(0.5);
+  const y = i.clone().sub(p).normalize(), f = m.clone().normalize(), x = f.clone().addScaledVector(y, -f.dot(y)).normalize(), z = new THREE.Vector3().crossVectors(x, y); // x: Fingerrichtung, z: Handflaeche/-ruecken
+  return (R[k] = { q: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)), pos: m.clone().multiplyScalar(0.98), y, z, x });
+}
+
+/** o: {form, teile[], stoff, zweit, haut, haar, weapon, shield, helm, scale, eisen, dreck, hunch} */
+export function makeFigure(o) {
+  const g = new THREE.Group(), root = new THREE.Group(); g.add(root);
+  const form = o.form || 'm', sk = skeleton(form), m = figMat(o), nah = geometry(o.teile, false), fern = geometry(o.teile, true);
+  const body = new THREE.SkinnedMesh(nah, m); body.castShadow = body.receiveShadow = true; body.add(sk.bones[0]); body.bind(sk, new THREE.Matrix4()); body.frustumCulled = true; root.add(body);
+  const bone = (n) => sk.bones[FIG.names.indexOf(n)], meshes = [body], h = { group: g, root, body, form, bones: { hr: bone('hand_r'), hl: bone('hand_l'), head: bone('Head'), spine: bone('spine_02') }, meshes, mat: m, nah, fern, mixer: new THREE.AnimationMixer(body), lay: { u: { cur: null, acts: {} }, o: { cur: null, acts: {} } }, hunch: o.hunch, real: true, weaponId: o.weapon, shieldId: o.shield, skip: 0, acc: 0 };
+  const w = o.weapon && makeWeapon(o.weapon), gr = grip(form, 'r'), gl = grip(form, 'l');
+  if (w) { const left = o.weapon === 'bow', B = left ? gl : gr, H = left ? h.bones.hl : h.bones.hr; w.quaternion.copy(B.q); if (left) w.rotateY(Math.PI / 2); w.position.copy(B.pos); w.position.addScaledVector(B.z, left ? 0.03 : -0.03); H.add(w); h.weapon = w; w.traverse((x) => x.isMesh && meshes.push(x)); }
+  if (o.shield && o.shield !== 'none') { const s = makeShield(o.shield, o.zweit); s.quaternion.copy(gl.q); s.position.copy(gl.pos); h.bones.hl.add(s); h.schild = s; s.traverse((x) => x.isMesh && meshes.push(x)); if (SHIELD.rot) { s.rotateX(SHIELD.rot[0]); s.rotateY(SHIELD.rot[1]); s.rotateZ(SHIELD.rot[2]); s.translateZ(SHIELD.z); s.translateY(SHIELD.y); } }
+  if (o.helm) { const k = makeHelmet(o.helm, o.helmFarbe); h.bones.head.add(k); k.traverse((x) => x.isMesh && meshes.push(x)); }
+  if (o.auge) { const e = mesh(G.ey = G.ey || new THREE.SphereGeometry(0.034, 14, 10), M.ew = M.ew || new THREE.MeshStandardMaterial({ color: 0xcfc4a8, roughness: 0.25 }), h.bones.head, 0, 0.135, 0.108); mesh(G.pu = G.pu || new THREE.SphereGeometry(0.018, 10, 8), M.pu = M.pu || new THREE.MeshStandardMaterial({ color: 0x1a0e06, roughness: 0.2 }), e, 0, 0, 0.02); mesh(G.bd = G.bd || new THREE.TorusGeometry(0.112, 0.022, 6, 18, 2.2), M.hd = M.hd || new THREE.MeshStandardMaterial({ color: 0x6a4a38, roughness: 0.9 }), h.bones.head, 0, 0.17, 0.008).rotation.set(-Math.PI / 2, 0, -Math.PI / 2 - 1.1 + Math.PI); }
+  if (o.glut) for (const x of [-0.031, 0.031]) { const e = mesh(G.gl = G.gl || new THREE.SphereGeometry(0.0085, 8, 6), new THREE.MeshBasicMaterial({ color: o.glut }), h.bones.head, x, 0.112, 0.105); e.castShadow = false; }
+  if (o.fluegel) for (const k of [-1, 1]) { const w = mesh(shape('fl', [[0, 0], [0.35, 0.45], [0.95, 0.7], [1.15, 0.45], [1.05, 0.05], [0.85, -0.25], [0.65, -0.55], [0.4, -0.75], [0.15, -0.5]], 0.01, 0.012), M.fl = M.fl || new THREE.MeshStandardMaterial({ color: 0xe8e2d0, roughness: 0.7, emissive: 0x4a4028 }), h.bones.spine, k * 0.06, 0.12, -0.14); w.scale.x = k; w.rotation.y = k * 0.45; }
+  g.scale.setScalar(o.scale || 1); h.scale = o.scale || 1;
+  play(h, o.hunch ? 'ztstehen' : 'stehen', { t: Math.random() * 2, fade: 0 }); h.mixer.update(0.01);
+  return h;
+}
+export const SHIELD = { rot: [0, Math.PI, 0], z: 0.05, y: 0 };
+
+/** Spielt einen Ablauf; lage 'u' Beine, 'o' Oberkoerper, ohne Angabe beides. dauer streckt den Ablauf auf diese Zeit. */
+export function play(h, name, { fade = 0.18, once = false, dauer = 0, t = 0, neu = false, rate = 1, lage = null } = {}) {
+  if (!lage) { play(h, name, { fade, once, dauer, t, neu, rate, lage: 'u' }); return play(h, name, { fade, once, dauer, t, neu, rate, lage: 'o' }); }
+  const L = h.lay[lage];
+  if (L.cur === name && !neu) { if (!once) L.acts[name].timeScale = rate; return L.acts[name]; }
+  const a = L.acts[name] || (L.acts[name] = h.mixer.clipAction(clip(h.form, name, lage))), old = L.cur && L.acts[L.cur];
+  a.reset(); a.enabled = true; a.setEffectiveWeight(1); a.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity); a.clampWhenFinished = once; a.timeScale = dauer ? (a.getClip().duration - t) / dauer : rate; a.time = t; a.play();
+  if (old && old !== a) { if (fade) old.crossFadeTo(a, fade, false); else old.stop(); }
+  L.cur = name; return a;
+}
+export function setBlut(h, v) { if (h.mat) h.mat.userData.u.uBlut.value = v; }
+/** Entfernung zur Kamera: Detailstufe, Schatten, Animationstakt */
+export function setNaehe(h, d) { const f = d > 26; if (h.isFern !== f) { h.isFern = f; h.body.geometry = f ? h.fern : h.nah; } h.takt = d > 90 ? 0.12 : d > 45 ? 0.06 : 0; h.body.castShadow = d < 60; }
+export function tick(h, dt) { h.acc += dt; if (h.acc < (h.takt || 0)) return; h.mixer.update(h.acc); h.acc = 0; }
+export function disposeFigure(h) { h.mixer.stopAllAction(); h.mixer.uncacheRoot(h.body); h.body.skeleton.dispose(); h.mat.dispose(); }

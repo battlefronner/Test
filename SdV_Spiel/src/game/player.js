@@ -4,6 +4,8 @@ import { makeFighter, startAttack, startBlock, stopBlock, startParry, startDodge
   meleeHit, receiveHit, applySpell, moveFactor, setArmor, weaponOf, outgoingMult } from '../core/combat.js';
 import { makeHumanoid, animate } from './actors.js';
 import { toV } from './scene.js';
+import { FIG, disposeFigure } from './figuren.js';
+import { makeSpieler, bewege, ichAnsicht } from './gestalt.js';
 import { practice } from '../core/world.js';
 import { durabilityOf, setDurability, hasMount } from '../core/services.js';
 const THREE = window.THREE;
@@ -24,7 +26,7 @@ export class Player {
       mana: P.mana, manaMax: P.manaMax, weaponId: P.drawn ? P.weapon : 'fists', armorId: P.armor, shieldId: P.shield, skills: P.skills, spells: P.spells });
     this.f.loaded = !!P.loaded;
     this.applyDifficulty();
-    this.h = makeHumanoid({ cloth: 0x5a5048, accent: 0x7a5a3a, weapon: P.drawn ? P.weapon : 'fists', shield: P.shield });
+    this.h = this.figur(P.drawn ? P.weapon : 'fists');
     game.world.scene.add(this.h.group);
     this.yaw = P.yaw; this.pitch = -0.1; this.vz = 0; this.z = this.groundAt(P.pos.x, P.pos.y);
     this.crouch = false; this.sprint = false; this.camBlend = P.fp ? 1 : 0; this.fov = 80;
@@ -38,6 +40,12 @@ export class Player {
     game.camera.add(this.fpArms);
   }
   get D() { return this.g.D; } get W() { return this.g.W; }
+
+  figur(weapon) {
+    const P = this.W.player, berserk = P.transformed === 'blood_berserker';
+    if (FIG.ready) return makeSpieler({ armor: berserk ? 'light' : P.armor, weapon, shield: P.shield, berserk });
+    return makeHumanoid({ cloth: berserk ? 0x3a0a0a : 0x5a5048, accent: berserk ? 0x6a0a0a : 0x7a5a3a, weapon, shield: P.shield, scale: berserk ? 1.3 : 1 });
+  }
 
   applyDifficulty() {
     const d = this.W.player.difficulty;
@@ -78,7 +86,8 @@ export class Player {
     setArmor(this.D, this.f, berserk ? 'berserker_form' : P.armor, P.injuries.some((i) => i.kind === 'light') ? 0.9 : 1);
     this.applyDifficulty();
     this.g.world.scene.remove(this.h.group);
-    this.h = makeHumanoid({ cloth: berserk ? 0x3a0a0a : 0x5a5048, accent: berserk ? 0x6a0a0a : 0x7a5a3a, weapon: id, shield: P.shield, scale: berserk ? 1.3 : 1 });
+    if (this.h.body) disposeFigure(this.h);
+    this.h = this.figur(id);
     this.g.world.scene.add(this.h.group);
     this.fpWeapon.visible = id !== 'fists';
   }
@@ -240,12 +249,16 @@ export class Player {
     if (this.mounted) { this.horse.position.copy(toV(f.x, f.y, this.z + (this.moving ? Math.abs(Math.sin(now * 9)) * 0.08 : 0))); this.horse.rotation.y = -this.yaw; this.horse.userData.legs.forEach((l, i) => { l.rotation.x = this.moving ? Math.sin(now * 11 + (i % 3 ? 0 : Math.PI)) * 0.6 : 0; }); }
     this.h.group.position.copy(toV(f.x, f.y, this.z + (this.mounted ? 0.95 : 0)));
     this.h.group.rotation.y = -this.yaw + Math.PI;
-    this.h.root.position.y = this.crouch ? -0.35 : 0;
+    this.h.root.position.y = this.crouch && !this.h.real ? -0.35 : 0;
     // Ausweichrolle sichtbar (Verfolgerkamera) und Riposte-Hinweis nach erfolgreicher Parade
-    this.h.root.rotation.x = f.state === 'dodge' ? (this.dodgeDir && this.dodgeDir.back ? -1 : 1) * Math.sin(Math.min(1, f.t / this.D.combat.dodge_duration_s) * Math.PI) * 0.9 : 0;
+    this.h.root.rotation.x = f.state === 'dodge' && !this.h.real ? (this.dodgeDir && this.dodgeDir.back ? -1 : 1) * Math.sin(Math.min(1, f.t / this.D.combat.dodge_duration_s) * Math.PI) * 0.9 : 0;
     if (f.riposte && !this._ripo) this.g.ui.notify('Riposte bereit: jetzt angreifen (×1,3)');
     this._ripo = f.riposte;
-    animate(this.h, this.moving, dt, f.state === 'windup' || f.state === 'active', f.state === 'block');
+    if (this.h.real) {
+      const v = dt > 0 && this.lx !== undefined ? Math.min(12, Math.hypot(f.x - this.lx, f.y - this.ly) / dt) : 0; this.lx = f.x; this.ly = f.y; this.v = (this.v || 0) + (v - (this.v || 0)) * Math.min(1, dt * 12);
+      const s = this.stS || (this.stS = {}); s.v = this.v; s.crouch = this.crouch; s.luft = this.z > ground + 0.25; s.mounted = !!this.mounted; s.kampf = f.weaponId !== 'fists' && (now - (f.lastActionAt || -99) < 6 || !!this.lock); s.routine = 'stehen';
+      bewege(this.h, f, s, dt);
+    } else animate(this.h, this.moving, dt, f.state === 'windup' || f.state === 'active', f.state === 'block');
     this.updateCamera(dt);
   }
 
@@ -286,8 +299,9 @@ export class Player {
     const targetFov = fp ? s.fovFirst : s.fovThird;
     this.fov += (targetFov - this.fov) * Math.min(1, dt * 8);
     cam.fov = this.fov; cam.updateProjectionMatrix();
-    this.h.group.visible = this.camBlend < 0.85;
-    this.fpArms.visible = this.camBlend > 0.85;
+    const ich = this.camBlend > 0.85;
+    if (this.h.real) { ichAnsicht(this.h, ich); this.h.group.visible = true; this.fpArms.visible = false; if (ich) cam.position.addScaledVector(dir, 0.12); }
+    else { this.h.group.visible = !ich; this.fpArms.visible = ich; }
     this.fpArms.rotation.x = (this.f.state === 'windup' ? 0.4 : this.f.state === 'active' ? -0.6 : 0);
   }
 }

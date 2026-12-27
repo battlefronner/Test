@@ -2,6 +2,8 @@
 // als Figuren dargestellt (Hysterese 230 m, 10 s). Kampf ueber dasselbe Kernmodell wie der Spieler.
 import { mat, toV } from './scene.js';
 import { TEX, makeTextures } from './look.js';
+import { FIG, disposeFigure } from './figuren.js';
+import { makePerson, bewege } from './gestalt.js';
 import { makeFighter, startAttack, startBlock, stopBlock, startReload, startParry, startCast, applySpell, update as updFighter, meleeHit, receiveHit, weaponOf } from '../core/combat.js';
 import { decide, canSee, reactionTime } from '../core/ai.js';
 import { materialize, hourOf } from '../core/world.js';
@@ -109,7 +111,7 @@ export class Actors {
     const D = this.D, p = D.profileById.get(e.profile);
     const look = LOOK[e.faction] || LOOK[0];
     const undead = UNDEAD.test(e.role);
-    const h = makeHumanoid({ cloth: look.cloth, accent: look.accent, skin: look.skin, weapon: e.weapon || p.weapon_id, shield: e.shield || p.shield_id,
+    const h = FIG.ready ? makePerson(e, p, look) : makeHumanoid({ cloth: look.cloth, accent: look.accent, skin: look.skin, weapon: e.weapon || p.weapon_id, shield: e.shield || p.shield_id,
       hunch: undead && /Zombie/.test(e.role), helmet: look.helmet, scale: (p.height_m || 1.8) / 1.8 });
     h.meshes.forEach((m) => { m.userData.entityId = e.id; });
     this.g.world.scene.add(h.group);
@@ -121,10 +123,10 @@ export class Actors {
     this.place(a);
   }
 
-  despawn(a) { this.flush(a); this.g.world.scene.remove(a.h.group); this.live.delete(a.e.id); }
+  despawn(a) { this.flush(a); this.g.world.scene.remove(a.h.group); if (a.h.body) disposeFigure(a.h); this.live.delete(a.e.id); }
   flush(a) { const e = a.e; e.pos = { x: a.f.x, y: a.f.y }; e.yaw = a.f.yaw; e.hp = a.f.hp; e.lastSeen = this.W.time; e.version++; }
   flushAll() { for (const a of this.live.values()) this.flush(a); }
-  clear() { for (const a of [...this.live.values()]) { this.g.world.scene.remove(a.h.group); } this.live.clear(); }
+  clear() { for (const a of [...this.live.values()]) { this.g.world.scene.remove(a.h.group); if (a.h.body) disposeFigure(a.h); } this.live.clear(); }
 
   place(a) {
     const T = this.g.terrain, ug = this.g.world.underground;
@@ -132,6 +134,7 @@ export class Actors {
     if (a.e.location === 'schinder' && ug) h = ug.base;
     a.h.group.position.copy(toV(a.f.x, a.f.y, h));
     a.h.group.rotation.y = -a.f.yaw + Math.PI;
+    if (a.h.real) return; // Figuren mit Skelett fallen und taumeln ueber eigene Ablaeufe
     // Zu-Boden-Gehen ueber ca. 0,6 s statt sofortigem Umkippen; Taumeln bei stagger
     const tgt = a.f.state === 'downed' ? -Math.PI / 2 : (a.h.hunch ? 0.32 : 0) + (a.f.state === 'stagger' ? -0.25 : 0);
     a.h.fall = a.h.fall ?? tgt; a.h.fall += (tgt - a.h.fall) * Math.min(1, 0.12);
@@ -163,7 +166,7 @@ export class Actors {
         onActive: (att) => this.resolveAttack(a, now),
         onCastComplete: (ff, cast) => this.castDone(a, cast, now),
       });
-      if (f.state === 'downed') { this.downed(a); if (a.byPlayer && a.e.alive && a.e.status === 'downed' && !a.e.battle && now - a.downAt > 40) this.recover(a); this.place(a); continue; }
+      if (f.state === 'downed') { this.downed(a); if (a.byPlayer && a.e.alive && a.e.status === 'downed' && !a.e.battle && now - a.downAt > 40) this.recover(a); this.place(a); if (a.h.real) this.anim(a, dt); continue; }
       // Entscheidung mit 5 Hz und Reaktionszeit
       if (now >= a.nextThink) {
         a.nextThink = now + Math.max(0.2, a.reaction);
@@ -201,8 +204,25 @@ export class Actors {
       a.h.group.visible = true;
       this.act(a, dt, now, () => meleeOnPlayer++ < 3);
       this.place(a);
-      animate(a.h, a.moving, dt, f.state === 'windup' || f.state === 'active', f.state === 'block');
+      this.anim(a, dt);
     }
+  }
+
+  anim(a, dt) {
+    const f = a.f, h = a.h;
+    if (!h.real) { animate(h, a.moving, dt, f.state === 'windup' || f.state === 'active', f.state === 'block'); return; }
+    // Tempo aus der tatsaechlichen Bewegung (geglaettet), damit Schritte zum Boden passen
+    const v = dt > 0 && a.lx !== undefined ? Math.min(9, Math.hypot(f.x - a.lx, f.y - a.ly) / dt) : 0; a.lx = f.x; a.ly = f.y; a.v = (a.v || 0) + (v - (a.v || 0)) * Math.min(1, dt * 10);
+    const c = this.g.camera.position, G = this.g, st = this.stS || (this.stS = {});
+    st.v = a.v; st.kampf = a.intent === 'engage' && !!a.target; st.crouch = false;
+    st.routine = G.dialogOpen && G.dialogWith === a.e.id ? 'reden' : this.pose(a);
+    bewege(h, f, st, dt, Math.hypot(c.x - f.x, c.z + f.y));
+  }
+  // Ruhehaltung je Rolle, fest je Person
+  pose(a) {
+    if (a.pose !== undefined) return a.pose;
+    const r = a.e.role, n = [...a.e.id].reduce((x, c) => (x * 31 + c.charCodeAt(0)) % 997, 7) % 10;
+    return (a.pose = /Bauer|Hirte|Fischer/.test(r) ? (n < 5 ? 'ernten' : 'stehen') : /Schmied|Zimmermann|Barrikaden|Mechanik/.test(r) ? (n < 6 ? 'hacken' : 'stehen') : /Händler|Hehler|prediger|erzähler/i.test(r) ? (n < 6 ? 'reden' : 'arme') : /Nacht|Fackel/.test(r) ? 'fackel' : a.p.ai_role === 'civilian' ? ['stehen', 'arme', 'reden', 'stehen', 'arme', 'trinken', 'stehen', 'nein', 'stehen', 'arme'][n] : n < 2 ? 'arme' : 'stehen');
   }
 
   act(a, dt, now, slotFree) {

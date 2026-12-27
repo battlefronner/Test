@@ -1,0 +1,11 @@
+<!doctype html><meta charset=utf-8><title>Figurenpruefung</title><style>body{margin:0;background:#333}</style>
+<script src="three.min.js"></script>
+<script type="module">
+import * as F from '../../src/game/figuren.js'; import { GLTFLoader } from '../../src/game/lib/GLTFLoader.js';
+const T = THREE, r = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(innerWidth, innerHeight); r.outputEncoding = T.sRGBEncoding; r.toneMapping = T.ACESFilmicToneMapping; r.shadowMap.enabled = true; document.body.append(r.domElement);
+const s = new T.Scene(), c = new T.PerspectiveCamera(30, innerWidth / innerHeight, 0.1, 100); s.background = new T.Color(0x4a4a4e);
+const e = new T.PMREMGenerator(r), es = new T.Scene(); es.background = new T.Color(0x8a9098); es.add(new T.Mesh(new T.BoxGeometry(4, .2, 4).translate(0, 6, 0), new T.MeshBasicMaterial({ color: 0xffffff }))); s.environment = e.fromScene(es).texture;
+const d = new T.DirectionalLight(0xfff0dd, 1.6); d.position.set(3, 6, 5); d.castShadow = true; s.add(d);
+window.F = F; window.S = { s, c, r, T, clear() { for (const o of [...s.children]) if (o !== d) s.remove(o); }, shot() { r.render(s, c); }, load: (f) => new Promise((ok) => new GLTFLoader().load('../../assets/models/' + f + '.glb', (g) => ok(g.scene))) };
+await F.loadFiguren(); window.READY = true;
+</script>

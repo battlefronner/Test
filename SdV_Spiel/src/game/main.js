@@ -19,7 +19,13 @@ import { pickpocket, hasMount } from '../core/services.js';
 import { makeEntity, practice } from '../core/world.js';
 import { canSee, updateDetection } from '../core/ai.js';
 import { Terrain, WorldScene, toV, mat } from './scene.js';
-import { makeSky, makeRain, updateRain, makeTorches, makeBlood } from './look.js';
+import { makeRain, updateRain } from './look.js';
+import { makeHimmel, Umgebung, Nachbild } from './himmel.js';
+import { Flammen, LampenVorrat, makeBlut, Teilchen } from './effekte.js';
+import { FENSTER, FENSTER_INNEN } from './bau.js';
+import { LADEN } from './material.js';
+import { ZEIT } from './natur.js';
+import { loadFiguren, disposeFigure } from './figuren.js';
 import { Player } from './player.js';
 import { Actors } from './actors.js';
 import { UI } from './ui.js';
@@ -42,7 +48,7 @@ class Game {
     this.storage = lsStorage;
     try { this.settings = Object.assign({}, DEFAULT_SETTINGS, JSON.parse(localStorage.getItem('sdv17:settings') || '{}')); } catch (e) { this.settings = { ...DEFAULT_SETTINGS }; }
     this.input = {}; this.now = 0; this.lastAuto = 0; this.fixtureMeshes = new Map(); this.tracers = [];
-    this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); this.renderer.info.autoReset = false; this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.shadowMap.enabled = true;
     this.renderer.outputEncoding = THREE.sRGBEncoding; this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.0;
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
@@ -50,7 +56,8 @@ class Game {
     this.camera = new THREE.PerspectiveCamera(80, innerWidth / innerHeight, 0.1, 3000);
     this.terrain = new Terrain(D);
     this.world = new WorldScene(D, this.terrain, this.renderer);
-    this.sky = makeSky(this.world.scene); this.rain = makeRain(this.world.scene); this.torches = makeTorches(this.world.scene); this.blood = makeBlood(this.world.scene);
+    this.sky = makeHimmel(this.world.scene); this.umgebung = new Umgebung(this.renderer, this.sky); this.nachbild = new Nachbild(this.renderer); this.rain = makeRain(this.world.scene); this.blood = makeBlut(this.world.scene); this.teilchen = new Teilchen(this.world.scene);
+    this.flammen = new Flammen(this.world.scene, this.world.flammen); this.lampen = new LampenVorrat(this.world.scene, this.world.lampen); this.innen = 0;
     this.shake = 0; this.hitstop = 0;
     this.world.scene.add(this.camera);
     this.world.amb = new THREE.AmbientLight(0xb0a090, 0.3); this.world.scene.add(this.world.amb);
@@ -113,9 +120,15 @@ class Game {
     this.renderer.setPixelRatio(q === 'low' ? 0.75 : q === 'high' ? Math.min(2, devicePixelRatio || 1) : 1);
     this.renderer.shadowMap.enabled = q !== 'low';
     const ms = q === 'high' ? 2048 : 1024; if (this.world.sun.shadow.mapSize.x !== ms) { this.world.sun.shadow.mapSize.set(ms, ms); if (this.world.sun.shadow.map) { this.world.sun.shadow.map.dispose(); this.world.sun.shadow.map = null; } }
+    this.renderer.toneMapping = q === 'low' ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping; this.world.sichtweite = { low: 700, mid: 1100, high: 1700 }[q]; this.world.grasWeite = q === 'high' ? 38 : 28; this.world._gx = undefined; this.resize();
     if (this.settings.bigText) { this.settings.fontScale = 120; this.settings.bigText = false; }
     document.body.style.fontSize = 14 * (this.settings.fontScale || 100) / 100 + 'px';
     document.body.classList.toggle('cb', !!this.settings.colorBlind);
+  }
+  /** Ein Bild: niedrig direkt, sonst ueber HDR-Ziel mit Nachbearbeitung */
+  zeichne() {
+    const r = this.renderer; r.info.reset(); if (this.settings.quality === 'low') { r.setRenderTarget(null); r.render(this.world.scene, this.camera); return; }
+    const b = r.getDrawingBufferSize(this._gr || (this._gr = new THREE.Vector2())); this.nachbild.groesse(b.x, b.y, this.settings.quality); this.nachbild.render(this.world.scene, this.camera, this.now);
   }
   resize() { this.renderer.setSize(innerWidth, innerHeight); this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix(); }
 
@@ -369,10 +382,7 @@ class Game {
   hitFx(f, r, isPlayer) {
     if (!r || r.result === 'ignored') return;
     if (isPlayer && r.damage > 0) this.ui.hurt();
-    const col = { blocked: 0xaaaaaa, parried: 0xffffff, guardbreak: 0xffaa00, dodged: 0x88aaff }[r.result] || 0x8a0000;
-    const m = new THREE.Mesh(new THREE.SphereGeometry(r.result === 'hit' ? 0.12 : 0.2, 6, 4), new THREE.MeshBasicMaterial({ color: col }));
-    m.position.copy(toV(f.x, f.y, (isPlayer ? this.player.z : this.terrain.height(f.x, f.y)) + 1.3));
-    this.world.scene.add(m); this.tracers.push({ m, until: this.now + 0.25 });
+    { const p = toV(f.x, f.y, (isPlayer ? this.player.z : this.terrain.height(f.x, f.y)) + 1.35), fl = r.result === 'hit' || r.result === 'stagger'; if (fl && r.damage > 0) this.teilchen.blut(p.x, p.y, p.z, Math.min(34, 10 + r.damage * 0.6)); else if (r.result === 'blocked' || r.result === 'parried' || r.result === 'guardbreak') this.teilchen.funken(p.x, p.y, p.z, r.result === 'parried' ? 26 : 13); }
     if ((r.result === 'hit' || r.result === 'stagger' || r.result === 'guardbreak') && r.damage > 0) {
       const gp = toV(f.x + (Math.random() - 0.5) * 0.8, f.y + (Math.random() - 0.5) * 0.8, isPlayer ? this.player.z : this.terrain.height(f.x, f.y));
       this.blood.add(gp, Math.min(2, 0.5 + r.damage / 25)); if (r.downed) this.blood.add(gp, 2.4);
@@ -588,8 +598,8 @@ class Game {
   // ------------------------------------------------------------ Schleife
   frame(dt) {
     const D = this.D, W = this.W;
-    this.now += dt;
-    if (!this.started) { this.renderer.render(this.world.scene, this.camera); return; }
+    this.now += dt; this._dt = dt;
+    if (!this.started) { this.menuBild(); this.zeichne(); return; }
     this.pollGamepad(dt);
     if (this.hitstop > 0) { this.hitstop -= dt; dt *= 0.15; } // Trefferstopp (combat_rules.hitstop_s)
     if (!this.paused) {
@@ -662,7 +672,7 @@ class Game {
     for (const t of this.tracers) if (t.until < this.now) { this.world.scene.remove(t.m); t.dead = true; }
     this.tracers = this.tracers.filter((t) => !t.dead);
     for (const m of this.fixtureMeshes.values()) m.rotation.y += dt;
-    this.renderer.render(this.world.scene, this.camera);
+    this.zeichne();
   }
   // Gamepad (Standard-Layout): linker Stick Bewegung, rechter Stick Blick, A Springen, B Ausweichen, X Interagieren,
   // Y Perspektive, LT Block, RT Angriff, LB Zauber, RB Zauber wählen, Back Journal, Start Pause.
@@ -699,7 +709,7 @@ class Game {
     this.dropGone();
   }
   // Ausgebuchte Figuren entfernen; Gefallene bleiben noch 40 s liegen (hoechstens 24)
-  dropGone() { let lying = 0; for (const [id, a] of [...this.actors.live].reverse()) if (!this.W.entities[id]) { if (a.f.state === 'downed') { a.byPlayer = false; a.goneAt = a.goneAt || this.now + 40; if (this.now < a.goneAt && ++lying <= 24) continue; } this.world.scene.remove(a.h.group); this.actors.live.delete(id); } }
+  dropGone() { let lying = 0; for (const [id, a] of [...this.actors.live].reverse()) if (!this.W.entities[id]) { if (a.f.state === 'downed') { a.byPlayer = false; a.goneAt = a.goneAt || this.now + 40; if (this.now < a.goneAt && ++lying <= 24) continue; } this.world.scene.remove(a.h.group); if (a.h.body) disposeFigure(a.h); this.actors.live.delete(id); } }
   syncFixtures() {
     const act = activeFixtures(this.D, this.W), ids = new Set(act.map((x) => x.id));
     for (const [id, m] of this.fixtureMeshes) if (!ids.has(id)) { this.world.scene.remove(m); this.fixtureMeshes.delete(id); }
@@ -711,42 +721,39 @@ class Game {
       this.world.scene.add(m); this.fixtureMeshes.set(fx.id, m);
     }
   }
-  lighting() {
-    const W = this.W, S = this.world.scene;
-    const h = (W.time % DAY) / 3600;
-    const day = Math.max(0, Math.sin((h - 6) / 12 * Math.PI)); // 06-18 Tag
-    const wf = { clear: 1, cloud: 0.75, rain: 0.55, fog: 0.6 }[W.weather.state] || 1;
-    const ug = this.player.underground;
-    const light = Math.min(1, day * 1.6); // Morgen/Abend nicht zu frueh dunkel
-    this.world.sun.intensity = ug ? 0 : (0.1 + 0.85 * light) * wf;
-    this.world.hemi.intensity = ug ? 0.45 : 0.4 + 0.35 * light * wf;
-    if (this.world.amb) this.world.amb.intensity = ug ? 0.25 : 0.18 + 0.25 * light;
-    const c = new THREE.Color().setHSL(0.08, 0.12, ug ? 0.02 : 0.03 + 0.3 * light * wf);
-    S.background = c; S.fog.color = c;
-    const su = this.sky.material.uniforms;
-    su.night.value = ug ? 0 : 1 - light;
-    su.top.value.setHSL(0.6, 0.35, 0.02 + 0.38 * light * wf); su.bottom.value.copy(c);
-    su.sunDir.value.set(Math.cos((h - 6) / 12 * Math.PI), Math.sin((h - 6) / 12 * Math.PI), -0.4);
-    this.sky.visible = !ug;
-    // Fackeln an den naechsten Orten, nachts (Siedlungsorte, keine Wildnis)
-    if (!this._torchT || this.now - this._torchT > 2) {
-      this._torchT = this.now;
-      const pf = this.player.f, night = light < 0.45 && !ug;
-      const near = this.D.locations.filter((l) => !['wild', 'farm', 'interior', 'road'].includes(l.type) && l.id !== 'schinder').map((l) => ({ l, d: Math.hypot(l.x_m - pf.x, l.y_m - pf.y) })).filter((x) => x.d < 300).sort((a, b) => a.d - b.d);
-      const spots = [];
-      for (const { l } of near) for (const [dx, dy] of [[6, -10], [-8, -12], [10, 8]]) spots.push([l.x_m + dx, l.y_m + dy]);
-      this.torches.forEach((t, i) => {
-        const sp = spots[i];
-        t.g.visible = !!(night && sp);
-        if (sp) t.g.position.copy(toV(sp[0], sp[1], this.terrain.height(sp[0], sp[1])));
-      });
-    }
-    const fl = 1.6 + Math.sin(this.now * 13) * 0.25 + Math.sin(this.now * 7.3) * 0.2;
-    for (const t of this.torches) t.light.intensity = t.g.visible ? fl : 0;
-    S.fog.far = ug ? 30 : W.weather.state === 'fog' ? 160 : W.weather.state === 'rain' ? 450 : 900;
-    const f = this.player.f, a = (h - 6) / 12 * Math.PI;
-    this.world.sun.position.copy(toV(f.x + Math.cos(a) * 150, f.y + 60, this.player.z + 30 + Math.sin(Math.max(0.1, a)) * 140));
-    this.world.sun.target.position.copy(toV(f.x, f.y, this.player.z));
+  /** Hauptmenue: langsame Fahrt vor dem Westtor in der Abenddaemmerung */
+  menuBild() {
+    const l = this.D.locationById.get('west_gate'), a = -0.35 + Math.sin(this.now * 0.03) * 0.22, x = l.x_m - Math.cos(a) * 74, y = l.y_m + Math.sin(a) * 74, z = this.terrain.height(x, y) + 5; this.camera.position.copy(toV(x, y, z)); this.camera.lookAt(toV(l.x_m, l.y_m, z + 4.5)); this.camera.updateMatrixWorld();
+    if (!this._mt || this.now - this._mt > 1) { this._mt = this.now; this.world.updateVisibility(x, y); this.world.updateChunks(x, y); this.world.updateGrass(x, y); }
+    this.licht(18.3, 'clear', false, x, y, z, 0.016);
+  }
+  lighting() { const f = this.player.f; this.licht((this.W.time % DAY) / 3600, this.W.weather.state, this.player.underground, f.x, f.y, this.player.z, this._dt || 0.016); }
+  /** Tageszeit und Wetter -> Sonne/Mond, Himmel, Dunst, Umgebungslicht, Belichtung */
+  licht(h, wetter, ug, px, py, pz, dt) {
+    const S = this.world.scene, u = this.sky.material.uniforms, T = this.sky.userData.tex, w = this.world, gl = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    const el = Math.sin((h - 6) / 12 * Math.PI), tag = gl(-0.2, 0.35, el), abend = gl(-0.35, -0.02, el) * (1 - gl(0.12, 0.45, el)), nacht = 1 - gl(-0.38, -0.06, el), truebe = { clear: 0, cloud: 0.7, rain: 1, fog: 0.85 }[wetter] ?? 0.4;
+    // Himmelsbilder: ueber Tag 'klar' oder 'tag' je nach Wetter, Daemmerung 'abend', Nacht 'nacht', Regen/Nebel 'regen'
+    const A = nacht > 0.6 ? T.nacht : abend > 0.45 ? T.abend : truebe < 0.3 ? T.klar : T.tag; u.tA.value = A; u.tB.value = T.regen; u.mixB.value = truebe > 0.8 ? 0.85 : 0;
+    const hell = 0.085 + 0.9 * tag * (1 - truebe * 0.35) + abend * 0.22; u.hell.value = hell; u.nacht.value = nacht * (1 - truebe); u.dreh.value = 0.1;
+    const F = this._f || (this._f = { s: new THREE.Color(), w: new THREE.Color(1, 0.96, 0.9), a: new THREE.Color(1, 0.52, 0.24), n: new THREE.Color(0.5, 0.62, 0.95), h: new THREE.Color(), g: new THREE.Color(), v: new THREE.Vector3(), x: new THREE.Vector3(), y: new THREE.Vector3() });
+    u.farbe.value.setRGB(1, 0.97, 0.93).lerp(F.g.setRGB(1.05, 0.8, 0.66), abend * 0.7).lerp(F.g.setRGB(0.5, 0.62, 0.95), nacht);
+    F.h.setRGB(0.50, 0.51, 0.52).lerp(F.g.setRGB(0.62, 0.40, 0.27), abend * (1 - truebe * 0.7) * 0.85).lerp(F.g.setRGB(0.36, 0.46, 0.68), nacht).multiplyScalar(ug ? 0.02 : hell * 0.82); u.horizont.value.copy(F.h); S.fog.color.copy(F.h);
+    S.fog.density = ug ? 0.05 : { clear: 0.0011, cloud: 0.0015, rain: 0.0036, fog: 0.0115 }[wetter] ?? 0.0015; if (this.settings.quality === 'low') S.fog.density = Math.max(S.fog.density, 0.0026);
+    // Sonne bzw. Mond
+    const mond = el < -0.03, a = (h - 6) / 12 * Math.PI, dir = F.v; if (mond) dir.set(-0.45, 0.8, 0.4); else dir.set(Math.cos(a), Math.max(0.16, Math.sin(a) * 0.85), 0.42); dir.normalize(); u.sonne.value.copy(dir); u.sonneK.value = mond ? 0.02 : gl(-0.05, 0.1, el) * (1 - truebe) * 0.8;
+    const innen = this.innen += ((w.raum && !ug ? 1 : 0) - this.innen) * Math.min(1, dt * 3);
+    w.sun.color.copy(F.w).lerp(F.a, abend * 0.8); if (mond) w.sun.color.copy(F.n);
+    w.sun.intensity = ug ? 0 : mond ? 0.75 * (1 - truebe * 0.7) * gl(-0.03, -0.3, el) : 2.7 * gl(-0.03, 0.3, el) * (1 - truebe * 0.82);
+    w.hemi.color.copy(F.h).multiplyScalar(1 / Math.max(0.02, F.h.r * 0.3 + F.h.g * 0.6 + F.h.b * 0.1)); w.hemi.groundColor.setRGB(0.36, 0.3, 0.24); w.hemi.intensity = (ug ? 0.05 : 0.06 + 0.42 * hell) * (1 - innen * 0.75); w.amb.intensity = ug ? 0.05 : 0.035 + 0.04 * innen * hell;
+    this.umgebung.update(S, ug ? 'unten' : [A.uuid, Math.round(hell * 24), truebe, Math.round(abend * 6)].join(), this.now, LADEN.fertig >= LADEN.offen ? 1 : 0, ug);
+    if (S.environment) S.userData.umg = hell;
+    // Schattenbereich folgt dem Spieler in ganzen Bildpunkten (kein Flimmern)
+    const zi = w.sun.target.position, km = 140 / w.sun.shadow.mapSize.x; F.x.set(0, 1, 0).cross(dir).normalize(); F.y.copy(dir).cross(F.x); const ca = this.camera.getWorldDirection(this._cw || (this._cw = new THREE.Vector3())), cx = px + ca.x * 28, cz = -py + ca.z * 28; zi.set(cx, pz, cz); const sx = Math.round(zi.dot(F.x) / km) * km, sy = Math.round(zi.dot(F.y) / km) * km, sz = zi.dot(dir); zi.set(0, 0, 0).addScaledVector(F.x, sx).addScaledVector(F.y, sy).addScaledVector(dir, sz); w.sun.position.copy(zi).addScaledVector(dir, 200);
+    // Belichtung passt sich an (Auge): nachts und innen heller
+    const bel = ug ? 1.7 : 1.0 + nacht * 0.95 + innen * 0.55 * (1 - nacht * 0.5) + truebe * tag * 0.2; this.bel = (this.bel || bel) + (bel - (this.bel || bel)) * Math.min(1, dt * 2.5); this.renderer.toneMappingExposure = this.bel; const e = this.nachbild.end.uniforms; e.bel.value = this.bel * 1.12; e.sat.value = 0.88 - truebe * 0.1 - nacht * 0.12;
+    FENSTER_INNEN.color.copy(F.h).multiplyScalar(nacht > 0.5 ? 0.6 : 1.5); FENSTER.emissiveIntensity = (1 - gl(0.0, 0.3, el)) * (h > 23.5 || h < 4.5 ? 0.35 : 1.1); w.boden.m.userData.u.uNass.value = this.nass = (this.nass || 0) + ((wetter === 'rain' ? 1 : 0) - (this.nass || 0)) * Math.min(1, dt * 0.25);
+    updateRain(this.rain, this.camera, dt, wetter === 'rain' && !ug && !w.raum);
+    ZEIT.value = this.now; this.sky.visible = !ug; this.sky.position.copy(this.camera.position); const dunkel = el < 0.22 || ug || truebe >= 1; this.flammen.update(this.now, px, py, dunkel); this.lampen.update(dt, this.now, px, py, dunkel, w.raum); this.teilchen.update(dt, this.renderer.domElement.height, Math.min(1, hell + 0.12));
     void hourOf;
   }
 }
@@ -758,8 +765,10 @@ function nearestId(D, x, y) { let b = null, bd = Infinity; for (const l of D.loc
   try {
     if (!THREE) throw new Error('three.js konnte nicht geladen werden (Netzwerk?)');
     const D = await loadData(async (f) => { const r = await fetch('data/' + f); if (!r.ok) throw new Error(f + ': ' + r.status); return r.json(); });
+    await loadFiguren().catch((e) => console.warn('Figuren nicht geladen, einfache Darstellung:', e.message));
     const game = new Game(D);
     window.__sdv = game; // fuer automatisierte Browser-Tests
+    game.world.fertig.then(() => { const w = () => { if (LADEN.fertig >= LADEN.offen) game.bereit = true; else setTimeout(w, 100); }; w(); });
     $('#boot').remove();
     game.ui.mainMenu();
     let last = performance.now();

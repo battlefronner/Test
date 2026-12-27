@@ -1,0 +1,59 @@
+// Flammen, Lampenvorrat, Blutflecken und Teilchen (Blut, Funken, Staub, Rauch).
+const THREE = window.THREE;
+const flecke = (malen, n = 128) => { const c = document.createElement('canvas'); c.width = c.height = n; malen(c.getContext('2d'), n); const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return t; };
+
+/** Alle Feuer der Welt in einem Zeichenaufruf; liste: [x, hoehe, y, groesse, nurNachts] */
+export class Flammen {
+  constructor(scene, liste) {
+    this.liste = liste; this.max = 90; this.nacht = 0; const g = new THREE.InstancedBufferGeometry(), p = new THREE.PlaneGeometry(1, 1); g.index = p.index; g.setAttribute('position', p.attributes.position); g.setAttribute('uv', p.attributes.uv);
+    this.a = new THREE.InstancedBufferAttribute(new Float32Array(this.max * 4), 4); g.setAttribute('ort', this.a); g.instanceCount = 0; this.g = g;
+    this.m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { t: { value: 0 } },
+      vertexShader: `attribute vec4 ort; uniform float t; varying vec2 vUv; varying float vS; void main(){ vUv=uv; vS=fract(ort.x*0.37+ort.z*0.73)*20.0; vec4 c=viewMatrix*vec4(ort.xyz,1.0); vec3 up=(viewMatrix*vec4(0.0,1.0,0.0,0.0)).xyz; c.xyz+=vec3(1.0,0.0,0.0)*position.x*ort.w*0.8+up*(position.y+0.45)*ort.w*1.25; c.xyz*=1.0-0.04*ort.w/max(0.5,-c.z); gl_Position=projectionMatrix*c; }`,
+      fragmentShader: `uniform float t; varying vec2 vUv; varying float vS; float h(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); } float n(vec2 x){ vec2 i=floor(x),f=fract(x); f=f*f*(3.0-2.0*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
+        void main(){ vec2 u=vUv; float y=u.y; float s=t*1.9+vS; float q=n(vec2(u.x*3.0+vS,y*2.4-s))*0.62+n(vec2(u.x*7.0,y*5.0-s*1.8))*0.38; float x=(u.x-0.5)*2.0+(q-0.5)*y*1.1; float f=1.0-abs(x)/(0.62*(1.0-y*0.86)+0.02); f=clamp(f,0.0,1.0)*smoothstep(0.0,0.10,y)*smoothstep(1.0,0.55,y+q*0.35); f=pow(f,0.8)*(0.55+q*0.8);
+        vec3 c=mix(vec3(0.9,0.12,0.01),vec3(1.0,0.45,0.08),smoothstep(0.1,0.5,f)); c=mix(c,vec3(1.0,0.82,0.45),smoothstep(0.45,0.95,f)); gl_FragColor=vec4(c*f*3.2,1.0);
+        #include <tonemapping_fragment>
+        #include <encodings_fragment>
+      }` });
+    const o = new THREE.Mesh(g, this.m); o.frustumCulled = false; o.renderOrder = 5; scene.add(o);
+  }
+  update(t, px, py, nacht) {
+    this.m.uniforms.t.value = t; if (this._t && t - this._t < 0.7) return; this._t = t;
+    const nah = []; for (const f of this.liste) { if (f[4] && !nacht) continue; const d = Math.hypot(f[0] - px, f[2] - py); if (d < 260) nah.push([d, f]); } nah.sort((a, b) => a[0] - b[0]);
+    const n = Math.min(this.max, nah.length); for (let i = 0; i < n; i++) { const f = nah[i][1]; this.a.setXYZW(i, f[0], f[1], -f[2], f[3]); } this.a.needsUpdate = true; this.g.instanceCount = n;
+  }
+}
+/** Feste Zahl von Punktlichtern (sonst muesste jedes Material neu uebersetzt werden), verteilt auf die naechsten Lampen */
+export class LampenVorrat {
+  constructor(scene, liste, n = 6) { this.liste = liste; this.p = []; for (let i = 0; i < n; i++) { const l = new THREE.PointLight(0xffffff, 0, 10, 1.7); scene.add(l); this.p.push({ l, z: null, k: 0 }); } }
+  update(dt, t, px, py, nacht, raum) {
+    if (!this._t || t - this._t > 0.4) { this._t = t; const c = []; for (const q of this.liste) { if (q.nacht && !nacht) continue; const d = Math.hypot(q.x - px, q.y - py) - (raum && q.x > raum.minX && q.x < raum.maxX && q.y > raum.minY && q.y < raum.maxY ? 40 : 0); if (d < 75) c.push([d, q]); } c.sort((a, b) => a[0] - b[0]); const soll = new Set(c.slice(0, this.p.length).map((x) => x[1])); for (const e of this.p) { if (soll.has(e.z)) soll.delete(e.z); else e.weg = true; } const frei = [...soll]; for (const e of this.p) if (e.weg && frei.length) e.neu = frei.shift(); }
+    this.p.forEach((e, i) => { if (e.weg) { e.k = Math.max(0, e.k - dt * 4); if (e.k === 0) { e.z = e.neu || null; e.neu = null; e.weg = false; if (e.z) { e.l.position.set(e.z.x, e.z.h, -e.z.y); e.l.color.copy(e.z.farbe); e.l.distance = e.z.weite; } } } else if (e.z) e.k = Math.min(1, e.k + dt * 4); e.l.intensity = e.z ? e.k * e.z.kraft * 1.5 * (0.88 + 0.08 * Math.sin(t * 11 + i * 2) + 0.06 * Math.sin(t * 17.3 + i * 5)) : 0; });
+  }
+}
+/** Blutflecken am Boden: fuenf gemalte Formen, begrenzte Zahl */
+export function makeBlut(scene, max = 90) {
+  let r = 5; const R = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+  const mats = [0, 1, 2, 3, 4].map(() => new THREE.MeshStandardMaterial({ color: 0x2e0303, map: flecke((g, n) => { g.fillStyle = '#fff'; g.translate(n / 2, n / 2); for (let i = 0; i < 9; i++) { const a = R() * 6.28, d = R() * n * 0.13; g.beginPath(); g.ellipse(Math.cos(a) * d, Math.sin(a) * d, n * (0.05 + R() * 0.11), n * (0.05 + R() * 0.08), R() * 3, 0, 7); g.fill(); } for (let i = 0; i < 46; i++) { const a = R() * 6.28, d = n * (0.16 + Math.pow(R(), 1.6) * 0.32), s = n * (0.004 + R() * 0.022); g.save(); g.rotate(a); g.beginPath(); g.ellipse(d, 0, s * (1 + R() * 2.2), s, 0, 0, 7); g.fill(); g.restore(); } }), transparent: true, roughness: 0.22, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+  const geo = new THREE.PlaneGeometry(1.7, 1.7); geo.rotateX(-Math.PI / 2); const pool = []; let i = 0;
+  return { add(pos, size = 1) { let m = pool[i % max]; if (!m) { m = new THREE.Mesh(geo, mats[i % 5]); m.receiveShadow = true; m.renderOrder = 1; scene.add(m); pool[i % max] = m; } i++; m.position.copy(pos); m.position.y += 0.03; m.scale.setScalar(size * (0.6 + Math.random() * 0.6)); m.rotation.y = Math.random() * 6.28; } };
+}
+/** Teilchen: ein Punktnetz, Ringpuffer ohne Speicheranforderung je Bild */
+export class Teilchen {
+  constructor(scene, n = 700) {
+    this.n = n; this.i = 0; this.p = new Float32Array(n * 3); this.v = new Float32Array(n * 3); this.c = new Float32Array(n * 4); this.s = new Float32Array(n); this.l = new Float32Array(n); this.l0 = new Float32Array(n); this.a0 = new Float32Array(n); this.g = new Float32Array(n); this.w = new Float32Array(n); this.boden = new Float32Array(n);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.p, 3)); g.setAttribute('farbe', new THREE.BufferAttribute(this.c, 4)); g.setAttribute('gr', new THREE.BufferAttribute(this.s, 1)); this.geo = g; this.lebt = 0;
+    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { hoch: { value: 720 }, hell: { value: 1 } }, vertexShader: 'attribute vec4 farbe; attribute float gr; uniform float hoch; varying vec4 vF; void main(){ vF=farbe; vec4 q=modelViewMatrix*vec4(position,1.0); gl_Position=projectionMatrix*q; gl_PointSize=farbe.a>0.0?clamp(gr*hoch/max(0.2,-q.z),1.0,260.0):0.0; }', fragmentShader: 'uniform float hell; varying vec4 vF; void main(){ float d=length(gl_PointCoord-0.5)*2.0; float a=vF.a*smoothstep(1.0,0.25,d); if(a<0.01) discard; gl_FragColor=vec4(vF.rgb*max(hell,step(1.2,vF.r)),a);\n#include <tonemapping_fragment>\n#include <encodings_fragment>\n}' });
+    this.m = m; const o = new THREE.Points(g, m); o.frustumCulled = false; o.renderOrder = 6; scene.add(o);
+  }
+  neu(x, y, z, vx, vy, vz, r, g, b, a, gr, leben, fall, wuchs, boden) { const i = this.i; this.i = (i + 1) % this.n; this.p[i * 3] = x; this.p[i * 3 + 1] = y; this.p[i * 3 + 2] = z; this.v[i * 3] = vx; this.v[i * 3 + 1] = vy; this.v[i * 3 + 2] = vz; this.c[i * 4] = r; this.c[i * 4 + 1] = g; this.c[i * 4 + 2] = b; this.c[i * 4 + 3] = a; this.a0[i] = a; this.s[i] = gr; this.l[i] = this.l0[i] = leben; this.g[i] = fall; this.w[i] = wuchs; this.boden[i] = boden; this.lebt = Math.max(this.lebt, leben); }
+  blut(x, y, z, n = 14, dx = 0, dz = 0) { for (let k = 0; k < n; k++) this.neu(x, y, z, dx * 2 + (Math.random() - 0.5) * 3.2, Math.random() * 2.6, dz * 2 + (Math.random() - 0.5) * 3.2, 0.16, 0.006, 0.005, 0.95, 0.03 + Math.random() * 0.05, 0.7 + Math.random() * 0.4, 9.8, 0, y - 1.35); }
+  funken(x, y, z, n = 12) { for (let k = 0; k < n; k++) this.neu(x, y, z, (Math.random() - 0.5) * 5, Math.random() * 3.4, (Math.random() - 0.5) * 5, 4.5, 2.2, 0.7, 1, 0.022, 0.25 + Math.random() * 0.3, 9.8, 0, y - 1.4); }
+  staub(x, y, z, n = 3, k = 1) { for (let q = 0; q < n; q++) this.neu(x + (Math.random() - 0.5) * 0.3, y + 0.08, z + (Math.random() - 0.5) * 0.3, (Math.random() - 0.5) * 0.7, 0.25 + Math.random() * 0.3, (Math.random() - 0.5) * 0.7, 0.21, 0.17, 0.13, 0.16, 0.3 * k, 0.9, 0, 0.7, y - 1); }
+  rauch(x, y, z) { this.neu(x, y, z, 0.25 + Math.random() * 0.2, 0.7 + Math.random() * 0.4, (Math.random() - 0.5) * 0.2, 0.09, 0.085, 0.08, 0.13, 0.5, 3.4, 0, 0.8, -99); }
+  update(dt, hoch, hell) {
+    this.m.uniforms.hoch.value = hoch; this.m.uniforms.hell.value = hell; if (this.lebt <= 0) return; let mx = 0;
+    for (let i = 0; i < this.n; i++) { if (this.l[i] <= 0) continue; this.l[i] -= dt; const l = this.l[i]; if (l <= 0) { this.c[i * 4 + 3] = 0; continue; } mx = Math.max(mx, l); this.v[i * 3 + 1] -= this.g[i] * dt; for (let k = 0; k < 3; k++) this.p[i * 3 + k] += this.v[i * 3 + k] * dt; if (this.p[i * 3 + 1] < this.boden[i]) { this.p[i * 3 + 1] = this.boden[i]; this.v[i * 3] = this.v[i * 3 + 2] = 0; } this.s[i] += this.w[i] * dt; const q = l / this.l0[i]; this.c[i * 4 + 3] = this.a0[i] * Math.min(1, q * 2) * (this.w[i] ? Math.min(1, (1 - q) * 5) : 1); }
+    this.lebt = mx; const a = this.geo.attributes; a.position.needsUpdate = a.farbe.needsUpdate = a.gr.needsUpdate = true;
+  }
+}

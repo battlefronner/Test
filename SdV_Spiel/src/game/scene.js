@@ -1,16 +1,18 @@
-// 3D-Greybox der Insel (01_WELTKARTE). Koordinaten: Welt (x Ost, y Nord, Meter) -> three (x, hoehe, -y).
+// 3D-Welt der Insel (01_WELTKARTE). Koordinaten: Welt (x Ost, y Nord, Meter) -> three (x, hoehe, -y).
 // Detaillierte Blockouts fuer die Startregion (Westweg bis Unterstadt) nach den Massen der Spezifikation,
-// vereinfachte Blockouts fuer alle uebrigen 40 Orte. Alles Platzhaltergeometrie (Greybox), keine finalen Assets.
+// vereinfachter Aufbau fuer alle uebrigen Orte. Oberflaechen und Einrichtung: CC0-Quellen, siehe assets/QUELLEN.md.
 const THREE = window.THREE;
-import { TEX, makeTextures, texFor, worldUV } from './look.js';
+import { pbr, setFor } from './material.js';
+import { Satz, Einrichtung, hausDeko, zinnen, marktstand, zelt, FENSTER } from './bau.js';
+import { hoehenfeld, gelaende, weg, wegMaterial, wasser, tanne, kahl, nadelMaterial, rindenMaterial, grasMaterial, grasBueschel } from './natur.js';
+import { MASSE, moebliere } from './moebel.js';
 export const toV = (x, y, h) => new THREE.Vector3(x, h, -y);
 
 export class Terrain {
   constructor(D) {
     this.D = D;
     this.coast = D.world.coast_polygon;
-    this.pts = D.locations.filter((l) => l.type !== 'interior').map((l) => [l.x_m, l.y_m, l.z_m]);
-    this.cache = new Map();
+    this.F = hoehenfeld(D, (x, y) => this.inside(x, y));
   }
   inside(x, y) {
     let c = false;
@@ -20,32 +22,17 @@ export class Terrain {
     }
     return c;
   }
-  // Inverse-Distanz-Gewichtung der Ortshoehen (sanftes Gelaende), ausserhalb der Kueste unter Wasser
-  height(x, y) {
-    const k = Math.round(x / 4) + ':' + Math.round(y / 4);
-    if (this.cache.has(k)) return this.cache.get(k);
-    let num = 0, den = 0;
-    for (const [px, py, pz] of this.pts) {
-      const d2 = (px - x) ** 2 + (py - y) ** 2 + 400 ** 2;
-      const w = 1 / (d2 * d2);
-      num += w * pz; den += w;
-    }
-    let h = num / den;
-    if (!this.inside(x, y)) h = Math.min(h, -4);
-    if (this.cache.size > 200000) this.cache.clear();
-    this.cache.set(k, h);
-    return h;
-  }
+  height(x, y) { return this.F.at(x, y); }
 }
 
 const mats = {};
 export function mat(color, rough = 0.92, role = null) {
-  if (!TEX.stone) makeTextures();
-  const map = role === 'plain' ? null : texFor(color, role);
-  const key = color + ':' + rough + ':' + (role || '');
-  if (!mats[key]) mats[key] = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0.02, map });
-  return mats[key];
+  if (role !== 'plain') return pbr(setFor(color, role), color);
+  const key = color + ':' + rough; if (!mats[key]) mats[key] = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0.02 }); return mats[key];
 }
+
+// Einrichtung der begehbaren Haeuser je Ort, in Baureihenfolge; ohne Eintrag: Wohnhaus
+const NUTZUNG = { west_gate: ['wache'], miliz_hq: ['lager', 'kaserne', 'schmiede', 'lager', 'lazarett', 'rat'], merc_hq: ['schank'], prison: ['wache'], harbor: ['lager', 'lager', 'lager'], conclave: ['rat'], castle: ['kaserne', 'thron'], order: ['kirche', 'lazarett'], court: ['rat'], guard: ['kaserne', 'kaserne'], arkaneum: ['bibliothek'], aetherdom: ['kirche'], library: ['bibliothek'], machine: ['schmiede'], graf: ['thron', 'wache'], durnach: ['schank'], forge: ['schmiede'], crypt: ['gruft'] };
 
 export class WorldScene {
   constructor(D, terrain, renderer) {
@@ -56,39 +43,34 @@ export class WorldScene {
     this.interactables = [];   // {id, kind, x, y, h, label, data}
     this.stations = [];        // Q02-Stationen im Miliz-HQ
     this.fixtures = {};
+    this.lampen = [];          // {x, y, h, farbe, kraft, weite, nacht}: Lichtquellen, die naechsten bekommen ein Punktlicht
+    this.flammen = [];         // [x, h, y, groesse, nurNachts]
+    this.raeume = [];          // Innenraeume {minX,maxX,minY,maxY,top}
+    this.baeume = []; this.einrichtung = new Einrichtung(this.scene);
     this.build();
   }
 
   addBox(group, x, y, w, d, h, color, { base = null, solid = true, yaw = 0, role = null } = {}) {
-    const g0 = base ?? this.T.height(x, y);
-    const geo = new THREE.BoxGeometry(w, h, d); worldUV(geo, w, h, d);
-    const m = new THREE.Mesh(geo, mat(color, 0.92, role));
-    m.position.copy(toV(x, y, g0 + h / 2));
-    m.rotation.y = yaw;
-    m.castShadow = m.receiveShadow = true;
-    group.add(m);
+    const g0 = base ?? this.T.height(x, y), tief = base === null && solid ? 1.2 : 0; // Fundament, damit am Hang keine Luecke bleibt
+    this.satz(group, x, y, (s, px, pz) => s.box(mat(color, 0.92, role), w, h + tief, d, px, g0 + (h - tief) / 2, pz, yaw));
     if (solid) this.colliders.push({ minX: x - w / 2, maxX: x + w / 2, minY: y - d / 2, maxY: y + d / 2, bottom: g0, top: g0 + h });
-    return m;
   }
+  satz(group, x, y, f) { const u = group.userData; f(u.satz, x - u.x, u.y - y); }
+  lampe(x, y, h, farbe, kraft, weite, nacht = false) { this.lampen.push({ x, y, h, farbe: new THREE.Color(farbe), kraft, weite, nacht }); }
+  fackel(group, x, y, h = null) { const g0 = h ?? this.T.height(x, y); if (h === null) this.satz(group, x, y, (s, px, pz) => { s.box(mat(0x3a2a1a), 0.1, 2.1, 0.1, px, g0 + 1.05, pz); s.box(mat(0x2e2d2e, 0.6, 'plain'), 0.2, 0.22, 0.2, px, g0 + 2.1, pz); }); const t = g0 + (h === null ? 2.2 : 0); this.flammen.push([x, t, y, 0.55, true]); this.lampe(x, y, t + 0.35, 0xff8a3a, 1.7, 20, true); }
   // Wand mit Durchgang: entlang x (horizontal=true) oder y
   wallWithGap(group, x, y, len, thick, h, color, horizontal, gap = 0, gapAt = 0) {
-    if (!gap) return this.addBox(group, x, y, horizontal ? len : thick, horizontal ? thick : len, h, color);
+    const wehr = h >= 5 && thick >= 2, teil = (px, py, l) => { if (l <= 0.1) return; this.addBox(group, px, py, horizontal ? l : thick, horizontal ? thick : l, h, color); if (wehr) this.satz(group, px, py, (s, ax, az) => { const z = new Satz(); zinnen(z, mat(color), l, thick, h, horizontal); s.uebernehme(z, ax, this.T.height(px, py), az); }); };
+    if (!gap) return teil(x, y, len);
     const a = (len - gap) / 2 + gapAt, b = (len - gap) / 2 - gapAt;
-    if (horizontal) {
-      this.addBox(group, x - len / 2 + a / 2, y, a, thick, h, color);
-      this.addBox(group, x + len / 2 - b / 2, y, b, thick, h, color);
-    } else {
-      this.addBox(group, x, y - len / 2 + a / 2, thick, a, h, color);
-      this.addBox(group, x, y + len / 2 - b / 2, thick, b, h, color);
-    }
-  }
-  roof(group, x, y, w, d, base, color) {
-    const m = new THREE.Mesh(new THREE.ConeGeometry(Math.hypot(w, d) / 2, 3, 4), mat(color, 0.92, 'roof'));
-    m.position.copy(toV(x, y, base + 1.5));
-    m.rotation.y = Math.PI / 4;
-    m.scale.set(w / Math.hypot(w, d) * 1.42, 1, d / Math.hypot(w, d) * 1.42);
-    m.castShadow = true;
-    group.add(m);
+    if (horizontal) { teil(x - len / 2 + a / 2, y, a); teil(x + len / 2 - b / 2, y, b); } else { teil(x, y - len / 2 + a / 2, a); teil(x, y + len / 2 - b / 2, b); }
+    if (!wehr) return;
+    // Torbogen, offene Fluegel und Fackeln am Durchlass
+    const m = -len / 2 + a + gap / 2, gx = horizontal ? x + m : x, gy = horizontal ? y : y + m, g0 = this.T.height(gx, gy), st = 4.2;
+    this.satz(group, gx, gy, (s, ax, az) => { const z = new Satz(); const l = gap + 0.6; if (horizontal) z.box(mat(color), l, h - st, thick, 0, (h + st) / 2, 0); else z.box(mat(color), thick, h - st, l, 0, (h + st) / 2, 0); zinnen(z, mat(color), l, thick, h, horizontal);
+      const bh = mat(0x3a2a1c), b2 = mat(0x2e2d2e, 0.6, 'plain'); for (const e of [-1, 1]) { const q = e * (gap / 2 + 0.1), v = thick / 2 + gap / 4; if (horizontal) { z.box(bh, 0.14, st - 0.2, gap / 2, q, st / 2, v); for (const y0 of [0.7, 2, 3.4]) z.box(b2, 0.18, 0.1, gap / 2, q, y0, v); } else { z.box(bh, gap / 2, st - 0.2, 0.14, v, st / 2, q); for (const y0 of [0.7, 2, 3.4]) z.box(b2, gap / 2, 0.1, 0.18, v, y0, q); } }
+      s.uebernehme(z, ax, g0, az); });
+    for (const e of [-1, 1]) for (const v of [-1, 1]) { const q = e * (gap / 2 + 0.9), o = v * (thick / 2 + 0.35); this.fackel(group, gx + (horizontal ? q : o), gy + (horizontal ? o : q), g0 + 2.7); }
   }
   // Gebaeude mit Tuer (Breite 1,3 m) auf einer Seite; innen begehbar
   house(group, x, y, w, d, floors, color, { door = 's', open = true, roofColor = 0x4a2a20 } = {}) {
@@ -98,77 +80,42 @@ export class WorldScene {
     this.wallWithGap(group, x, y - d / 2, w, t, h, color, true, door === 's' ? dw : 0);
     this.wallWithGap(group, x + w / 2, y, d, t, h, color, false, door === 'e' ? dw : 0);
     this.wallWithGap(group, x - w / 2, y, d, t, h, color, false, door === 'w' ? dw : 0);
-    this.roof(group, x, y, w + 0.6, d + 0.6, g0 + h, roofColor);
+    const u = group.userData, art = (NUTZUNG[u.id] || [])[u.n || 0] || 'wohn', saat = Math.round(x * 3 + y * 7); u.n = (u.n || 0) + 1;
+    this.satz(group, x, y, (s, px, pz) => { const z = new Satz(); hausDeko(z, { w, d, floors, wand: color, dach: roofColor, tuer: door, offen: open, seed: saat, innen: true }); s.uebernehme(z, px, g0, pz); });
+    this.raeume.push({ minX: x - w / 2, maxX: x + w / 2, minY: y - d / 2, maxY: y + d / 2, bottom: g0 - 1, top: g0 + h + 3 });
+    moebliere(this, group, { x, y, w, d, h, g0, art, door, saat });
+    // Lampe neben der Tuer
+    const [nx, ny] = { n: [0, 1], s: [0, -1], e: [1, 0], w: [-1, 0] }[door], lx = x + nx * (w / 2 + 0.55) + ny * 1.3, ly = y + ny * (d / 2 + 0.55) + nx * 1.3;
+    this.fackel(group, lx, ly, g0 + 2.1);
   }
   facade(group, x, y, w, d, floors, color) { // verschlossene Fassade (klar erkennbar nicht betretbar)
     const g0 = this.T.height(x, y);
-    this.addBox(group, x, y, w, d, floors * 3, color, { base: g0 });
-    this.roof(group, x, y, w + 0.6, d + 0.6, g0 + floors * 3, 0x3a2320);
+    this.addBox(group, x, y, w, d, floors * 3, color);
+    this.satz(group, x, y, (s, px, pz) => { const z = new Satz(); hausDeko(z, { w: w - 0.5, d: d - 0.5, floors, wand: color, dach: 0x3a2320, tuer: 'nsew'[Math.abs(Math.round(x + y * 3)) % 4], offen: false, seed: Math.round(x * 5 + y * 3) }); s.uebernehme(z, px, g0, pz); });
   }
-  group(x, y, r) { const g = new THREE.Group(); this.scene.add(g); this.groups.push({ group: g, x, y, r }); return g; }
+  group(x, y, r) { const g = new THREE.Group(); Object.assign(g.userData, { satz: new Satz(), x, y, id: this.ort }); this.scene.add(g); this.groups.push({ group: g, x, y, r }); return g; }
 
   build() {
     const D = this.D, S = this.scene;
-    if (!TEX.stone) makeTextures();
-    S.background = new THREE.Color(0x6f675f);
-    S.fog = new THREE.Fog(0x6f675f, 120, 900);
+    S.fog = new THREE.FogExp2(0x6f675f, 0.0012);
     this.hemi = new THREE.HemisphereLight(0x9a8c7c, 0x2a2018, 0.55); S.add(this.hemi);
     this.sun = new THREE.DirectionalLight(0xffd7a8, 1.0);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.05;
     Object.assign(this.sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 400 });
     S.add(this.sun); S.add(this.sun.target);
-    // Wasser
-    const water = new THREE.Mesh(new THREE.PlaneGeometry(14000, 14000), new THREE.MeshStandardMaterial({ color: 0x23383e, roughness: 0.6 }));
-    water.rotation.x = -Math.PI / 2; water.position.set(4000, 0, -4000); S.add(water);
-    // Gelaende 8 x 8 km, 50-m-Raster mit Bezirksfarben
-    const N = 160, size = 8000;
-    const geo = new THREE.PlaneGeometry(size, size, N, N);
-    geo.rotateX(-Math.PI / 2);
-    const pos = geo.attributes.position, col = [];
-    const city = this.D.world.city_polygon;
-    const inCity = (x, y) => { let c = false; for (let i = 0, j = city.length - 1; i < city.length; j = i++) if ((city[i][1] > y) !== (city[j][1] > y) && x < (city[j][0] - city[i][0]) * (y - city[i][1]) / (city[j][1] - city[i][1]) + city[i][0]) c = !c; return c; };
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i) + size / 2, y = -pos.getZ(i) + size / 2;
-      const h = this.T.height(x, y);
-      pos.setXYZ(i, x, h, -y);
-      const c = (!this.T.inside(x, y) ? [0.2, 0.25, 0.22] : inCity(x, y) ? [0.33, 0.31, 0.29] : y > 5600 ? [0.36, 0.38, 0.33] : y < 2000 ? [0.45, 0.4, 0.3] : [0.3, 0.36, 0.24]).map((v) => v * 0.6);
-      col.push(...c);
-    }
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    geo.computeVertexNormals();
-    // Welt-UVs fuer Bodenmuster (1 Wiederholung je 6 m)
-    const uvs = []; for (let i = 0; i < pos.count; i++) uvs.push(pos.getX(i) / 6, pos.getZ(i) / 6);
-    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-    const ground = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, map: TEX.ground }));
-    ground.receiveShadow = true; S.add(ground);
+    wasser(S); this.boden = gelaende(S, this.T.F, (x, y) => (y < 2000 ? 1 : 0));
     // Wege als Baender
-    for (const e of D.edges) {
-      const a = D.locationById.get(e.a), b = D.locationById.get(e.b);
-      if (e.type === 'tunnel') continue; // Kanal: eigene Hoehenschicht
-      const w = e.type === 'street' ? 8 : 4;
-      const len = Math.hypot(b.x_m - a.x_m, b.y_m - a.y_m), steps = Math.max(2, Math.ceil(len / 25));
-      const verts = [];
-      const nx = -(b.y_m - a.y_m) / len, ny = (b.x_m - a.x_m) / len;
-      for (let i = 0; i <= steps; i++) {
-        const t = i / steps, x = a.x_m + (b.x_m - a.x_m) * t, y = a.y_m + (b.y_m - a.y_m) * t;
-        for (const s of [-1, 1]) { const px = x + nx * w / 2 * s, py = y + ny * w / 2 * s; verts.push(px, this.T.height(px, py) + 0.06, -py); }
-      }
-      const idx = [];
-      for (let i = 0; i < steps; i++) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3)); g.setIndex(idx); g.computeVertexNormals();
-      const uv = []; for (let i = 0; i <= steps; i++) { uv.push(0, i * len / steps / w, 1, i * len / steps / w); }
-      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-      const rm = e.type === 'street' ? (this._street = this._street || new THREE.MeshStandardMaterial({ color: 0x8a847c, roughness: 1, map: TEX.cobble })) : (this._path = this._path || new THREE.MeshStandardMaterial({ color: 0x7a6a54, roughness: 1, map: TEX.ground }));
-      const m = new THREE.Mesh(g, rm); m.receiveShadow = true; S.add(m);
-    }
-    for (const l of D.locations) this.buildLocation(l);
+    const wm = { street: wegMaterial(true), path: wegMaterial(false) };
+    for (const e of D.edges) { if (e.type === 'tunnel') continue; const st = e.type === 'street', m = new THREE.Mesh(weg(this.T, D.locationById.get(e.a), D.locationById.get(e.b), st), wm[st ? 'street' : 'path']); m.receiveShadow = true; S.add(m); }
+    for (const l of D.locations) { this.ort = l.id; this.buildLocation(l); }
     this.cityWall(); this.wilderness();
+    for (const g of this.groups) { g.group.position.copy(toV(g.x, g.y, 0)); g.group.userData.satz.in(g.group); g.group.userData.satz = null; }
+    this.fertig = this.einrichtung.laden();
     // Kuppel der Koenigsburg (nur innerer Ring, Radius 95 m)
     const dome = D.world.royal_dome;
     const dm = new THREE.Mesh(new THREE.SphereGeometry(dome.radius_m, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2),
-      new THREE.MeshStandardMaterial({ color: 0x9fc4ff, transparent: true, opacity: 0.12, depthWrite: false }));
+      new THREE.MeshStandardMaterial({ color: 0x9fc4ff, transparent: true, opacity: 0.14, depthWrite: false, roughness: 0.1 }));
     dm.position.copy(toV(dome.center[0], dome.center[1], dome.base_z_m)); dm.scale.y = (dome.peak_z_m - dome.base_z_m) / dome.radius_m; S.add(dm);
   }
 
@@ -199,7 +146,8 @@ export class WorldScene {
     });
     for (const c of cross) if (Math.hypot(c[0] - wg.x_m, c[1] - wg.y_m) > 20) for (const s of [-1, 1]) { const seg = P.findIndex((p, i) => { const q = P[(i + 1) % P.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]); return Math.abs((q[0] - p[0]) * (c[1] - p[1]) - (q[1] - p[1]) * (c[0] - p[0])) / l < 1; }), p = P[seg], q = P[(seg + 1) % P.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]); towers.push([c[0] + (q[0] - p[0]) / l * 6.5 * s, c[1] + (q[1] - p[1]) / l * 6.5 * s]); }
     const inst = (list, w, h, d, color) => {
-      const geo = new THREE.BoxGeometry(w, h, d); worldUV(geo, w, h, d); this.chunked(geo, mat(color), list, (o, [x, y, yaw = 0, sx = w]) => { o.position.copy(toV(x, y, this.T.height(x, y) + h / 2 - 0.4)); o.rotation.set(0, yaw, 0); o.scale.set(sx / w, 1, 1); });
+      const m = mat(color, 0.92, 'burg'), z = new Satz(); z.box(m, w, h + 1.5, d, 0, -0.75, 0); if (w > 6) for (const q of [0, 1]) zinnen(z, m, w, d, h / 2, !!q); else zinnen(z, m, w, d, h / 2, true);
+      this.chunked(z.bauen()[0][1], m, list, (o, [x, y, yaw = 0, sx = w]) => { o.position.copy(toV(x, y, this.T.height(x, y) + h / 2 - 0.4)); o.rotation.set(0, yaw, 0); o.scale.set(sx / w, 1, 1); });
       list.forEach(([x, y, yaw = 0, sx = w]) => { const g0 = this.T.height(x, y);
         const ex = Math.abs(Math.cos(yaw)) * sx / 2 + Math.abs(Math.sin(yaw)) * d / 2, ey = Math.abs(Math.sin(yaw)) * sx / 2 + Math.abs(Math.cos(yaw)) * d / 2; this.colliders.push({ minX: x - ex, maxX: x + ex, minY: y - ey, maxY: y + ey, bottom: g0 - 1, top: g0 + h - 0.4 }); });
     };
@@ -213,31 +161,36 @@ export class WorldScene {
     const roads = D.edges.filter((e) => e.type !== 'tunnel').map((e) => [D.locationById.get(e.a), D.locationById.get(e.b)]);
     this.wild = (x, y, pad = 0) => { if (!this.T.inside(x, y) || inC(x, y)) return false; for (const l of D.locations) if (Math.hypot(l.x_m - x, l.y_m - y) < 75 + pad) return false;
       for (const [a, b] of roads) { const dx = b.x_m - a.x_m, dy = b.y_m - a.y_m, t = Math.max(0, Math.min(1, ((x - a.x_m) * dx + (y - a.y_m) * dy) / (dx * dx + dy * dy))); if (Math.hypot(x - a.x_m - t * dx, y - a.y_m - t * dy) < 7 + pad) return false; } return true; };
+    // Gras auch an Orten ausserhalb der Stadt, aber nicht auf Hoefen, Wegen oder in Haeusern
+    this.grasOrt = (x, y) => { if (!this.T.inside(x, y) || inC(x, y)) return false; for (const l of D.locations) if (/village|hq|farm|camp/.test(l.type) && Math.abs(l.x_m - x) < 48 && Math.abs(l.y_m - y) < 48) return false; for (const [a, b] of roads) { const dx = b.x_m - a.x_m, dy = b.y_m - a.y_m, t = Math.max(0, Math.min(1, ((x - a.x_m) * dx + (y - a.y_m) * dy) / (dx * dx + dy * dy))); if (Math.hypot(x - a.x_m - t * dx, y - a.y_m - t * dy) < 4) return false; } for (const c of this.cells(x, x, y, y)) if (x > c.minX - 0.2 && x < c.maxX + 0.2 && y > c.minY - 0.2 && y < c.maxY + 0.2) return false; return true; };
     const wood = D.locationById.get('wood'), trees = [], rocks = [];
     for (let i = 0; i < 9000 && trees.length < 2600; i++) { const near = i % 3 === 0, x = near ? wood.x_m + (R() - 0.5) * 900 : R() * 8000, y = near ? wood.y_m + (R() - 0.5) * 900 : R() * 8000; if (this.wild(x, y, 3) && (y > 2000 || R() < 0.25)) trees.push([x, y, 0.7 + R() * 0.8, R() * 6]); }
     for (let i = 0; i < 1500 && rocks.length < 500; i++) { const x = R() * 8000, y = R() * 8000; if (this.wild(x, y, 0)) rocks.push([x, y, 0.4 + R() * 1.4, R() * 6]); }
-    const put = (geo, m, list, hgt) => this.chunked(geo, m, list, (o, [x, y, k, r]) => { o.position.copy(toV(x, y, this.T.height(x, y) + hgt * k)); o.rotation.set(0, r, 0); o.scale.setScalar(k); });
-    put(new THREE.CylinderGeometry(0.18, 0.32, 3.2, 6), mat(0x4a3420, 1), trees, 1.5);
-    put(new THREE.ConeGeometry(2.0, 3.6, 7), mat(0x2f3d24, 1, 'field'), trees, 3.6); put(new THREE.ConeGeometry(1.4, 3.0, 7), mat(0x394a2b, 1, 'field'), trees, 5.6);
-    put(new THREE.DodecahedronGeometry(0.9, 0), mat(0x6a665e, 1, 'field'), rocks, 0.2);
-    for (const [x, y, k] of trees) { const h = this.T.height(x, y); this.colliders.push({ minX: x - 0.3 * k, maxX: x + 0.3 * k, minY: y - 0.3 * k, maxY: y + 0.3 * k, bottom: h, top: h + 3 }); }
-    // Gras: 1400 Bueschel, die dem Spieler rasterweise folgen
-    const g = new THREE.BufferGeometry(), v = []; for (let k = 0; k < 5; k++) { const a = k * 1.25, x = Math.sin(a) * 0.12, z = Math.cos(a) * 0.12; v.push(x - 0.03, 0, z, x + 0.03, 0, z, x * 2.4, 0.42 + (k % 2) * 0.14, z * 2.4); } g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.computeVertexNormals();
-    this.grass = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ color: 0x39431f, side: THREE.DoubleSide, roughness: 1 }), 1400); this.grass.frustumCulled = false; this.grass.count = 0; this.scene.add(this.grass);
+    for (const [x, y, k, r] of rocks) { this.einrichtung.stell('felsen#' + (Math.abs(Math.round(x + y)) % 6), x, this.T.height(x, y) - 0.1, -y, r, k * 1.3); if (k > 0.9) { const h = this.T.height(x, y); this.colliders.push({ minX: x - 0.6 * k, maxX: x + 0.6 * k, minY: y - 0.6 * k, maxY: y + 0.6 * k, bottom: h - 1, top: h + 0.7 * k }); } }
+    for (let i = 0; i < 260; i++) { const t = trees[(i * 37) % trees.length]; if (!t) break; const x = t[0] + (R() - 0.5) * 12, y = t[1] + (R() - 0.5) * 12; if (this.wild(x, y, 2)) this.einrichtung.stell(i % 3 ? (i % 2 ? 'farn' : 'strauch2') : i % 2 ? 'stamm' : 'stumpf', x, this.T.height(x, y) - 0.03, -y, R() * 6.28, i % 3 ? 1.2 + R() * 0.8 : 0.9 + R() * 0.4); }
+    // Waldtannen und kahle Laubbaeume, je drei Formen
+    for (const t of trees) this.baeume.push([...t, R() < 0.16 ? 1 : 0]);
+    const place = (o, [x, y, k, r]) => { o.position.copy(toV(x, y, this.T.height(x, y) - 0.1)); o.rotation.set(0, r, 0); o.scale.setScalar(k * 0.95); };
+    for (let v = 0; v < 3; v++) { const n = this.baeume.filter((t, i) => i % 3 === v && !t[4]), b = this.baeume.filter((t, i) => i % 3 === v && t[4]), T = tanne(v + 2); this.chunked(T.krone, nadelMaterial(), n, place); this.chunked(T.stamm, rindenMaterial(), n, place); if (b.length) this.chunked(kahl(v + 5), rindenMaterial(), b, place); }
+    for (const [x, y, k] of this.baeume) { const h = this.T.height(x, y); this.colliders.push({ minX: x - 0.28 * k, maxX: x + 0.28 * k, minY: y - 0.28 * k, maxY: y + 0.28 * k, bottom: h, top: h + 4 }); }
+    // Gras folgt dem Spieler rasterweise
+    this.grass = new THREE.InstancedMesh(grasBueschel(), grasMaterial(), 6500); this.grass.frustumCulled = false; this.grass.receiveShadow = true; this.grass.count = 0; this.scene.add(this.grass);
   }
-  updateChunks(px, py) { for (const c of this.chunks) { const b = c.geometry.boundingSphere; c.visible = Math.hypot(b.center.x - px, -b.center.z - py) < 1300 + b.radius; } }
+  updateChunks(px, py) { for (const c of this.chunks) { const b = c.geometry.boundingSphere; c.visible = Math.hypot(b.center.x - px, -b.center.z - py) < (this.sichtweite || 1200) + b.radius; } }
   updateGrass(px, py) {
     if (this._gx !== undefined && Math.hypot(px - this._gx, py - this._gy) < 7) return; this._gx = px; this._gy = py;
-    const o = this._go || (this._go = new THREE.Object3D()); let n = 0;
-    for (let i = Math.floor((px - 38) / 2); i <= (px + 38) / 2 && n < 1400; i++) for (let j = Math.floor((py - 38) / 2); j <= (py + 38) / 2 && n < 1400; j++) {
-      const h = Math.abs(Math.sin(i * 127.1 + j * 311.7) * 43758.5453) % 1; if (h > 0.93) continue; const x = i * 2 + h * 2, y = j * 2 + (h * 7.3 % 1) * 2; if (Math.hypot(x - px, y - py) > 38 || !this.wild(x, y, -4)) continue;
-      o.position.copy(toV(x, y, this.T.height(x, y))); o.rotation.set(0, h * 6, 0); o.scale.setScalar(0.45 + h * 0.4); o.updateMatrix(); this.grass.setMatrixAt(n++, o.matrix);
+    const o = this._go || (this._go = new THREE.Object3D()), R = this.grasWeite || 34, st = 0.85; let n = 0;
+    for (let i = Math.floor((px - R) / st); i <= (px + R) / st && n < 6500; i++) for (let j = Math.floor((py - R) / st); j <= (py + R) / st && n < 6500; j++) {
+      const h = Math.abs(Math.sin(i * 127.1 + j * 311.7) * 43758.5453) % 1; if (h > 0.86) continue; const x = i * st + h * 0.8, y = j * st + (h * 7.3 % 1) * 0.8, d = Math.hypot(x - px, y - py);
+      if (d > R || Math.sin(x * 0.11) + Math.sin(y * 0.13 + x * 0.05) + h * 1.4 < -0.35 || !this.grasOrt(x, y)) continue;
+      o.position.copy(toV(x, y, this.T.height(x, y) - 0.03)); o.rotation.set(0, h * 40, 0); o.scale.setScalar((0.6 + h * 0.75) * Math.min(1, (R - d) / 7)); o.updateMatrix(); this.grass.setMatrixAt(n++, o.matrix);
     }
     this.grass.count = n; this.grass.instanceMatrix.needsUpdate = true;
   }
 
+  feuer(x, y) { const h = this.T.height(x, y); this.einrichtung.stell('feuerstelle', x, h, -y, x, 1); for (const [a, b, k] of [[0, 0, 1.25], [0.2, 0.15, 0.9], [-0.18, 0.12, 0.8]]) this.flammen.push([x + a, h + 0.05, y + b, k, false]); this.lampe(x, y, h + 1, 0xff7a2a, 2.2, 22); }
   sign(group, x, y, text) {
-    this.addBox(group, x, y, 0.2, 0.2, 2.2, 0x4a3420, { solid: false });
+    this.addBox(group, x, y, 0.16, 0.16, 2.4, 0x4a3420, { solid: false }); { const h = this.T.height(x, y); for (const [dx, dh, yaw] of [[0.5, 1.95, 0.15], [-0.45, 1.6, -0.4]]) this.addBox(group, x + dx, y - 0.1, 1.1, 0.05, 0.26, 0x6a5038, { base: h + dh, solid: false, yaw }); }
     this.interactables.push({ id: 'sign:' + x + ':' + y, kind: 'sign', x, y, h: this.T.height(x, y) + 1.5, label: 'Wegweiser lesen', data: { text } });
   }
 
@@ -246,8 +199,8 @@ export class WorldScene {
     const g = this.group(x, y, 260);
     switch (l.id) {
       case 'start': {
-        this.addBox(g, x + 6, y + 5, 3, 3, 0.4, wood, { solid: false });
-        const fire = new THREE.PointLight(0xff7a2a, 1.4, 14); fire.position.copy(toV(x + 6, y + 5, this.T.height(x, y) + 1)); g.add(fire);
+        this.feuer(x + 6, y + 5); this.einrichtung.stell('stamm', x + 6, this.T.height(x, y) , -(y + 2.4), 0.2, 0.7); this.einrichtung.stell('kiste', x + 9, this.T.height(x, y), -(y + 7), 0.6, 1);
+        this.lampe(x + 6, y + 5, this.T.height(x, y) + 1, 0xff7a2a, 1.4, 14);
         this.sign(g, x + 8, y - 4, 'Osten: Westtor der Metropole (ca. 1,2 km) · Südwesten: Dorf · Norden: Sitz des Grafen');
         break;
       }
@@ -266,10 +219,10 @@ export class WorldScene {
       case 'west_gate': {
         // Aussenmauer 9 m hoch, 3 m dick, Tor 5 m breit (Nord-Sued verlaufende Mauer)
         this.wallWithGap(g, x, y, 240, 3, 9, stone, false, 5);
-        this.addBox(g, x, y + 6, 6, 6, 13, stone); this.addBox(g, x, y - 6, 6, 6, 13, stone);
+        for (const e of [6, -6]) { this.addBox(g, x, y + e, 6, 6, 13, stone); this.satz(g, x, y + e, (s, px, pz) => { const z = new Satz(); for (const q of [true, false]) zinnen(z, mat(stone), 6, 6, 13, q); z.box(FENSTER, 6.04, 1.4, 0.35, 0, 8, 0); s.uebernehme(z, px, this.T.height(x, y + e), pz); }); }
         this.house(g, x + 12, y + 14, 8, 6, 1, 0x6a5a4a, { door: 's' }); // Zollposten
         this.stations.push({ id: 'gate_post', location: 'west_gate', x: x + 6, y: y - 3, r: 2.5, label: 'Torposten' });
-        const t1 = new THREE.PointLight(0xff8a3a, 1.1, 16); t1.position.copy(toV(x - 2.5, y + 3, this.T.height(x, y) + 4)); g.add(t1);
+        this.lampe(x - 2.5, y + 3, this.T.height(x, y) + 4, 0xff8a3a, 1.1, 16);
         break;
       }
       case 'miliz_hq': {
@@ -291,11 +244,11 @@ export class WorldScene {
         this.addBox(g, x + 8, y + 4, 1.2, 1.2, 0.9, 0x7a5530, { solid: false });
         this.interactables.push({ id: 'q02_food_crate', kind: 'q02crate', x: x + 8, y: y + 4, h: this.T.height(x, y) + 0.6, label: 'Zugeteilte Kiste (2 Nahrung tragen)', data: {} });
         this.interactables.push({ id: 'miliz_bed', kind: 'bed', x: x - 10, y: y + 38, h: this.T.height(x, y) + 0.6, label: 'Schlafplatz (Unterkunft)', data: { requiresFlag: 'Q01_done' } });
-        const f = new THREE.PointLight(0xff8030, 1.6, 30); f.position.copy(toV(x + 5, y, this.T.height(x, y) + 2)); g.add(f);
+        this.feuer(x + 5, y - 6);
         break;
       }
       case 'market': {
-        for (let i = 0; i < 8; i++) this.addBox(g, x - 28 + (i % 4) * 14, y - 8 + Math.floor(i / 4) * 16, 5, 3, 2.4, 0x7a5a3a);
+        for (let i = 0; i < 8; i++) this.stand(g, x - 28 + (i % 4) * 14, y - 8 + Math.floor(i / 4) * 16, 5, 3, i);
         for (const [dx, dy] of [[-50, 30], [-30, 34], [20, 32], [45, 28], [-48, -30], [40, -32]]) this.facade(g, x + dx, y + dy, 14, 10, 2, 0x6e6458);
         break;
       }
@@ -344,7 +297,7 @@ export class WorldScene {
         this.addBox(ug, x, y, 16, 12, 0.3, 0x2c2a28, { base: base - 0.3, solid: false });
         for (const [w, d, dx, dy] of [[16, 0.5, 0, 6], [16, 0.5, 0, -6], [0.5, 12, 8, 0], [0.5, 12, -8, 0]]) this.addBox(ug, x + dx, y + dy, w, d, 4, 0x34302c, { base });
         this.addBox(ug, x + 3, y + 2, 3, 1.2, 0.9, 0x5a3a2a, { base, solid: false }); // Werkbank
-        const lamp = new THREE.PointLight(0xffa060, 1.2, 14); lamp.position.copy(toV(x, y, base + 3)); ug.add(lamp);
+        this.lampe(x, y, base + 3, 0xffa060, 1.2, 14);
         this.interactables.push({ id: 'schinder_stairs', kind: 'stairs', x: x - 6, y: y - 4, h: base + 0.6, label: 'Treppe hinauf (Kanaleingang)', data: { to: 'sewer' } });
         break;
       }
@@ -360,25 +313,27 @@ export class WorldScene {
     this.wallWithGap(g, x + w / 2, y, d, 2, h, color, false, 0);
     for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) this.addBox(g, x + sx * w / 2, y + sy * d / 2, 5, 5, h + 3, color);
   }
+  stand(g, x, y, w, d, i) { const g0 = this.T.height(x, y); this.satz(g, x, y, (s, px, pz) => { const z = new Satz(); marktstand(z, w, d, 2.2, 0, i); s.uebernehme(z, px, g0, pz); }); this.colliders.push({ minX: x - w / 2, maxX: x + w / 2, minY: y - d / 2, maxY: y + d / 2, bottom: g0, top: g0 + 2.4 }); this.einrichtung.stell(i % 2 ? 'fass' : 'kiste', x + w / 2 + 0.6, g0, -(y - d / 2 + 0.5), i, 1); this.einrichtung.stell(i % 3 ? 'kiste' : 'eimer', x - w / 2 - 0.6, g0, -(y + 0.4), i * 2, 1.1); }
   tower(g, x, y, r, h, color, roof = 0x3a2a24) {
     const g0 = this.T.height(x, y);
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.08, h, 12), mat(color)); m.position.copy(toV(x, y, g0 + h / 2)); m.castShadow = m.receiveShadow = true; g.add(m);
-    const c = new THREE.Mesh(new THREE.ConeGeometry(r * 1.25, r * 1.6, 12), mat(roof, 0.92, 'roof')); c.position.copy(toV(x, y, g0 + h + r * 0.8)); c.castShadow = true; g.add(c);
+    this.satz(g, x, y, (s, px, pz) => { const z = new Satz(), n = r > 3 ? 20 : 10, m = mat(color), kegel = (r1, r2, hh, mt, yy) => { const c = new THREE.CylinderGeometry(r1, r2, hh, n, 1, true), uv = c.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * r2 * 6.283 / 3, uv.getY(i) * hh / 3); z.add(c, mt, 0, yy, 0); };
+      kegel(r, r * 1.08, h + 1.2, m, h / 2 - 0.6); kegel(0.02, r * 1.28, r * 1.7, mat(roof, 0.92, 'roof'), h + r * 0.85); kegel(r * 1.28, r, 0.25, mat(0x3a2a1c), h - 0.1);
+      if (r > 1.8) { kegel(r * 1.12, r * 1.12, 0.35, m, h * 0.5); kegel(r * 1.16, r * 1.02, 0.5, m, h - 0.45); for (let i = 0, k = Math.floor(h / 5); i < k * 2; i++) { const a = i * 2.2, yy = 3 + Math.floor(i / 2) * 5, rr = r * (1.08 - 0.08 * yy / h) + 0.02; z.box(FENSTER, 0.4, 1.3, 0.12, Math.sin(a) * rr, yy, Math.cos(a) * rr, a); z.box(mat(0x4a4642), 0.7, 0.18, 0.3, Math.sin(a) * rr, yy - 0.75, Math.cos(a) * rr, a); } }
+      s.uebernehme(z, px, g0, pz); });
     this.colliders.push({ minX: x - r, maxX: x + r, minY: y - r, maxY: y + r, bottom: g0, top: g0 + h });
   }
   disc(g, x, y, r, color, lift = 0.05) {
-    const m = new THREE.Mesh(new THREE.CircleGeometry(r, 24), mat(color, 0.6, 'plain')); m.rotation.x = -Math.PI / 2; m.position.copy(toV(x, y, this.T.height(x, y) + lift)); m.receiveShadow = true; g.add(m); return m;
+    this.satz(g, x, y, (s, px, pz) => s.add(new THREE.CircleGeometry(r, 28), mat(color, 0.28, 'plain'), px, this.T.height(x, y) + lift, pz, -Math.PI / 2));
   }
   tent(g, x, y, r, color) {
-    const m = new THREE.Mesh(new THREE.ConeGeometry(r, r * 1.6, 8), mat(color)); m.position.copy(toV(x, y, this.T.height(x, y) + r * 0.8)); m.castShadow = true; g.add(m);
+    this.satz(g, x, y, (s, px, pz) => { const z = new Satz(); zelt(z, r, color); s.uebernehme(z, px, this.T.height(x, y), pz); });
     this.colliders.push({ minX: x - r * 0.7, maxX: x + r * 0.7, minY: y - r * 0.7, maxY: y + r * 0.7, bottom: this.T.height(x, y), top: this.T.height(x, y) + r * 1.6 });
   }
   trees(g, x, y, n, spread, seed = 1) {
     for (let i = 0; i < n; i++) {
       const a = (i * 2.399 + seed) % 6.283, r = spread * (0.3 + ((i * 7919 + seed * 13) % 100) / 140);
-      const tx = x + Math.sin(a) * r, ty = y + Math.cos(a) * r, h0 = this.T.height(tx, ty), hh = 5 + (i % 4) * 1.5;
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.3, hh * 0.45, 6), mat(0x4a3420)); trunk.position.copy(toV(tx, ty, h0 + hh * 0.22)); g.add(trunk);
-      const crown = new THREE.Mesh(new THREE.ConeGeometry(1.6 + (i % 3) * 0.5, hh * 0.75, 7), mat(i % 2 ? 0x2f3d24 : 0x394a2b, 1, 'field')); crown.position.copy(toV(tx, ty, h0 + hh * 0.6)); crown.castShadow = true; g.add(crown);
+      const tx = x + Math.sin(a) * r, ty = y + Math.cos(a) * r; if (this.colliders.some((c) => tx > c.minX - 2.5 && tx < c.maxX + 2.5 && ty > c.minY - 2.5 && ty < c.maxY + 2.5)) continue;
+      this.baeume.push([tx, ty, 0.6 + (i % 4) * 0.14, i, i % 5 === 1 || this.ort === 'marsh' ? 1 : 0]);
     }
   }
   layout(g, l) {
@@ -387,7 +342,7 @@ export class WorldScene {
       case 'harbor': { // Kaimauer, Gueterlager
         this.addBox(g, x, y + 30, 90, 4, 3, 0x5a5650);
         for (let i = 0; i < 3; i++) this.house(g, x - 30 + i * 30, y - 5, 20, 12, 1, 0x7a6a55, { door: 's' });
-        for (let i = 0; i < 8; i++) this.addBox(g, x - 35 + i * 10, y + 20, 1.6, 1.6, 1.4, 0x6a4a30, { solid: false });
+        for (let i = 0; i < 8; i++) for (let k = 0; k < 3; k++) this.einrichtung.stell(['fass', 'kiste', 'fass'][(i + k) % 3], x - 35 + i * 10 + k * 0.85, this.T.height(x, y + 20), -(y + 20 + (k % 2) * 0.7), i + k, 1.1);
         return true;
       }
       case 'conclave': { // Kassenhalle, Tresor, kontrollierter Hof
@@ -429,15 +384,15 @@ export class WorldScene {
       case 'library': { this.house(g, x, y, 28, 18, 2, 0x5a524a, { door: 's', roofColor: 0x2a2420 }); for (let i = 0; i < 6; i++) this.addBox(g, x - 10 + i * 4, y + 4, 0.6, 3, 2.6, 0x4a3420); for (let i = 0; i < 5; i++) this.addBox(g, x - 30 + i * 12, y - 16, 5, 1.2, 1 + (i % 3), 0x4a4440); return true; }
       case 'machine': { this.compound(g, x, y, 90, 70, 9, 0x5a5650, 10); this.house(g, x, y + 12, 44, 24, 3, 0x6a645c, { door: 's', roofColor: 0x3a3a3a }); for (let i = 0; i < 4; i++) this.addBox(g, x - 30 + i * 8, y - 18, 5, 5, 3, 0x5a4a3a); this.tower(g, x + 34, y + 25, 2, 18, 0x4a4440, 0x2a2a2a); return true; }
       case 'graf': { this.compound(g, x, y, 100, 80, 9, 0x5a4a40, 7); this.house(g, x, y + 18, 40, 20, 3, 0x6a5a4a, { door: 's', roofColor: 0x3a1a14 }); this.house(g, x - 32, y - 18, 18, 12, 1, 0x6a5040, { door: 'e' }); this.tower(g, x + 40, y + 30, 5, 20, 0x5a4a40); return true; }
-      case 'barbaren': { for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283; this.tent(g, x + Math.sin(a) * 28, y + Math.cos(a) * 28, 3.5, 0x6a5038); } this.disc(g, x, y, 4, 0x2a2018); this.trees(g, x, y, 14, 70, 3); return true; }
-      case 'durnach': { this.compound(g, x, y, 90, 70, 6, 0xa89070, 10); for (let i = 0; i < 8; i++) this.addBox(g, x - 28 + (i % 4) * 18, y - 8 + Math.floor(i / 4) * 16, 6, 4, 2.6, 0x8a6a40); this.house(g, x, y + 24, 40, 14, 2, 0xb09a78, { door: 's', roofColor: 0x7a5a30 }); return true; }
+      case 'barbaren': { for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283; this.tent(g, x + Math.sin(a) * 28, y + Math.cos(a) * 28, 3.5, 0x6a5038); } this.feuer(x, y); this.trees(g, x, y, 14, 70, 3); return true; }
+      case 'durnach': { this.compound(g, x, y, 90, 70, 6, 0xa89070, 10); for (let i = 0; i < 8; i++) this.stand(g, x - 28 + (i % 4) * 18, y - 8 + Math.floor(i / 4) * 16, 6, 4, i + 2); this.house(g, x, y + 24, 40, 14, 2, 0xb09a78, { door: 's', roofColor: 0x7a5a30 }); return true; }
       case 'forge': { this.compound(g, x, y, 80, 60, 10, 0x4a4440, 12); this.house(g, x, y + 10, 36, 26, 3, 0x5a524a, { door: 's', roofColor: 0x2a2420 }); this.tower(g, x + 12, y + 18, 2.5, 22, 0x3a3430, 0x1a1414); for (let i = 0; i < 6; i++) this.addBox(g, x - 30 + i * 5, y - 20, 4, 4, 1.5 + (i % 2), 0x2a2420, { solid: false }); return true; }
       case 'crypt': { // Abgelegene Anlage; Werkstatt im Innern (Teilzone "workshop" <= 15 m)
         this.compound(g, x, y, 70, 60, 5, 0x4a4842, 6);
         this.house(g, x, y + 2, 26, 20, 2, 0x3e3c38, { door: 's', roofColor: 0x1e1c1a });
         for (let i = 0; i < 10; i++) this.addBox(g, x - 28 + (i % 5) * 12, y - 22 + Math.floor(i / 5) * 6, 1.2, 0.4, 1.4, 0x5a5850, { solid: false });
         this.addBox(g, x - 4, y + 8, 3, 1.4, 1, 0x4a2a1a, { solid: false });
-        const lamp = new THREE.PointLight(0x7aff9a, 0.8, 18); lamp.position.copy(toV(x, y + 2, this.T.height(x, y) + 3)); g.add(lamp);
+        this.lampe(x, y + 2, this.T.height(x, y) + 3, 0x7aff9a, 0.8, 18);
         return true;
       }
       case 'ruin_court': { for (let i = 0; i < 12; i++) this.addBox(g, x - 26 + (i % 4) * 17, y - 18 + Math.floor(i / 4) * 16, 5 + (i % 3) * 2, 1.2, 1 + (i % 4) * 1.6, 0x5a5550); this.facade(g, x + 22, y + 20, 10, 8, 2, 0x4a4642); return true; }
@@ -448,7 +403,7 @@ export class WorldScene {
         return true;
       }
       case 'wood': case 'marsh': case 'north_pass': case 'south_hills': {
-        this.trees(g, x, y, l.id === 'wood' ? 40 : l.id === 'marsh' ? 18 : 10, l.id === 'wood' ? 120 : 80, l.id.length);
+        this.trees(g, x, y, l.id === 'wood' ? 170 : l.id === 'marsh' ? 18 : 10, l.id === 'wood' ? 210 : 80, l.id.length);
         if (l.id === 'marsh') for (let i = 0; i < 6; i++) this.disc(g, x - 30 + i * 12, y + ((i * 17) % 30) - 15, 4 + (i % 3), 0x2a3428, 0.08);
         if (l.id !== 'wood' && l.id !== 'marsh') for (let i = 0; i < 8; i++) this.addBox(g, x - 30 + i * 9, y + ((i * 13) % 20) - 10, 3 + (i % 3), 3, 1.5 + (i % 3), 0x6a6458);
         return true;
@@ -472,18 +427,20 @@ export class WorldScene {
     } else if (t === 'ruin') {
       for (let i = 0; i < 7; i++) this.addBox(g, x - 20 + i * 7, y + ((i * 13) % 17) - 8, 6, 1.2, 1 + (i % 3) * 1.5, 0x5a5550);
     } else if (t === 'wild' || t === 'farm') {
-      for (let i = 0; i < 12; i++) { const a = i * 0.9, r = 15 + i * 4; const tr = new THREE.Mesh(new THREE.ConeGeometry(2.2, 7, 7), mat(0x2f3d24, 1, 'field')); tr.position.copy(toV(x + Math.sin(a) * r, y + Math.cos(a) * r, this.T.height(x + Math.sin(a) * r, y + Math.cos(a) * r) + 3.5)); g.add(tr); }
+      this.trees(g, x, y, 12, 60, l.id.length);
     } else if (t === 'entrance' || t === 'interior') {
       this.addBox(g, x, y, 6, 6, 3, 0x3a3634);
     } else if (t === 'market') {
-      for (let i = 0; i < 6; i++) this.addBox(g, x - 20 + i * 8, y, 4, 3, 2.4, 0x7a5a3a);
+      for (let i = 0; i < 6; i++) this.stand(g, x - 20 + i * 8, y, 4, 3, i);
     }
     if (l.id === 'castle') { this.addBox(g, x, y, 30, 30, 40, 0x7a746c); }
   }
 
   // Sichtbarkeit nach Entfernung (Streaming-Ersatz)
   updateVisibility(px, py) {
-    for (const g of this.groups) g.group.visible = Math.hypot(g.x - px, g.y - py) < 900;
+    for (const g of this.groups) g.group.visible = Math.hypot(g.x - px, g.y - py) < (this.sichtweite || 1200);
+    this.boden.update(px, py); this.einrichtung.sicht(px, -py);
+    this.raum = null; for (const r of this.raeume) if (px > r.minX && px < r.maxX && py > r.minY && py < r.maxY) { this.raum = r; break; }
   }
 
   // Strahl-Hindernistest (Sichtlinie, Kamera, Geschosse) gegen Gebaeude-Quader
