@@ -98,6 +98,7 @@ let fails = 0; const res = []; const ok = (c, m) => { console.log((c ? 'PASS ' :
   const md = ['# Leistungs- und Release-Messung (Browser)', '', 'Gemessen im Testcontainer: Chromium headless mit **Software-Rendering (SwiftShader)**, keine echte Grafikkarte. Die Zahlen sind deshalb kein Zielwert und sagen nichts über die Leistung auf einem Spiele-PC aus.', '',
     '- Renderer: ' + perf.gl, '- Draw Calls: ' + perf.calls + ', Dreiecke: ' + perf.tris,
     '- Bildzeit (Simulation + Darstellung inkl. erzwungenem Abschluss per readPixels, 30 Bilder, Miliz-HQ): p50 ' + f2(perf.frame.p50) + ' ms, p95 ' + f2(perf.frame.p95) + ' ms, p99 ' + f2(perf.frame.p99) + ' ms',
+    '- Hinweis: Frühere Fassungen maßen mit gl.finish, das hier nicht wartet; die dort genannten Bildzeiten unter 10 ms waren falsch.',
     '- KI-Aktualisierung ' + perf.ai[80].actors + ' Akteure: p50 ' + f2(perf.ai[80].p50) + ' ms, p95 ' + f2(perf.ai[80].p95) + ' ms',
     '- KI-Aktualisierung ' + perf.ai[160].actors + ' Akteure: p50 ' + f2(perf.ai[160].p50) + ' ms, p95 ' + f2(perf.ai[160].p95) + ' ms',
     '- Speichern: p50 ' + f2(perf.save.p50) + ' ms, max ' + f2(perf.save.max) + ' ms, Größe ' + Math.round(perf.save.bytes / 1024) + ' KB', '',

@@ -5,6 +5,7 @@ Gemessen im Testcontainer: Chromium headless mit **Software-Rendering (SwiftShad
 - Renderer: ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)
 - Draw Calls: 766, Dreiecke: 154612
 - Bildzeit (Simulation + Darstellung inkl. erzwungenem Abschluss per readPixels, 30 Bilder, Miliz-HQ): p50 141.8 ms, p95 146.4 ms, p99 182.2 ms
+- Hinweis: Frühere Fassungen maßen mit gl.finish, das hier nicht wartet; die dort genannten Bildzeiten unter 10 ms waren falsch.
 - KI-Aktualisierung 80 Akteure: p50 0.1 ms, p95 0.5 ms
 - KI-Aktualisierung 160 Akteure: p50 0.2 ms, p95 1.4 ms
 - Speichern: p50 11.8 ms, max 15.8 ms, Größe 29 KB
