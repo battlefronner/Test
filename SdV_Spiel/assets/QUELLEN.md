@@ -106,8 +106,21 @@ OpenGameArt, CC0, über `github.com/zuujis-cc0/opengameart-sound-effect*`. Gesch
 - sound-effects-pack
 - zombies-sound-pack
 
+## Weitere Geräusche (`snd/fx2.mp3`)
+OpenGameArt, CC0, über dieselben Spiegel (Paket 8, 9, 11, 12). Geschnitten und in der Lautheit angeglichen mit `tools/assets/klang2.py`:
+fantasy-weapons-and-apparel-sfx-library, fantozzis-footsteps-grasssand-stone, medieval-sound-effects-weapon-impacts, medieval-sound-effects-weapon-textures, 10-impactshield-blocks, footsteps-0, 42-snow-and-gravel-footsteps, footsteps-leather-cloth-armor, different-steps-on-wood-stone-leaves-gravel-and-mud, 8-wet-squish-slurp-impacts, 15-vocal-male-strainhurtpainjump-sounds, male-gruntyelling-sounds, grunts-male-death-and-pain, birdcricketfrog-and-mosquito-sounds, dog-sounds.
+
 ## Musik (`snd/m_*.mp3`)
-Vollständig errechnet mit `tools/assets/musik.py`, keine fremden Aufnahmen.
+OpenGameArt, CC0, über `github.com/zuujis-cc0/opengameart-music-*`; nur Lautheit angeglichen. Die früheren errechneten Stücke (`tools/assets/musik.py`) sind ersetzt.
+
+| Datei | Original | Paket |
+|---|---|---|
+| m_reise.mp3 | medieval-exploration | 59 |
+| m_kampf.mp3 | medieval-battle | 59 |
+| m_nacht.mp3 | dark-forest-theme | 68 |
+| m_gruft.mp3 | ancient-caverns-horror-ambient-loop | 29 |
+| m_stadt.mp3 | dark-castle-part-i | 48 |
+| m_schenke.mp3 | medieval-the-old-tower-inn | 69 |
 
 ## Programmbibliotheken
 three.js r149 (MIT) per CDN; `src/game/lib/GLTFLoader.js` ist eine angepasste Fassung des three.js-Laders (MIT).

@@ -51,7 +51,8 @@ const FERN = new Set(['bow', 'crossbow', 'arquebus', 'musket', 'shieldmusket', '
 export function bewege(h, f, s, dt, dist) {
   if (h.maschine) { h.uhr = (h.uhr || 0) + dt; if (f.state !== 'downed') h.bewegeM(dt, s.v, f.state === 'active', h.uhr); h.root.rotation.z = f.state === 'downed' ? Math.min(1.2, (h.root.rotation.z || 0) + dt * 2) : 0; return; }
   if (h.fluegel) { h.uhr = (h.uhr || 0) + dt; const a = Math.sin(h.uhr * 1.6) * 0.07 + (s.kampf || s.luft ? 0.12 : -0.28); for (const q of h.fluegel) q.rotation.y = q.userData.k * a; }
-  if (dist !== undefined) setNaehe(h, dist);
+  if (dist !== undefined) setNaehe(h, dist); h.uhrS = (h.uhrS || 0) + dt;
+  if (h.hpA !== undefined && f.hp < h.hpA - 0.5 && f.state !== 'downed') { const x = Math.min(1, (h.hpA - f.hp) / 22); h.stXv = (h.stXv || 0) - 7 - 9 * x; h.stZv = (h.stZv || 0) + (Math.random() - 0.5) * 16 * (0.5 + x); } h.hpA = f.hp; // jeder Treffer ist am Koerper zu sehen
   const w = h.weaponId || 'fists', st = f.state, neu = h.st !== st || (st === 'windup' && f.t < h.stT); h.stT = f.t; h.st = st;
   if (f.hpMax) { const b = Math.max(h.grundblut || 0, Math.min(1, (1 - f.hp / f.hpMax) * 1.05)); if (Math.abs(b - (h.blut || 0)) > 0.03) { h.blut = b; setBlut(h, b); } }
   if (st === 'downed') { if (neu) { play(h, 'tod', { once: true, dauer: 1.5, fade: 0.12 }); h.lag = true; } tick(h, dt); return; }
@@ -59,33 +60,48 @@ export function bewege(h, f, s, dt, dist) {
   if (h.auf > 0) { h.auf -= dt; tick(h, dt); return; }
   if (st === 'dodge') { if (neu) play(h, 'rolle', { once: true, dauer: 0.62, fade: 0.06 }); tick(h, dt); return; }
   // Beine
-  const v = s.v, geht = v > 0.25, k = h.scale; let bein;
-  if (s.mounted) bein = ['reiten', 1]; else if (s.luft) bein = ['sprung', 1]; else if (h.hunch) bein = geht ? ['ztgehen', Math.min(2.6, v / (0.9 * k))] : ['ztstehen', 1];
-  else if (s.crouch) bein = geht ? ['schleichen', v / 1.4] : ['ducken', 1];
-  else bein = !geht ? [s.kampf ? 'kampf' : s.routine || 'stehen', 1] : v < 2.7 ? ['gehen', v / (1.55 * k)] : v < 5.3 ? ['laufen', v / (3.7 * k)] : ['rennen', v / (6.2 * k)];
+  const v = s.v, geht = v > (h.ging ? 0.18 : 0.32), k = h.scale; h.ging = geht; let bein;
+  // Laufrichtung gegen Blickrichtung: Huefte dreht mit, ab rund 100 Grad laufen die Beine rueckwaerts
+  const rel = geht && !s.mounted && !s.luft ? s.rel || 0 : 0; h.rw = Math.abs(rel) > (h.rw ? 1.65 : 1.8); const hz = h.rw ? rel - Math.sign(rel) * Math.PI : rel, vz = h.rw ? -1 : 1; h.zHueft = Math.max(-1.25, Math.min(1.25, hz));
+  // Neigung aus Beschleunigung und Kurve
+  { const bes = dt > 0 ? (v - (h.v0 ?? v)) / dt : 0; h.v0 = v; h.zNeigX = s.mounted ? 0 : Math.max(-0.2, Math.min(0.24, bes * 0.022 + (v > 5.3 ? 0.07 : 0))) * vz; h.zNeigZ = Math.max(-0.2, Math.min(0.2, (s.kurve || 0) * v * 0.012)); }
+  h.zBlickX = Math.max(-1, Math.min(1, s.blickX || 0)); h.zBlickY = Math.max(-0.5, Math.min(0.5, s.blickY || 0));
+  const g = h.gang = !geht ? 0 : h.gang === 2 ? (v < 1.8 ? 1 : v > 5.5 ? 3 : 2) : h.gang === 3 ? (v < 4.9 ? 2 : 3) : v > 5.5 ? 3 : v > 2.15 ? 2 : 1;
+  if (s.mounted) bein = ['reiten', 1]; else if (s.luft) bein = ['sprung', 1]; else if (h.hunch) bein = geht ? ['ztgehen', Math.min(2.6, v / (1.05 * k)) * vz] : ['ztstehen', 1];
+  else if (s.crouch) bein = geht ? ['schleichen', Math.min(2.2, v / (0.78 * k)) * vz] : ['ducken', 1];
+  else bein = !geht ? [s.kampf ? 'kampf' : s.routine || 'stehen', 1] : g === 1 ? ['gehen', v / (1.06 * k) * vz] : g === 2 ? ['laufen', v / (4.9 * k) * vz] : ['rennen', v / (7.6 * k) * vz];
   const ober = (n, o) => play(h, n, { lage: 'o', ...o });
-  play(h, bein[0], { lage: 'u', rate: bein[1], fade: 0.2 });
+  const schlaegt = (st === 'windup' || st === 'active' || st === 'recovery') && !geht && h.st0 !== undefined && !(neu && st === 'windup'); // im Stand fuehrt der Hieb auch die Beine
+  if (!schlaegt) play(h, bein[0], { lage: 'u', rate: bein[1], fade: bein[0] === 'kampf' || bein[0] === 'stehen' ? 0.28 : 0.2 });
   // Oberkoerper
   const voll = !geht; let akt = true;
   const beide = (n, o) => { ober(n, o); if (voll) play(h, n, { lage: 'u', ...o }); };
+  if (st !== 'windup' && st !== 'active' && st !== 'recovery') { h.zDreh = h.zBeug = 0; h.aus = false; }
   if (st === 'windup' || st === 'active' || st === 'recovery') {
-    if (neu && st === 'windup' && f.attack) {
-      const A = f.attack, bis = A.windup + A.active * 0.5, ges = A.windup + A.active + A.recovery * 0.7; h.kombo = ((h.kombo || 0) + 1) % 2;
-      // Trefferbild des Ablaufs (treff) faellt mit der aktiven Phase zusammen
-      let n, treff; if (h.hunch) [n, treff] = ['zthieb', 0.62]; else if (FERN.has(w)) [n, treff] = ['schuss', 0.12]; else if (w === 'fists' || w === 'claws' || w === 'golem_fist') [n, treff] = h.kombo ? ['faust', 0.4] : ['faust2', 0.32]; else if (A.heavy) [n, treff] = ['schwer', 0.62]; else if (STANGE.has(w)) [n, treff] = ['hieb2', 0.3]; else [n, treff] = h.kombo && !ZWEI.has(w) ? ['hieb2', 0.3] : ['hieb', 0.24];
-      const a = [ober(n, { once: true, neu: true, fade: 0.09 }), voll && play(h, n, { lage: 'u', once: true, neu: true, fade: 0.09 })]; for (const x of a) if (x) x.timeScale = treff / Math.max(0.08, bis); void ges;
-      h.schlag = a; h.angriff = n;
+    const A = f.attack; if (A && (neu && st === 'windup' || !h.schlag || !h.angriff && !h.aus)) {
+      h.kombo = ((h.kombo ?? -1) + 1) % 3; if (f.t < 0.05 && h.letzter && h.uhrS - h.letzter > 1.6) h.kombo = 0; h.aus = false;
+      // [Ablauf, Zeitpunkt der hoechsten Handgeschwindigkeit, Rumpfdrehung beim Ausholen, Beugung]: an den Handbahnen gemessen
+      const X = h.hunch ? ['zthieb', 0.56, 0.35, 0.2] : FERN.has(w) ? ['schuss', 0.1, 0, 0] : w === 'fists' || w === 'claws' || w === 'golem_fist' ? (h.kombo % 2 ? ['faust', 0.19, 0.4, 0.06] : ['faust2', 0.16, -0.4, 0.06]) : A.heavy ? ['schwer', 0.42, -0.6, 0.24] : STANGE.has(w) ? ['hieb2', 0.27, 0.45, 0.08] : h.kombo === 2 ? ['hieb3', 0.62, -0.45, 0.2] : h.kombo === 1 && !ZWEI.has(w) ? ['hieb2', 0.27, 0.5, 0.08] : ['hieb', 0.23, -0.5, 0.1];
+      h.angriff = X[0]; h.treff = X[1]; h.holt = X[2]; h.beugt = X[3];
+      h.schlag = [ober(X[0], { once: true, neu: true, fade: 0.08 }), voll && play(h, X[0], { lage: 'u', once: true, neu: true, fade: 0.08 })]; for (const x of h.schlag) if (x) x.timeScale = 0; h.at = 0;
     }
-    if (st === 'active' && h.schlag && neu) for (const x of h.schlag) if (x) x.timeScale = Math.max(x.timeScale, 1);
+    h.letzter = h.uhrS; if (h.aus) { h.zDreh *= 0.8; h.zBeug *= 0.8; }
+    if (A && h.schlag && !h.aus) {
+      const T = h.treff, vor = T * 0.88;
+      if (st === 'windup') { // zuegig ausholen, spannen, dann in den Hieb beschleunigen: Trefferbild liegt auf der aktiven Phase
+        const q = Math.min(1, f.t / Math.max(0.05, A.windup)); h.at = q < 0.45 ? vor * 0.52 * Math.sin(q / 0.45 * Math.PI / 2) : vor * (0.52 + 0.12 * (q - 0.45) / 0.55 + 0.36 * Math.pow((q - 0.45) / 0.55, 3)); const z = Math.sin(Math.min(1, q * 1.25) * Math.PI / 2) * (q > 0.86 ? (1 - q) / 0.14 : 1); h.zDreh = h.holt * z; h.zBeug = -h.beugt * 0.5 * z;
+      } else { h.at = Math.max(h.at, vor) + dt * (st === 'active' ? 1.15 : 1); const z = st === 'active' ? 1 : Math.max(0, 1 - f.t / Math.max(0.1, A.recovery * 0.75)); h.zDreh = -h.holt * 0.85 * z; h.zBeug = h.beugt * z; }
+      for (const x of h.schlag) if (x) x.time = Math.min(h.at, x.getClip().duration - 0.001);
+      // Ausschwingen: in die Kampfhaltung uebergehen statt im letzten Bild stehen zu bleiben
+      const D = h.schlag[0].getClip().duration; if (st === 'recovery' && (h.at > D - 0.06 || f.t > A.recovery * 0.6)) { h.aus = true; h.angriff = null; const n = h.hunch ? 'ztstehen' : FERN.has(w) ? 'zielen' : 'kampf'; ober(n, { fade: 0.3 }); if (voll) play(h, h.hunch ? 'ztstehen' : 'kampf', { lage: 'u', fade: 0.3 }); }
+    }
   } else if (st === 'block') { if (h.schild) beide('schild', { fade: 0.1 }); else if (neu) { const a = [ober('block', { once: true, neu: true, fade: 0.08, t: 0.35 }), voll && play(h, 'block', { lage: 'u', once: true, neu: true, fade: 0.08, t: 0.35 })]; for (const x of a) if (x) x.timeScale = 0.02; } }
   else if (st === 'parry' || st === 'parry_recovery') { if (h.st0 !== 'parry' && st === 'parry') ober(h.schild ? 'schildstoss' : 'block', { once: true, neu: true, fade: 0.05, dauer: 0.55 }); }
   else if (st === 'stagger') { if (neu) beide(f.staggerFor > 0.8 ? 'umgeworfen' : h.kombo ? 'treffer' : 'treffer2', { once: true, neu: true, fade: 0.05, dauer: Math.max(0.35, f.staggerFor || 0.4) }); }
   else if (st === 'reload') { if (neu) ober('laden', { once: false, neu: true, fade: 0.15, rate: 0.9 }); }
   else if (st === 'cast') { if (neu) ober('zauber', { once: true, neu: true, fade: 0.1, dauer: Math.max(0.4, (f.cast && f.cast.spell.cast_s) || 0.6) }); }
-  else { akt = false; if (FERN.has(w) && s.kampf && !h.hunch) ober('zielen', { fade: 0.2 }); else if (s.kampf && !geht && !h.hunch) ober(w === 'fists' ? 'kampf' : h.schild ? 'schild' : 'kampf', { fade: 0.2 }); else if (s.kampf && h.schild) ober('schild', { fade: 0.25 }); else ober(bein[0], { rate: bein[1], fade: 0.2 }); }
+  else { akt = false; if (FERN.has(w) && s.kampf && !h.hunch) ober('zielen', { fade: 0.2 }); else if (s.kampf && !geht && !h.hunch) ober(w === 'fists' ? 'kampf' : h.schild ? 'schild' : 'kampf', { fade: 0.28 }); else if (s.kampf && h.schild) ober('schild', { fade: 0.25 }); else ober(bein[0], { rate: bein[1], fade: 0.2 }); }
   h.st0 = st;
-  // Bein-Ablauf beim Stehen waehrend einer Aktion nicht ueberschreiben
-  if (akt && voll && h.schlag && (st === 'windup' || st === 'active' || st === 'recovery') && h.angriff) play(h, h.angriff, { lage: 'u', once: true });
   // Schusswaffen im Anschlag nach vorn, sonst getragen
   if (h.weapon && FERN.has(w) && w !== 'bow' && w !== 'sling') { const z = s.kampf && st !== 'reload' ? 1 : 0; h.ziel = (h.ziel || 0) + (z - (h.ziel || 0)) * Math.min(1, dt * 8); if (!h.q0) h.q0 = h.weapon.quaternion.clone(); h.weapon.quaternion.copy(h.q0).multiply(Q.setFromAxisAngle(Z, -h.ziel * Math.PI / 2)); }
   tick(h, dt);

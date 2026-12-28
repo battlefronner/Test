@@ -34,9 +34,25 @@ export class LampenVorrat {
 /** Blutflecken am Boden: fuenf gemalte Formen, begrenzte Zahl */
 export function makeBlut(scene, max = 90) {
   let r = 5; const R = () => ((r = (r * 16807) % 2147483647) / 2147483647);
-  const mats = [0, 1, 2, 3, 4].map(() => new THREE.MeshStandardMaterial({ color: 0x2e0303, map: flecke((g, n) => { g.fillStyle = '#fff'; g.translate(n / 2, n / 2); for (let i = 0; i < 9; i++) { const a = R() * 6.28, d = R() * n * 0.13; g.beginPath(); g.ellipse(Math.cos(a) * d, Math.sin(a) * d, n * (0.05 + R() * 0.11), n * (0.05 + R() * 0.08), R() * 3, 0, 7); g.fill(); } for (let i = 0; i < 46; i++) { const a = R() * 6.28, d = n * (0.16 + Math.pow(R(), 1.6) * 0.32), s = n * (0.004 + R() * 0.022); g.save(); g.rotate(a); g.beginPath(); g.ellipse(d, 0, s * (1 + R() * 2.2), s, 0, 0, 7); g.fill(); g.restore(); } }), transparent: true, roughness: 0.22, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+  const mats = [0, 1, 2, 3, 4].map(() => new THREE.MeshStandardMaterial({ color: 0x170101, map: flecke((g, n) => { g.fillStyle = '#fff'; g.translate(n / 2, n / 2); for (let i = 0; i < 9; i++) { const a = R() * 6.28, d = R() * n * 0.13; g.beginPath(); g.ellipse(Math.cos(a) * d, Math.sin(a) * d, n * (0.05 + R() * 0.11), n * (0.05 + R() * 0.08), R() * 3, 0, 7); g.fill(); } for (let i = 0; i < 46; i++) { const a = R() * 6.28, d = n * (0.16 + Math.pow(R(), 1.6) * 0.32), s = n * (0.004 + R() * 0.022); g.save(); g.rotate(a); g.beginPath(); g.ellipse(d, 0, s * (1 + R() * 2.2), s, 0, 0, 7); g.fill(); g.restore(); } }), transparent: true, roughness: 0.4, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
   const geo = new THREE.PlaneGeometry(1.7, 1.7); geo.rotateX(-Math.PI / 2); const pool = []; let i = 0;
   return { add(pos, size = 1) { let m = pool[i % max]; if (!m) { m = new THREE.Mesh(geo, mats[i % 5]); m.receiveShadow = true; m.renderOrder = 1; scene.add(m); pool[i % max] = m; } i++; m.position.copy(pos); m.position.y += 0.03; m.scale.setScalar(size * (0.6 + Math.random() * 0.6)); m.rotation.y = Math.random() * 6.28; } };
+}
+/** Klingenspur: durchscheinendes Band zwischen Heft und Spitze, folgt der Waffe waehrend des Hiebs */
+export class Klingenspur {
+  constructor(scene, n = 5) {
+    this.N = 14; this.p = []; this.a = new THREE.Vector3(); this.b = new THREE.Vector3();
+    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { hell: { value: 1 } }, vertexShader: 'attribute float al; attribute float q; varying float vA, vQ; void main(){ vA=al; vQ=q; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.0); }', fragmentShader: 'uniform float hell; varying float vA, vQ; void main(){ float a=vA*vA*smoothstep(0.0,0.75,vQ)*smoothstep(1.0,0.93,vQ)*0.5; if(a<0.004) discard; gl_FragColor=vec4(vec3(0.80,0.84,0.90)*hell,a);\n#include <tonemapping_fragment>\n#include <encodings_fragment>\n}' }); this.m = m;
+    for (let i = 0; i < n; i++) { const g = new THREE.BufferGeometry(), P = new Float32Array(this.N * 6), A = new Float32Array(this.N * 2), Q = new Float32Array(this.N * 2), I = []; for (let k = 0; k < this.N; k++) { Q[k * 2 + 1] = 1; if (k) { const v = k * 2; I.push(v - 2, v - 1, v, v - 1, v + 1, v); } } g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('al', new THREE.BufferAttribute(A, 1)); g.setAttribute('q', new THREE.BufferAttribute(Q, 1)); g.setIndex(I); const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.visible = false; o.renderOrder = 7; scene.add(o); this.p.push({ o, P, A, h: null, z: new Float32Array(this.N), n: 0 }); }
+  }
+  folge(h, f, dt) {
+    const an = f.attack && h.weapon && (f.state === 'active' || (f.state === 'windup' && f.t > f.attack.windup * 0.8) || (f.state === 'recovery' && f.t < 0.09)); let s = null; for (const q of this.p) if (q.h === h) s = q; if (!an && !s) return;
+    if (!s) { for (const q of this.p) if (!q.h) { s = q; break; } if (!s) return; s.h = h; s.n = 0; s.z.fill(0); }
+    if (an) { const w = h.weapon; if (h.klingeL === undefined) { const B = new THREE.Box3(), t = w.parent, p = w.position.clone(), q = w.quaternion.clone(); w.removeFromParent(); w.position.set(0, 0, 0); w.quaternion.identity(); w.updateMatrixWorld(true); B.setFromObject(w); w.position.copy(p); w.quaternion.copy(q); t.add(w); h.klingeL = B.max.y; }
+      w.updateWorldMatrix(true, false); this.a.set(0, h.klingeL * 0.3, 0).applyMatrix4(w.matrixWorld); this.b.set(0, h.klingeL, 0).applyMatrix4(w.matrixWorld);
+      for (let k = this.N - 1; k > 0; k--) { for (let i = 0; i < 6; i++) s.P[k * 6 + i] = s.P[k * 6 - 6 + i]; s.z[k] = s.z[k - 1]; } this.a.toArray(s.P, 0); this.b.toArray(s.P, 3); s.z[0] = 1; if (!s.n) for (let k = 1; k < this.N; k++) { for (let i = 0; i < 6; i++) s.P[k * 6 + i] = s.P[i]; } s.n++; }
+    let r = 0; for (let k = 0; k < this.N; k++) { s.z[k] = Math.max(0, s.z[k] - dt * 6.5); r += s.z[k]; s.A[k * 2] = s.A[k * 2 + 1] = s.z[k]; } const g = s.o.geometry.attributes; g.position.needsUpdate = g.al.needsUpdate = true; s.o.visible = r > 0.01; if (r <= 0.01 && !an) s.h = null;
+  }
 }
 /** Teilchen: ein Punktnetz, Ringpuffer ohne Speicheranforderung je Bild */
 export class Teilchen {
@@ -50,7 +66,7 @@ export class Teilchen {
   blut(x, y, z, n = 14, dx = 0, dz = 0) { for (let k = 0; k < n; k++) this.neu(x, y, z, dx * 2 + (Math.random() - 0.5) * 3.2, Math.random() * 2.6, dz * 2 + (Math.random() - 0.5) * 3.2, 0.16, 0.006, 0.005, 0.95, 0.03 + Math.random() * 0.05, 0.7 + Math.random() * 0.4, 9.8, 0, y - 1.35); }
   funken(x, y, z, n = 12) { for (let k = 0; k < n; k++) this.neu(x, y, z, (Math.random() - 0.5) * 5, Math.random() * 3.4, (Math.random() - 0.5) * 5, 4.5, 2.2, 0.7, 1, 0.022, 0.25 + Math.random() * 0.3, 9.8, 0, y - 1.4); }
   staub(x, y, z, n = 3, k = 1) { for (let q = 0; q < n; q++) this.neu(x + (Math.random() - 0.5) * 0.3, y + 0.08, z + (Math.random() - 0.5) * 0.3, (Math.random() - 0.5) * 0.7, 0.25 + Math.random() * 0.3, (Math.random() - 0.5) * 0.7, 0.21, 0.17, 0.13, 0.16, 0.3 * k, 0.9, 0, 0.7, y - 1); }
-  rauch(x, y, z) { this.neu(x, y, z, 0.25 + Math.random() * 0.2, 0.7 + Math.random() * 0.4, (Math.random() - 0.5) * 0.2, 0.09, 0.085, 0.08, 0.13, 0.5, 3.4, 0, 0.8, -99); }
+  rauch(x, y, z) { this.neu(x, y, z, 0.25 + Math.random() * 0.2, 0.7 + Math.random() * 0.4, (Math.random() - 0.5) * 0.2, 0.30, 0.29, 0.28, 0.05, 0.35, 4.6, 0, 0.55, -99); }
   update(dt, hoch, hell) {
     this.m.uniforms.hoch.value = hoch; this.m.uniforms.hell.value = hell; if (this.lebt <= 0) return; let mx = 0;
     for (let i = 0; i < this.n; i++) { if (this.l[i] <= 0) continue; this.l[i] -= dt; const l = this.l[i]; if (l <= 0) { this.c[i * 4 + 3] = 0; continue; } mx = Math.max(mx, l); this.v[i * 3 + 1] -= this.g[i] * dt; for (let k = 0; k < 3; k++) this.p[i * 3 + k] += this.v[i * 3 + k] * dt; if (this.p[i * 3 + 1] < this.boden[i]) { this.p[i * 3 + 1] = this.boden[i]; this.v[i * 3] = this.v[i * 3 + 2] = 0; } this.s[i] += this.w[i] * dt; const q = l / this.l0[i]; this.c[i * 4 + 3] = this.a0[i] * Math.min(1, q * 2) * (this.w[i] ? Math.min(1, (1 - q) * 5) : 1); }

@@ -161,7 +161,7 @@ export function makeFigure(o) {
   const g = new THREE.Group(), root = new THREE.Group(); g.add(root);
   const form = o.form || 'm', sk = skeleton(form), m = figMat(o), nah = geometry(o.teile, false), fern = geometry(o.teile, true);
   const body = new THREE.SkinnedMesh(nah, m); body.castShadow = body.receiveShadow = true; body.add(sk.bones[0]); body.bind(sk, new THREE.Matrix4()); body.frustumCulled = true; root.add(body);
-  const bone = (n) => sk.bones[FIG.names.indexOf(n)], meshes = [body], h = { group: g, root, body, form, bones: { hr: bone('hand_r'), hl: bone('hand_l'), head: bone('Head'), spine: bone('spine_02') }, meshes, mat: m, nah, fern, mixer: new THREE.AnimationMixer(body), lay: { u: { cur: null, acts: {} }, o: { cur: null, acts: {} } }, hunch: o.hunch, real: true, weaponId: o.weapon, shieldId: o.shield, skip: 0, acc: 0 };
+  const bone = (n) => sk.bones[FIG.names.indexOf(n)], meshes = [body], h = { group: g, root, body, form, bones: { hr: bone('hand_r'), hl: bone('hand_l'), head: bone('Head'), spine: bone('spine_02') }, meshes, mat: m, nah, fern, mixer: new THREE.AnimationMixer(body), lay: { u: { cur: null, acts: {} }, o: { cur: null, acts: {} } }, hunch: o.hunch, eisen: !!o.eisen, real: true, weaponId: o.weapon, shieldId: o.shield, skip: 0, acc: 0 };
   const w = o.weapon && makeWeapon(o.weapon), gr = grip(form, 'r'), gl = grip(form, 'l');
   if (w) { const left = o.weapon === 'bow', B = left ? gl : gr, H = left ? h.bones.hl : h.bones.hr; w.quaternion.copy(B.q); if (left) w.rotateY(Math.PI / 2); w.position.copy(B.pos); w.position.addScaledVector(B.z, left ? 0.03 : -0.03); H.add(w); h.weapon = w; w.traverse((x) => x.isMesh && meshes.push(x)); }
   if (o.shield && o.shield !== 'none') { const s = makeShield(o.shield, o.zweit); s.quaternion.copy(gl.q); s.position.copy(gl.pos); h.bones.hl.add(s); h.schild = s; s.traverse((x) => x.isMesh && meshes.push(x)); if (SHIELD.rot) { s.rotateX(SHIELD.rot[0]); s.rotateY(SHIELD.rot[1]); s.rotateZ(SHIELD.rot[2]); s.translateZ(SHIELD.z); s.translateY(SHIELD.y); } }
@@ -175,18 +175,46 @@ export function makeFigure(o) {
 }
 export const SHIELD = { rot: [0, Math.PI, 0], z: 0.05, y: 0 };
 
+// Zeitpunkt des linken Fersenaufsatzes je Gangart (Anteil am Zyklus), an den Fussbahnen der Ablaeufe gemessen
+export const GANG = { gehen: 0.05, laufen: 0.03, rennen: 0.03, schleichen: 0, ztgehen: 0.05 };
 /** Spielt einen Ablauf; lage 'u' Beine, 'o' Oberkoerper, ohne Angabe beides. dauer streckt den Ablauf auf diese Zeit. */
 export function play(h, name, { fade = 0.18, once = false, dauer = 0, t = 0, neu = false, rate = 1, lage = null } = {}) {
   if (!lage) { play(h, name, { fade, once, dauer, t, neu, rate, lage: 'u' }); return play(h, name, { fade, once, dauer, t, neu, rate, lage: 'o' }); }
   const L = h.lay[lage];
   if (L.cur === name && !neu) { if (!once) L.acts[name].timeScale = rate; return L.acts[name]; }
   const a = L.acts[name] || (L.acts[name] = h.mixer.clipAction(clip(h.form, name, lage))), old = L.cur && L.acts[L.cur];
-  a.reset(); a.enabled = true; a.setEffectiveWeight(1); a.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity); a.clampWhenFinished = once; a.timeScale = dauer ? (a.getClip().duration - t) / dauer : rate; a.time = t; a.play();
+  const p0 = GANG[L.cur], p1 = GANG[name], ph = old && p0 !== undefined && p1 !== undefined ? old.time / old.getClip().duration - p0 + p1 : null; // Gangwechsel im selben Schritt fortsetzen
+  a.reset(); a.enabled = true; a.setEffectiveWeight(1); a.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity); a.clampWhenFinished = once; a.timeScale = dauer ? (a.getClip().duration - t) / dauer : rate; a.time = ph === null ? t : (ph - Math.floor(ph)) * a.getClip().duration; a.play();
   if (old && old !== a) { if (fade) old.crossFadeTo(a, fade, false); else old.stop(); }
   L.cur = name; return a;
 }
 export function setBlut(h, v) { if (h.mat) h.mat.userData.u.uBlut.value = v; }
 /** Entfernung zur Kamera: Detailstufe, Schatten, Animationstakt */
 export function setNaehe(h, d) { const f = d > 26; if (h.isFern !== f) { h.isFern = f; h.body.geometry = f ? h.fern : h.nah; if (!h.wurf) { h.wurf = []; h.group.traverse((o) => { if (o.isMesh && o !== h.body && o.castShadow) h.wurf.push(o); }); } for (const o of h.wurf) o.castShadow = !f; } /* Kleinteile werfen nur nah Schatten */ h.takt = d > 90 ? 0.12 : d > 45 ? 0.06 : 0; h.body.castShadow = d < 60; }
-export function tick(h, dt) { h.acc += dt; if (h.acc < (h.takt || 0)) return; h.mixer.update(h.acc); h.acc = 0; }
+export function tick(h, dt) {
+  h.acc += dt; if (h.acc < (h.takt || 0)) return; const d = h.acc; h.acc = 0;
+  // Der Mischer schreibt nur geaenderte Werte: vor ihm die unveraenderte Haltung zuruecklegen
+  if (h.roh) for (let i = 0; i < h.kette.length; i++) h.kette[i].quaternion.copy(h.roh[i]);
+  h.mixer.update(d); if (!h.isFern) haltung(h, d); else if (h.roh) h.roh = null;
+  const u = h.lay.u, a = u.cur && u.acts[u.cur], g = u.cur && GANG[u.cur];
+  if (g !== undefined && a) { const x = Math.floor((a.time / a.getClip().duration - g) * 2 + 2); if (h.tr !== undefined && x !== h.tr) h.tritte = (h.tritte || 0) + 1; h.tr = x; } else h.tr = undefined;
+}
+// ---------------------------------------------------------------- Haltung ueber den Ablaeufen
+const KETTE = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head'], hP = new THREE.Quaternion(), hR = new THREE.Quaternion(), hI = new THREE.Quaternion(), hE = new THREE.Euler(0, 0, 0, 'YXZ');
+const feder = (h, k, dt, steif, daempf) => { const v = k + 'v'; h[v] = (h[v] || 0) + (-(h[k] || 0) * steif - (h[v] || 0) * daempf) * dt; h[k] = (h[k] || 0) + h[v] * dt; };
+/** Huefte folgt der Laufrichtung, Rumpf holt aus und zieht durch, Treffer federn, Kopf blickt. Winkel im Koerperrahmen: x nicken, y drehen, z neigen */
+function haltung(h, dt) {
+  if (!h.kette) h.kette = KETTE.map((n) => h.body.skeleton.bones[FIG.names.indexOf(n)]);
+  if (!h.roh) h.roh = h.kette.map(() => new THREE.Quaternion());
+  const s = Math.min(dt, 0.033), k = (r) => Math.min(1, dt * r), gl = (n, z, r) => (h[n] = (h[n] || 0) + (z - (h[n] || 0)) * k(r));
+  const hu = gl('hueft', h.zHueft || 0, 11), dr = gl('dreh', h.zDreh || 0, 16), be = gl('beug', h.zBeug || 0, 14), nx = gl('neigX', h.zNeigX || 0, 6), nz = gl('neigZ', h.zNeigZ || 0, 6), bx = gl('blickX', h.zBlickX || 0, 7), by = gl('blickY', h.zBlickY || 0, 7);
+  feder(h, 'stX', s, 190, 15); feder(h, 'stZ', s, 190, 15); const at = Math.sin((h.uhrS || 0) * (h.gang ? 0 : 1.7) + h.group.id) * 0.022, sx = (h.stX || 0) + at, sz = h.stZ || 0;
+  hP.copy(h.kette[0].parent.quaternion);
+  for (let i = 0; i < 6; i++) {
+    const b = h.kette[i]; h.roh[i].copy(b.quaternion);
+    if (i === 0) hE.set(nx * 0.5, -hu + dr * 0.35, nz * 0.6); else if (i < 4) hE.set(nx * 0.17 + (be + sx) / 3, (hu * 0.9 + dr * 0.8) / 3, nz * 0.13 + sz / 3); else if (i === 4) hE.set(by * 0.4 - (be + nx) * 0.3 + sx * 0.4, bx * 0.4 - dr * 0.4, 0); else hE.set(by * 0.6 - (be + nx) * 0.35 + sx * 0.5, bx * 0.6 - dr * 0.4, -nz * 0.5);
+    if (Math.abs(hE.x) + Math.abs(hE.y) + Math.abs(hE.z) > 1e-4) { hR.setFromEuler(hE); hI.copy(hP).invert(); b.quaternion.premultiply(hP).premultiply(hR).premultiply(hI); }
+    hP.multiply(b.quaternion);
+  }
+}
 export function disposeFigure(h) { h.mixer.stopAllAction(); h.mixer.uncacheRoot(h.body); h.body.skeleton.dispose(); h.mat.dispose(); }

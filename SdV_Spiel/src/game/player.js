@@ -172,7 +172,7 @@ export class Player {
     const W = this.W, D = this.D;
     if (W.player.captive || W.time < W.player.protectedUntil) return;
     const r = receiveHit(D, this.f, hit, now, attackerActor ? attackerActor.f : null);
-    this.g.fx.hit(this.f, r, true);
+    this.g.fx.hit(this.f, r, true, attackerActor ? attackerActor.f.weaponId : '');
     if (r.damage > 0) { this.mounted = false; if ((this.regen || []).some((x) => x.kind === 'bandage')) { this.regen = this.regen.filter((x) => x.kind !== 'bandage'); this.g.ui.notify('Verbinden unterbrochen'); } }
     if (r.result === 'blocked') practice(W, 'shield', 'block');
     if (r.result === 'parried') practice(W, this.W.player.shield !== 'none' ? 'shield' : 'onehand', 'parry');
@@ -192,7 +192,7 @@ export class Player {
           const hit = meleeHit(D, f);
           hit.base *= outgoingMult(f);
           if (w.kind === 'ranged') G.fireProjectile(f, hit, this.aimPoint());
-          else { const res = G.actors.playerHits(hit, now); if (res.length + G.tiere.hieb(hit)) practice(W, skillFor(w), 'hit'); }
+          else { const res = G.actors.playerHits(hit, now); if (res.length && G.settings.shake !== false) G.shake = Math.max(G.shake, hit.heavy || f.attack.heavy ? 0.16 : 0.08); if (res.length + G.tiere.hieb(hit)) practice(W, skillFor(w), 'hit'); }
         }
       },
       consumeAmmo: () => { const w = weaponOf(D, f); const n = w.ammo_per_attack || 1; if ((P.inventory[w.ammo_id] || 0) < n) return false; P.inventory[w.ammo_id] -= n; if (!P.inventory[w.ammo_id]) delete P.inventory[w.ammo_id]; return true; },
@@ -228,7 +228,9 @@ export class Player {
       const n = Math.hypot(mx, my); mx /= n; my /= n;
     }
     if (f.state === 'dodge' && this.dodgeDir) { const k = this.dodgeDir.back ? -1 : 1; mx = this.dodgeDir.x * k; my = this.dodgeDir.y * k; speed = 6.5 * (1 - (this.D.armorById.get(f.armorId).mobility_penalty || 0)); }
-    const pos = { x: f.x + mx * speed * dt, y: f.y + my * speed * dt };
+    // Anlaufen und Auslaufen statt schlagartiger Geschwindigkeit (rund 0,12 s)
+    { const vx = mx * speed, vy = my * speed, k = f.state === 'dodge' ? 1 : Math.min(1, dt * (this.mounted ? 4 : fwd || side ? 13 : 17)); this.gx = (this.gx || 0) + (vx - (this.gx || 0)) * k; this.gy = (this.gy || 0) + (vy - (this.gy || 0)) * k; if (!vx && !vy && Math.hypot(this.gx, this.gy) < 0.15) this.gx = this.gy = 0; }
+    const pos = { x: f.x + this.gx * dt, y: f.y + this.gy * dt };
     if (!this.underground && !this.g.terrain.inside(pos.x, pos.y)) { pos.x = f.x; pos.y = f.y; }
     G.world.collide(pos, 0.35, this.z);
     if (this.underground) this.clampUnderground(pos);
@@ -244,7 +246,11 @@ export class Player {
     this.horse.visible = !!this.mounted;
     let sitz = 0; if (this.mounted) { this.horse.position.copy(toV(f.x, f.y, this.z)); this.horse.rotation.y = -this.yaw; sitz = this.horse.userData.bewege(dt, this.v || 0, now); }
     this.h.group.position.copy(toV(f.x, f.y, this.z + (this.mounted ? 0.72 + sitz : 0)));
-    this.h.group.rotation.y = -this.yaw + Math.PI;
+    // Koerper: unterwegs in Laufrichtung, im Kampf, beim Zielen und in der Ich-Ansicht zur Kamera
+    { const P2 = Math.PI * 2, wi = (a) => a - Math.round(a / P2) * P2, kampf = f.weaponId !== 'fists' && (now - (f.lastActionAt || -99) < 6 && !this.sprinting || !!this.lock), fest = P.fp || !!this.lock || this.mounted || kampf || (f.state !== 'idle' && f.state !== 'dodge'), gw = Math.atan2(this.gx, this.gy), lauf = Math.hypot(this.gx, this.gy) > 0.4;
+      if (this.kyaw === undefined) this.kyaw = this.yaw; const ziel = f.state === 'dodge' && this.dodgeDir ? Math.atan2(this.dodgeDir.x, this.dodgeDir.y) : fest ? this.yaw : lauf ? gw : this.kyaw, d = wi(ziel - this.kyaw), alt = this.kyaw; this.kyaw += d * (P.fp ? 1 : Math.min(1, dt * (f.state === 'dodge' ? 30 : fest ? 18 : 11)));
+      this.kurve = (this.kurve || 0) + ((dt > 0 ? wi(this.kyaw - alt) / dt : 0) - (this.kurve || 0)) * Math.min(1, dt * 8); this.rel = lauf ? wi(gw - this.kyaw) : 0; this.blickX = fest ? 0 : -wi(this.yaw - this.kyaw); if (Math.abs(this.blickX) > 1.9) this.blickX = 0; }
+    this.h.group.rotation.y = -this.kyaw + Math.PI;
     this.h.root.position.y = this.crouch && !this.h.real ? -0.35 : 0;
     // Ausweichrolle sichtbar (Verfolgerkamera) und Riposte-Hinweis nach erfolgreicher Parade
     this.h.root.rotation.x = f.state === 'dodge' && !this.h.real ? (this.dodgeDir && this.dodgeDir.back ? -1 : 1) * Math.sin(Math.min(1, f.t / this.D.combat.dodge_duration_s) * Math.PI) * 0.9 : 0;
@@ -252,7 +258,7 @@ export class Player {
     this._ripo = f.riposte;
     if (this.h.real) {
       const v = dt > 0 && this.lx !== undefined ? Math.min(12, Math.hypot(f.x - this.lx, f.y - this.ly) / dt) : 0; this.lx = f.x; this.ly = f.y; this.v = (this.v || 0) + (v - (this.v || 0)) * Math.min(1, dt * 12);
-      const s = this.stS || (this.stS = {}); s.v = this.v; s.crouch = this.crouch; s.luft = this.z > ground + 0.25; s.mounted = !!this.mounted; s.kampf = f.weaponId !== 'fists' && (now - (f.lastActionAt || -99) < 6 || !!this.lock); s.routine = 'stehen';
+      const s = this.stS || (this.stS = {}); s.v = this.v; s.crouch = this.crouch; s.luft = this.z > ground + 0.25; s.mounted = !!this.mounted; s.kampf = f.weaponId !== 'fists' && (now - (f.lastActionAt || -99) < 6 || !!this.lock); s.routine = 'stehen'; s.rel = this.rel; s.kurve = this.kurve; s.blickX = this.blickX; s.blickY = -this.pitch * 0.6;
       bewege(this.h, f, s, dt);
     } else animate(this.h, this.moving, dt, f.state === 'windup' || f.state === 'active', f.state === 'block');
     this.updateCamera(dt);
@@ -282,17 +288,21 @@ export class Player {
     const dir = new THREE.Vector3(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch));
     const right = new THREE.Vector3(Math.cos(this.yaw), 0, Math.sin(this.yaw));
     // Third Person: 3 m Arm, 0,55 m Schulter; bei Hindernis verkuerzen
-    let boom = this.g.D.combat.camera_boom_m * sc;
+    const voll = this.g.D.combat.camera_boom_m * sc; let boom = voll;
     const tp = eye.clone().addScaledVector(dir, -boom).addScaledVector(right, 0.55 * SH).add(new THREE.Vector3(0, 0.25, 0));
     for (let k = 0; k < 6; k++) {
       if (!this.g.world.segmentBlocked(f.x, f.y, eyeH, tp.x, -tp.z, tp.y)) break;
       boom *= 0.7; tp.copy(eye).addScaledVector(dir, -boom).addScaledVector(right, 0.55 * SH * boom / 3);
     }
+    // Arm weich nachfuehren: schnell heran, langsam zurueck; bei sehr kurzem Arm ueber die Schulter ausweichen
+    this.arm = this.arm === undefined || Math.abs((this.camX ?? f.x) - f.x) + Math.abs((this.camY ?? f.y) - f.y) > 6 ? boom : this.arm + (boom - this.arm) * Math.min(1, dt * (boom < this.arm ? 16 : 3.5)); this.camX = f.x; this.camY = f.y;
+    { const eng = 1 - Math.min(1, this.arm / (voll * 0.55)); tp.copy(eye).addScaledVector(dir, -this.arm).addScaledVector(right, (0.55 * Math.min(1, this.arm / 1.6) + eng * 0.12) * SH); tp.y += 0.25 * Math.min(1, this.arm / 2) + eng * 0.22; }
     const ground = this.groundAt(tp.x, -tp.z) + 0.3;
     if (tp.y < ground) tp.y = ground;
     cam.position.lerpVectors(tp, eye, this.camBlend);
     cam.lookAt(eye.clone().addScaledVector(dir, 10).addScaledVector(right, 0.55 * SH * (1 - this.camBlend)));
-    const targetFov = fp ? s.fovFirst : s.fovThird;
+    if (this.g.shake > 0.002) { const k = this.g.shake, t = this.g.now; cam.rotateX(Math.sin(t * 47) * k * 0.05); cam.rotateY(Math.sin(t * 39 + 2) * k * 0.045); cam.rotateZ(Math.sin(t * 31 + 4) * k * 0.06); this.g.shake *= Math.exp(-dt * 7); } else this.g.shake = 0;
+    const targetFov = (fp ? s.fovFirst : s.fovThird) + (this.sprinting && this.v > 5 ? 5 : 0);
     this.fov += (targetFov - this.fov) * Math.min(1, dt * 8);
     cam.fov = this.fov; cam.updateProjectionMatrix();
     const ich = this.camBlend > 0.85;

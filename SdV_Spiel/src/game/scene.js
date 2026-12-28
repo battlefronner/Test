@@ -183,24 +183,32 @@ export class WorldScene {
     for (let i = 0; i < 1500 && rocks.length < 500; i++) { const x = R() * 8000, y = R() * 8000; if (this.wild(x, y, 0)) rocks.push([x, y, 0.4 + R() * 1.4, R() * 6]); }
     for (const [x, y, k, r] of rocks) { this.einrichtung.stell('felsen#' + (Math.abs(Math.round(x + y)) % 6), x, this.T.height(x, y) - 0.1, -y, r, k * 1.3); if (k > 0.9) { const h = this.T.height(x, y); this.colliders.push({ minX: x - 0.6 * k, maxX: x + 0.6 * k, minY: y - 0.6 * k, maxY: y + 0.6 * k, bottom: h - 1, top: h + 0.7 * k }); } }
     for (let i = 0; i < 260; i++) { const t = trees[(i * 37) % trees.length]; if (!t) break; const x = t[0] + (R() - 0.5) * 12, y = t[1] + (R() - 0.5) * 12; if (this.wild(x, y, 2)) this.einrichtung.stell(i % 3 ? (i % 2 ? 'farn' : 'strauch2') : i % 2 ? 'stamm' : 'stumpf', x, this.T.height(x, y) - 0.03, -y, R() * 6.28, i % 3 ? 1.2 + R() * 0.8 : 0.9 + R() * 0.4); }
+    // Waldstuecke und Unterholz entlang der Wege: dort ist der Spieler unterwegs (eigene Zufallsfolge, vorhandene Baeume bleiben stehen)
+    { let q = 991; const Z = () => ((q = (q * 16807) % 2147483647) / 2147483647); const am = (nah, weit) => { const [a, b] = roads[Math.floor(Z() * roads.length)], t = Z(), l = Math.hypot(b.x_m - a.x_m, b.y_m - a.y_m) || 1, s = (Z() < 0.5 ? -1 : 1) * (nah + Z() * Z() * (weit - nah)); return [a.x_m + (b.x_m - a.x_m) * t - (b.y_m - a.y_m) / l * s, a.y_m + (b.y_m - a.y_m) * t + (b.x_m - a.x_m) / l * s]; };
+      for (let i = 0, n = 0; i < 1400 && n < 260; i++) { const [cx, cy] = am(18, 130); if (!this.wild(cx, cy, 10)) continue; n++; const m = 4 + Math.floor(Z() * 9), r = 6 + Z() * 16; for (let k = 0; k < m; k++) { const a = Z() * 6.283, d = Math.sqrt(Z()) * r, x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d; if (this.wild(x, y, 5)) trees.push([x, y, 0.55 + Z() * 0.95, Z() * 6]); } }
+      for (let i = 0; i < 900; i++) { const [x, y] = am(5, 60); if (!this.wild(x, y, 0.5)) continue; const v = Z(); this.einrichtung.stell(v < 0.45 ? 'strauch2' : v < 0.75 ? 'farn' : v < 0.95 ? 'felsen#' + (i % 6) : 'stumpf', x, this.T.height(x, y) - 0.05, -y, Z() * 6.28, v < 0.75 ? 1.1 + Z() * 1.3 : v < 0.95 ? 0.25 + Z() * 0.45 : 1); }
+    }
     // Waldtannen und kahle Laubbaeume, je drei Formen
     for (const t of trees) this.baeume.push([...t, R() < 0.16 ? 1 : 0]);
     const place = (o, [x, y, k, r]) => { o.position.copy(toV(x, y, this.T.height(x, y) - 0.1)); o.rotation.set(0, r, 0); o.scale.setScalar(k * 0.95); };
     for (let v = 0; v < 3; v++) { const n = this.baeume.filter((t, i) => i % 3 === v && !t[4]), b = this.baeume.filter((t, i) => i % 3 === v && t[4]), T = tanne(v + 2); this.chunked(T.krone, nadelMaterial(), n, place); this.chunked(T.stamm, rindenMaterial(), n, place); if (b.length) this.chunked(kahl(v + 5), rindenMaterial(), b, place); }
     for (const [x, y, k] of this.baeume) { const h = this.T.height(x, y); this.colliders.push({ minX: x - 0.28 * k, maxX: x + 0.28 * k, minY: y - 0.28 * k, maxY: y + 0.28 * k, bottom: h, top: h + 4 }); }
-    // Gras folgt dem Spieler rasterweise
-    this.grass = new THREE.InstancedMesh(grasBueschel(), grasMaterial(), 6500); this.grass.frustumCulled = false; this.grass.receiveShadow = true; this.grass.count = 0; this.scene.add(this.grass);
+    // Gras folgt dem Spieler rasterweise: nah dichte Bueschel, dahinter ein Ring aus wenigen breiten Halmen
+    const M = grasMaterial(), mk = (g, n) => { const o = new THREE.InstancedMesh(g, M, n); o.setColorAt(0, new THREE.Color(1, 1, 1)); o.frustumCulled = false; o.receiveShadow = true; o.count = 0; this.scene.add(o); return o; };
+    this.grass = mk(grasBueschel(3, 0.78, 0.46), 16000); this.grasFern = mk(grasBueschel(2, 1.5, 0.52), 8000);
   }
   updateChunks(px, py) { for (const c of this.chunks) { const b = c.geometry.boundingSphere; c.visible = Math.hypot(b.center.x - px, -b.center.z - py) < (this.sichtweite || 1200) + b.radius; } }
   updateGrass(px, py) {
     if (this._gx !== undefined && Math.hypot(px - this._gx, py - this._gy) < 7) return; this._gx = px; this._gy = py;
-    const o = this._go || (this._go = new THREE.Object3D()), R = this.grasWeite || 34, st = 0.85; let n = 0;
-    for (let i = Math.floor((px - R) / st); i <= (px + R) / st && n < 6500; i++) for (let j = Math.floor((py - R) / st); j <= (py + R) / st && n < 6500; j++) {
-      const h = Math.abs(Math.sin(i * 127.1 + j * 311.7) * 43758.5453) % 1; if (h > 0.86) continue; const x = i * st + h * 0.8, y = j * st + (h * 7.3 % 1) * 0.8, d = Math.hypot(x - px, y - py);
-      if (d > R || Math.sin(x * 0.11) + Math.sin(y * 0.13 + x * 0.05) + h * 1.4 < -0.35 || !this.grasOrt(x, y)) continue;
-      o.position.copy(toV(x, y, this.T.height(x, y) - 0.03)); o.rotation.set(0, h * 40, 0); o.scale.setScalar((0.6 + h * 0.75) * Math.min(1, (R - d) / 7)); o.updateMatrix(); this.grass.setMatrixAt(n++, o.matrix);
-    }
-    this.grass.count = n; this.grass.instanceMatrix.needsUpdate = true;
+    const o = this._go || (this._go = new THREE.Object3D()), R = this.grasWeite || 34, F = this._gf || (this._gf = new THREE.Color());
+    const lage = (M, st, von, bis, gr, ein) => { let n = 0; const max = M.instanceMatrix.count;
+      for (let i = Math.floor((px - bis) / st); i <= (px + bis) / st && n < max; i++) for (let j = Math.floor((py - bis) / st); j <= (py + bis) / st && n < max; j++) {
+        const h = Math.abs(Math.sin(i * 127.1 + j * 311.7) * 43758.5453) % 1; if (h > 0.9) continue; const x = i * st + h * st, y = j * st + (h * 7.3 % 1) * st, d = Math.hypot(x - px, y - py), w = Math.sin(x * 0.11) + Math.sin(y * 0.13 + x * 0.05);
+        if (d > bis || d < von || w + h * 1.6 < -0.75 || !this.grasOrt(x, y)) continue; const k = Math.min(1, (bis - d) / ein) * (von ? Math.min(1, (d - von) / 5 + 0.25) : 1), hoch = 0.75 + 0.35 * Math.max(-0.6, Math.min(1, w * 0.6));
+        o.position.copy(toV(x, y, this.T.height(x, y) - 0.03)); o.rotation.set(0, h * 40, 0); o.scale.set((0.8 + h * 0.5) * gr, (0.6 + h * 0.7) * hoch * k * (von ? 1.05 : 1), (0.8 + h * 0.5) * gr); o.updateMatrix(); M.setMatrixAt(n, o.matrix);
+        const t = 0.5 + 0.5 * Math.sin(x * 0.045 + 2) * Math.sin(y * 0.052); F.setRGB(0.85 + t * 0.55, 0.9 + t * 0.25, 0.85 + t * 0.2); M.setColorAt(n++, F);
+      } M.count = n; M.instanceMatrix.needsUpdate = true; M.instanceColor.needsUpdate = true; };
+    lage(this.grass, 0.42, 0, R, 0.85, 7); lage(this.grasFern, 1.15, R - 8, R * 2.6, 1.3, 18);
   }
 
   feuer(x, y) { const h = this.T.height(x, y); this.einrichtung.stell('feuerstelle', x, h, -y, x, 1); for (const [a, b, k] of [[0, 0, 1.25], [0.2, 0.15, 0.9], [-0.18, 0.12, 0.8]]) this.flammen.push([x + a, h + 0.05, y + b, k, false]); this.lampe(x, y, h + 1, 0xff7a2a, 2.2, 22); }

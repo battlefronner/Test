@@ -21,7 +21,7 @@ import { canSee, updateDetection } from '../core/ai.js';
 import { Terrain, WorldScene, toV, mat } from './scene.js';
 import { makeRain, updateRain } from './look.js';
 import { makeHimmel, Umgebung, Nachbild } from './himmel.js';
-import { Flammen, LampenVorrat, makeBlut, Teilchen } from './effekte.js';
+import { Flammen, LampenVorrat, makeBlut, Teilchen, Klingenspur } from './effekte.js';
 import { FENSTER, FENSTER_INNEN } from './bau.js';
 import { LADEN } from './material.js';
 import { ZEIT } from './natur.js';
@@ -60,13 +60,14 @@ class Game {
     this.camera = new THREE.PerspectiveCamera(80, innerWidth / innerHeight, 0.1, 3000);
     this.terrain = new Terrain(D);
     this.world = new WorldScene(D, this.terrain, this.renderer);
+    this.spur = new Klingenspur(this.world.scene);
     this.sky = makeHimmel(this.world.scene); this.umgebung = new Umgebung(this.renderer, this.sky); this.nachbild = new Nachbild(this.renderer); this.rain = makeRain(this.world.scene); this.blood = makeBlut(this.world.scene); this.teilchen = new Teilchen(this.world.scene);
     this.flammen = new Flammen(this.world.scene, this.world.flammen); this.lampen = new LampenVorrat(this.world.scene, this.world.lampen); this.innen = 0;
     this.shake = 0; this.hitstop = 0;
     this.world.scene.add(this.camera);
     this.world.amb = new THREE.AmbientLight(0xb0a090, 0.3); this.world.scene.add(this.world.amb);
     this.ui = new UI(this);
-    this.fx = { hit: (f, r, isPlayer) => this.hitFx(f, r, isPlayer) };
+    this.fx = { hit: (f, r, isPlayer, w) => this.hitFx(f, r, isPlayer, w) };
     this.applySettings();
     addEventListener('resize', () => this.resize()); this.resize();
     this.bindInput();
@@ -395,7 +396,7 @@ class Game {
     for (const [k, n] of Object.entries(P.inventory)) kg += D.itemMass(k) * n;
     return kg / D.combat.inventory_capacity_kg;
   }
-  hitFx(f, r, isPlayer) {
+  hitFx(f, r, isPlayer, waffe = '') {
     if (!r || r.result === 'ignored') return;
     if (isPlayer && r.damage > 0) this.ui.hurt();
     { const p = toV(f.x, f.y, (isPlayer ? this.player.z : this.terrain.height(f.x, f.y)) + 1.35), fl = r.result === 'hit' || r.result === 'stagger'; if (fl && r.damage > 0) this.teilchen.blut(p.x, p.y, p.z, Math.min(34, 10 + r.damage * 0.6)); else if (r.result === 'blocked' || r.result === 'parried' || r.result === 'guardbreak') this.teilchen.funken(p.x, p.y, p.z, r.result === 'parried' ? 26 : 13); }
@@ -407,7 +408,7 @@ class Game {
     }
     if (r.result === 'parried') this.ui.notify('Parade!');
     if (r.result === 'guardbreak' && isPlayer) this.ui.notify('Deckung gebrochen!');
-    { const a = isPlayer ? null : [...this.actors.live.values()].find((x) => x.f === f); this.klang.treffer(f, r, isPlayer, a && a.e); }
+    { const a = isPlayer ? null : [...this.actors.live.values()].find((x) => x.f === f); this.klang.treffer(f, r, isPlayer, a ? { role: a.e.role, weiblich: a.h.form === 'f' } : null, waffe); }
   }
   onPlayerHit(r, attacker) {
     const W = this.W, loc = W.player.location;
@@ -603,6 +604,7 @@ class Game {
       advanceTime(D, W, dt * TIME_SCALE);
       this.player.update(dt, this.now, this.input);
       this.actors.update(dt, this.now); this.tiere.update(dt, this.now);
+      { const p = this.player.f; this.spur.folge(this.player.h, p, dt); for (const o of this.actors.live.values()) if (o.h.real && !o.h.maschine && Math.abs(o.f.x - p.x) < 18 && Math.abs(o.f.y - p.y) < 18) this.spur.folge(o.h, o.f, dt); this.spur.m.uniforms.hell.value = 0.12 + 0.9 * this.sky.material.uniforms.hell.value; }
       const f = this.player.f;
       W.player.pos = { x: f.x, y: f.y, z: this.player.z };
       // Ort bestimmen
@@ -744,22 +746,22 @@ class Game {
     // Himmelsbilder: ueber Tag 'klar' oder 'tag' je nach Wetter, Daemmerung 'abend', Nacht 'nacht', Regen/Nebel 'regen'
     const A = nacht > 0.6 ? T.nacht : abend > 0.45 ? T.abend : truebe < 0.3 ? T.klar : T.tag; u.tA.value = A; u.tB.value = T.regen; u.mixB.value = truebe > 0.8 ? 0.85 : 0;
     const hell = 0.085 + 0.9 * tag * (1 - truebe * 0.35) + abend * 0.22; u.hell.value = hell; u.nacht.value = nacht * (1 - truebe); u.dreh.value = 0.1;
-    const F = this._f || (this._f = { s: new THREE.Color(), w: new THREE.Color(1, 0.96, 0.9), a: new THREE.Color(1, 0.52, 0.24), n: new THREE.Color(0.5, 0.62, 0.95), h: new THREE.Color(), g: new THREE.Color(), v: new THREE.Vector3(), x: new THREE.Vector3(), y: new THREE.Vector3() });
+    const F = this._f || (this._f = { s: new THREE.Color(), w: new THREE.Color(1, 0.89, 0.72), a: new THREE.Color(1, 0.52, 0.24), n: new THREE.Color(0.5, 0.62, 0.95), h: new THREE.Color(), g: new THREE.Color(), v: new THREE.Vector3(), x: new THREE.Vector3(), y: new THREE.Vector3() });
     u.farbe.value.setRGB(1, 0.97, 0.93).lerp(F.g.setRGB(1.05, 0.8, 0.66), abend * 0.7).lerp(F.g.setRGB(0.5, 0.62, 0.95), nacht);
-    F.h.setRGB(0.50, 0.51, 0.52).lerp(F.g.setRGB(0.62, 0.40, 0.27), abend * (1 - truebe * 0.7) * 0.85).lerp(F.g.setRGB(0.36, 0.46, 0.68), nacht).multiplyScalar(ug ? 0.02 : hell * 0.82); u.horizont.value.copy(F.h); S.fog.color.copy(F.h);
+    F.h.setRGB(0.40, 0.45, 0.52).lerp(F.g.setRGB(0.62, 0.40, 0.27), abend * (1 - truebe * 0.7) * 0.85).lerp(F.g.setRGB(0.36, 0.46, 0.68), nacht).multiplyScalar(ug ? 0.02 : hell * 0.82); u.horizont.value.copy(F.h); S.fog.color.copy(F.h);
     S.fog.density = ug ? 0.05 : { clear: 0.0011, cloud: 0.0015, rain: 0.0036, fog: 0.0115 }[wetter] ?? 0.0015; if (this.settings.quality === 'low') S.fog.density = Math.max(S.fog.density, 0.0026);
     // Sonne bzw. Mond
     const mond = el < -0.03, a = (h - 6) / 12 * Math.PI, dir = F.v; if (mond) dir.set(-0.45, 0.8, 0.4); else dir.set(Math.cos(a), Math.max(0.16, Math.sin(a) * 0.85), 0.42); dir.normalize(); u.sonne.value.copy(dir); u.sonneK.value = mond ? 0.02 : gl(-0.05, 0.1, el) * (1 - truebe) * 0.8;
     const innen = this.innen += ((w.raum && !ug ? 1 : 0) - this.innen) * Math.min(1, dt * 3);
     w.sun.color.copy(F.w).lerp(F.a, abend * 0.8); if (mond) w.sun.color.copy(F.n);
-    w.sun.intensity = ug ? 0 : mond ? 0.75 * (1 - truebe * 0.7) * gl(-0.03, -0.3, el) : 2.7 * gl(-0.03, 0.3, el) * (1 - truebe * 0.82);
-    w.hemi.color.copy(F.h).multiplyScalar(1 / Math.max(0.02, F.h.r * 0.3 + F.h.g * 0.6 + F.h.b * 0.1)); w.hemi.groundColor.setRGB(0.36, 0.3, 0.24); w.hemi.intensity = (ug ? 0.05 : 0.06 + 0.42 * hell) * (1 - innen * 0.75); w.amb.intensity = ug ? 0.05 : 0.035 + 0.04 * innen * hell;
+    w.sun.intensity = ug ? 0 : mond ? 0.75 * (1 - truebe * 0.7) * gl(-0.03, -0.3, el) : 4.6 * gl(-0.03, 0.3, el) * (1 - truebe * 0.8);
+    w.hemi.color.copy(F.h).multiplyScalar(1 / Math.max(0.02, F.h.r * 0.3 + F.h.g * 0.6 + F.h.b * 0.1)); w.hemi.groundColor.setRGB(0.36, 0.3, 0.24); w.hemi.intensity = (ug ? 0.05 : 0.09 + 0.78 * hell) * (1 - innen * 0.75); w.amb.intensity = ug ? 0.05 : 0.035 + 0.04 * innen * hell;
     this.umgebung.update(S, ug ? 'unten' : [A.uuid, Math.round(hell * 24), truebe, Math.round(abend * 6)].join(), this.now, LADEN.fertig >= LADEN.offen ? 1 : 0, ug);
     if (S.environment) S.userData.umg = hell;
     // Schattenbereich folgt dem Spieler in ganzen Bildpunkten (kein Flimmern)
     const zi = w.sun.target.position, km = 140 / w.sun.shadow.mapSize.x; F.x.set(0, 1, 0).cross(dir).normalize(); F.y.copy(dir).cross(F.x); const ca = this.camera.getWorldDirection(this._cw || (this._cw = new THREE.Vector3())), cx = px + ca.x * 28, cz = -py + ca.z * 28; zi.set(cx, pz, cz); const sx = Math.round(zi.dot(F.x) / km) * km, sy = Math.round(zi.dot(F.y) / km) * km, sz = zi.dot(dir); zi.set(0, 0, 0).addScaledVector(F.x, sx).addScaledVector(F.y, sy).addScaledVector(dir, sz); w.sun.position.copy(zi).addScaledVector(dir, 200);
     // Belichtung passt sich an (Auge): nachts und innen heller
-    const bel = ug ? 1.7 : 1.0 + nacht * 0.95 + innen * 0.55 * (1 - nacht * 0.5) + truebe * tag * 0.2; this.bel = (this.bel || bel) + (bel - (this.bel || bel)) * Math.min(1, dt * 2.5); this.renderer.toneMappingExposure = this.bel; const e = this.nachbild.end.uniforms; e.bel.value = this.bel * 1.12; e.sat.value = 0.88 - truebe * 0.1 - nacht * 0.12;
+    const bel = ug ? 1.7 : 1.0 + nacht * 1.45 + innen * 0.55 * (1 - nacht * 0.5) + truebe * tag * 0.2; this.bel = (this.bel || bel) + (bel - (this.bel || bel)) * Math.min(1, dt * 2.5); this.renderer.toneMappingExposure = this.bel; const e = this.nachbild.end.uniforms; e.bel.value = this.bel * 1.0; { const q = F.p || (F.p = new THREE.Vector3()); q.copy(dir).multiplyScalar(1000).add(this.camera.position).project(this.camera); const vorn = q.z < 1 && Math.abs(q.x) < 1.6 && Math.abs(q.y) < 1.6; e.strahl.value.set(q.x * 0.5 + 0.5, q.y * 0.5 + 0.5, vorn && !ug && !innen ? (mond ? 0.12 : 0.55) * (1 - truebe) * (1 - Math.max(0, Math.max(Math.abs(q.x), Math.abs(q.y)) - 0.9) / 0.7) * gl(-0.06, 0.05, mond ? 1 : el) : 0); } e.sat.value = 0.92 - truebe * 0.12 - nacht * 0.12;
     FENSTER_INNEN.color.copy(F.h).multiplyScalar(nacht > 0.5 ? 0.6 : 1.5); FENSTER.emissiveIntensity = (1 - gl(0.0, 0.3, el)) * (h > 23.5 || h < 4.5 ? 0.35 : 1.1); w.boden.m.userData.u.uNass.value = this.nass = (this.nass || 0) + ((wetter === 'rain' ? 1 : 0) - (this.nass || 0)) * Math.min(1, dt * 0.25);
     updateRain(this.rain, this.camera, dt, wetter === 'rain' && !ug && !w.raum);
     this.klang.tick(dt, el, wetter);

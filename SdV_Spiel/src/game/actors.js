@@ -136,7 +136,7 @@ export class Actors {
     let h = T.height(a.f.x, a.f.y);
     if (a.e.location === 'schinder' && ug) h = ug.base;
     a.h.group.position.copy(toV(a.f.x, a.f.y, h));
-    a.h.group.rotation.y = -a.f.yaw + Math.PI;
+    if (a.kyaw === undefined) a.kyaw = a.f.yaw; { const d = a.f.yaw - a.kyaw; a.kyaw += (d - Math.round(d / 6.2831853) * 6.2831853) * Math.min(1, (this.g._dt || 0.016) * (a.intent === 'engage' ? 12 : 6)); } a.h.group.rotation.y = -a.kyaw + Math.PI;
     if (a.h.real) return; // Figuren mit Skelett fallen und taumeln ueber eigene Ablaeufe
     // Zu-Boden-Gehen ueber ca. 0,6 s statt sofortigem Umkippen; Taumeln bei stagger
     const tgt = a.f.state === 'downed' ? -Math.PI / 2 : (a.h.hunch ? 0.32 : 0) + (a.f.state === 'stagger' ? -0.25 : 0);
@@ -215,9 +215,9 @@ export class Actors {
     const f = a.f, h = a.h;
     if (!h.real) { animate(h, a.moving, dt, f.state === 'windup' || f.state === 'active', f.state === 'block'); return; }
     // Tempo aus der tatsaechlichen Bewegung (geglaettet), damit Schritte zum Boden passen
-    const v = dt > 0 && a.lx !== undefined ? Math.min(9, Math.hypot(f.x - a.lx, f.y - a.ly) / dt) : 0; a.lx = f.x; a.ly = f.y; a.v = (a.v || 0) + (v - (a.v || 0)) * Math.min(1, dt * 10);
+    const v = dt > 0 && a.lx !== undefined ? Math.min(9, Math.hypot(f.x - a.lx, f.y - a.ly) / dt) : 0; const gw = v > 0.2 ? Math.atan2(f.x - a.lx, f.y - a.ly) : 0; a.lx = f.x; a.ly = f.y; a.v = (a.v || 0) + (v - (a.v || 0)) * Math.min(1, dt * 10);
     const c = this.g.camera.position, G = this.g, st = this.stS || (this.stS = {});
-    st.v = a.v; st.kampf = a.intent === 'engage' && !!a.target; st.crouch = false;
+    st.v = a.v; st.kampf = a.intent === 'engage' && !!a.target; st.crouch = false; { const wi = (x) => x - Math.round(x / 6.2831853) * 6.2831853; st.rel = v > 0.2 ? wi(gw - a.kyaw) : 0; const alt = a.ky0 ?? a.kyaw; a.ky0 = a.kyaw; a.kurve = (a.kurve || 0) + ((dt > 0 ? wi(a.kyaw - alt) / dt : 0) - (a.kurve || 0)) * Math.min(1, dt * 6); st.kurve = a.kurve; const p = this.g.player.f, d = Math.hypot(p.x - f.x, p.y - f.y); st.blickX = 0; st.blickY = 0; if (d < 6 && d > 0.4 && f.state !== 'downed') { const b = wi(Math.atan2(p.x - f.x, p.y - f.y) - a.kyaw); if (Math.abs(b) < 1.5) st.blickX = -b; } }
     st.routine = G.dialogOpen && G.dialogWith === a.e.id ? 'reden' : this.pose(a);
     bewege(h, f, st, dt, Math.hypot(c.x - f.x, c.z + f.y));
   }
@@ -334,7 +334,7 @@ export class Actors {
     if (G.world.segmentBlocked(f.x, f.y, G.terrain.height(f.x, f.y) + 1.4, tf.x, tf.y, G.terrain.height(tf.x, tf.y) + 1.2)) return;
     const hit = meleeHit(this.D, f);
     if (t.isPlayer) G.player.receive(hit, a, now);
-    else { const r = receiveHit(this.D, tf, hit, now, f); G.fx.hit(tf, r); }
+    else { const r = receiveHit(this.D, tf, hit, now, f); G.fx.hit(tf, r, false, f.weaponId); }
   }
 
   downed(a) {
@@ -381,7 +381,7 @@ export class Actors {
       const r = receiveHit(this.D, f, hit, now, G.player.f);
       this.creditRescue(a);
       out.push({ a, r });
-      G.fx.hit(f, r);
+      G.fx.hit(f, r, false, G.player.f.weaponId);
       G.onPlayerHitNpc(a, r);
     }
     return out;

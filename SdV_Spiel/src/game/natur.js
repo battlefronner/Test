@@ -56,7 +56,7 @@ export function bodenMaterial() {
         float fels = smoothstep(0.16,0.30, vHang + (b-0.5)*0.10);
         float matsch = clamp(smoothstep(0.55,0.72, n2(w*0.075+31.0)*0.7 + b*0.3), 0.0, 1.0);
         float pfl = stadt * smoothstep(0.22,0.42, n2(w*0.06+5.0)*0.6+b*0.4); matsch = max(matsch, stadt*(1.0-pfl));
-        vec4 g = mix(texture2D(map, w/3.1), texture2D(map, w.yx/11.3), 0.4); g.rgb *= mix(vec3(0.44,0.50,0.30), vec3(0.72,0.70,0.44), a)*(1.0 - vErde.y*vec3(-0.15,0.06,0.3));
+        vec4 g = mix(texture2D(map, w/3.1), texture2D(map, w.yx/11.3), 0.4); g.rgb *= mix(vec3(0.21,0.27,0.13), vec3(0.42,0.38,0.22), a)*(1.0 - vErde.y*vec3(-0.15,0.06,0.3));
         g = mix(g, texture2D(tL, w/3.4)*0.9, wald*0.85);
         g = mix(g, mix(texture2D(tS, w/3.2), texture2D(tS, w.yx/9.0), 0.35)*1.15, matsch*0.92);
         g = mix(g, texture2D(tP, w/1.9)*mix(0.42,0.62,b), pfl);
@@ -106,7 +106,7 @@ export function wasser(scene) {
 // Blattwerk: Normalen beidseitig gleich (keine schwarzen Rueckseiten), etwas Gegenlicht
 const wind = (m, k) => { const alt = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { if (alt) alt(s, r); s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 geometryNormal = normal;'); s.uniforms.uT = ZEIT; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <begin_vertex>', `#include <begin_vertex>\n#ifdef USE_INSTANCING\n vec3 ip=instanceMatrix[3].xyz; float wk=${k.toFixed(3)}*max(0.0,position.y); transformed.x+=sin(uT*1.3+ip.x*0.15+position.y*0.4)*wk; transformed.z+=cos(uT*1.05+ip.z*0.17+position.x*0.5)*wk*0.7;\n#endif`); }; return m; };
 let nadel = null;
-export function nadelMaterial() { if (nadel) return nadel; nadel = wind(new THREE.MeshStandardMaterial({ map: tex('tex/tanne.webp', true, false), alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.95, color: 0x8f9880 }), 0.006); nadel.map.anisotropy = 4; nadel.shadowSide = THREE.DoubleSide; return nadel; }
+export function nadelMaterial() { if (nadel) return nadel; nadel = wind(new THREE.MeshStandardMaterial({ map: tex('tex/tanne.webp', true, false), alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.95, color: 0x5f6b52 }), 0.006); nadel.map.anisotropy = 4; nadel.shadowSide = THREE.DoubleSide; return nadel; }
 /** Tanne aus Zweigkarten: Stamm + Quirle; Normalen zeigen nach aussen, damit die Krone als Koerper schattiert */
 export function tanne(seed) {
   let r = seed * 7919 + 13; const R = () => ((r = (r * 16807) % 2147483647) / 2147483647); for (let i = 0; i < 4; i++) R();
@@ -128,9 +128,23 @@ export function kahl(seed) {
 export function rindenMaterial() { return pbr('rinde', 0x808080); }
 
 // ---------------------------------------------------------------- Gras und Kraut um den Spieler
-export function grasMaterial() { const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 1 }); return wind(m, 0.09); }
-export function grasBueschel() {
-  const P = [], C = [], Nn = [], I = []; let r = 77; const R = () => ((r = (r * 16807) % 2147483647) / 2147483647);
-  for (let k = 0; k < 15; k++) { const a = R() * 6.28, d = R() * 0.34, x = Math.cos(a) * d, z = Math.sin(a) * d, h = 0.2 + R() * 0.32, b = a + (R() - 0.5), l = 0.1 + R() * 0.22, w = 0.013 + R() * 0.008, sx = -Math.sin(b) * w, sz = Math.cos(b) * w, v = P.length / 3; const gelb = R(); for (const [t, ww] of [[0, 1], [0.5, 0.8], [1, 0.05]]) for (const e of [-1, 1]) { P.push(x + Math.cos(b) * l * t * t + sx * e * ww, h * t, z + Math.sin(b) * l * t * t + sz * e * ww); Nn.push(0, 1, 0); const c = 0.035 + t * 0.12; C.push(c * (0.8 + gelb * 0.7), c * (0.95 + gelb * 0.12), c * 0.4); } I.push(v, v + 1, v + 2, v + 1, v + 3, v + 2, v + 2, v + 3, v + 4, v + 3, v + 5, v + 4); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(Nn, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I); return g;
+/** Halmbueschel als gemalte Textur: viele schmale, gebogene Halme mit dunklem Fuss, dazwischen trockene Halme und Rispen */
+function grasBild() {
+  const W = 512, H = 256, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); let r = 4711; const R = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+  g.fillStyle = 'rgba(58,66,30,0)'; g.fillRect(0, 0, W, H);
+  for (let k = 0; k < 190; k++) {
+    const vorn = k / 190, x = 26 + R() * (W - 52), mitte = 1 - Math.pow(Math.abs(x / W - 0.5) * 2, 2.2) * 0.55, h = H * (0.34 + R() * 0.6) * mitte, bieg = (R() - 0.5) * 74, b = 1.5 + R() * 2.3, alt = R() < 0.27, v = 0.62 + vorn * 0.5;
+    const fuss = H + 4 - R() * R() * 34; const f = (q) => { const l = (0.5 + 0.5 * q) * v; return alt ? `rgb(${158 * l | 0},${142 * l | 0},${96 * l | 0})` : `rgb(${(96 + 34 * q) * l | 0},${(116 + 22 * q) * l | 0},${(50 + 10 * q) * l | 0})`; };
+    const gr = g.createLinearGradient(0, H, 0, H - h); gr.addColorStop(0, f(0)); gr.addColorStop(0.45, f(0.55)); gr.addColorStop(1, f(1)); g.fillStyle = gr;
+    g.beginPath(); g.moveTo(x - b * 0.4, fuss); g.quadraticCurveTo(x - b * 0.7 + bieg * 0.2, H - h * 0.6, x + bieg, H - h); g.quadraticCurveTo(x + b * 0.9 + bieg * 0.2, H - h * 0.6, x + b * 0.4, fuss); g.fill();
+    if (alt && R() < 0.4) { g.beginPath(); g.ellipse(x + bieg, H - h, 2.4, 9, bieg * 0.012, 0, 7); g.fill(); }
+  }
+  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 8; t.wrapS = THREE.ClampToEdgeWrapping; t.wrapT = THREE.ClampToEdgeWrapping; return t;
+}
+export function grasMaterial() { const m = new THREE.MeshStandardMaterial({ map: grasBild(), alphaTest: 0.3, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 1, color: 0xb4c0ac }); return wind(m, 0.1); }
+/** Gekreuzte Karten; oben leicht nach aussen geneigt, damit das Bueschel auch von oben Fuelle hat */
+export function grasBueschel(karten = 3, breite = 0.95, hoehe = 0.5) {
+  const P = [], U = [], N = [], I = [];
+  for (let k = 0; k < karten; k++) { const a = k / karten * Math.PI + 0.3, c = Math.cos(a), s = Math.sin(a), nx = -s * 0.16, nz = c * 0.16, v = P.length / 3, w = breite / 2, o = (k - (karten - 1) / 2) * 0.24; for (const [x, y] of [[-1, 0], [1, 0], [-1, 1], [1, 1]]) { P.push(c * x * w - s * o + nx * y, y * hoehe, s * x * w + c * o + nz * y); U.push(x < 0 ? 0 : 1, y); N.push(0, 1, 0); } I.push(v, v + 1, v + 2, v + 1, v + 3, v + 2); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); return g;
 }
