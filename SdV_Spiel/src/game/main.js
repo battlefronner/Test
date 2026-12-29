@@ -15,7 +15,7 @@ import { arenaReward } from '../core/living.js';
 import { systemicEvent, systemicTarget, activeSystemic } from '../core/systemic.js';
 import { remember, resolveDowned } from '../core/social.js';
 import { battleAt, localizeBattle, foldLocal } from '../core/war.js';
-import { pickpocket, hasMount } from '../core/services.js';
+import { pickpocket, hausTruhe, hasMount } from '../core/services.js';
 import { makeEntity, practice } from '../core/world.js';
 import { canSee, updateDetection } from '../core/ai.js';
 import { Terrain, WorldScene, toV, mat } from './scene.js';
@@ -86,7 +86,7 @@ class Game {
   begin() {
     if (this.actors) this.actors.clear();
     if (this.player) { this.world.scene.remove(this.player.h.group); this.camera.remove(this.player.fpArms); }
-    this.player = new Player(this);
+    this.player = new Player(this); this.world.spieler = this.player;
     this.actors = new Actors(this);
     if (this.tiere) this.tiere.leeren(); this.tiere = new Tiere(this);
     ensureQuestRoles(this.D, this.W);
@@ -246,6 +246,7 @@ class Game {
       if (it.data.requiresFlag && !W.flags[it.data.requiresFlag] && !(it.data.requiresFlag === 'Q01_done' && W.quests.Q01.status === ST.DONE)) continue;
       if (near(it.x, it.y, 2.6)) out.push({ kind: 'it', it, label: it.label, d: Math.hypot(it.x - f.x, it.y - f.y) });
     }
+    if (!under) { const z = this.world.stadt.wohnungen.ziel(f.x, f.y, this.player.z); if (z) out.push(z); }
     out.sort((p, q) => p.d - q.d);
     return out[0] || null;
   }
@@ -268,6 +269,8 @@ class Game {
       else { this.ui.notify(r.why); if (r.caught) { remember(W, c.a.e.id, { rel: -20, what: 'beim Stehlen ertappt' }); this.crime('theft', c.a); } }
       return;
     }
+    if (c.kind === 'tuer') { this.world.stadt.wohnungen.tuer(c.h); this.klang.spiel('tuer', null, 0.7); return; }
+    if (c.kind === 'hausTruhe') { const r = hausTruhe(D, W, c.h.id, c.h); if (r.ok) { practice(W, 'stealth', 'steal'); this.ui.notify(r.copper ? 'Gestohlen: ' + r.copper + ' Kupfer' : 'Die Truhe ist leer'); this.crime('theft', null); } else this.ui.notify(r.why); return; }
     if (c.kind === 'npc') { this.actors.flush(c.a); c.a.f.yaw = Math.atan2(this.player.f.x - c.a.f.x, this.player.f.y - c.a.f.y); this.ui.dialogue(c.a); return; }
     if (c.kind === 'fixture') { const r = useFixture(D, W, c.fx, { held, location: P.location }); this.ui.notify(r.text); this.afterQuestChange(); return; }
     const it = c.it;
@@ -399,9 +402,9 @@ class Game {
   hitFx(f, r, isPlayer, waffe = '') {
     if (!r || r.result === 'ignored') return;
     if (isPlayer && r.damage > 0) this.ui.hurt();
-    { const p = toV(f.x, f.y, (isPlayer ? this.player.z : this.terrain.height(f.x, f.y)) + 1.35), fl = r.result === 'hit' || r.result === 'stagger'; if (fl && r.damage > 0) this.teilchen.blut(p.x, p.y, p.z, Math.min(34, 10 + r.damage * 0.6)); else if (r.result === 'blocked' || r.result === 'parried' || r.result === 'guardbreak') this.teilchen.funken(p.x, p.y, p.z, r.result === 'parried' ? 26 : 13); }
+    { const p = toV(f.x, f.y, (isPlayer ? this.player.z : this.world.fuss(f)) + 1.35), fl = r.result === 'hit' || r.result === 'stagger'; if (fl && r.damage > 0) this.teilchen.blut(p.x, p.y, p.z, Math.min(34, 10 + r.damage * 0.6)); else if (r.result === 'blocked' || r.result === 'parried' || r.result === 'guardbreak') this.teilchen.funken(p.x, p.y, p.z, r.result === 'parried' ? 26 : 13); }
     if ((r.result === 'hit' || r.result === 'stagger' || r.result === 'guardbreak') && r.damage > 0) {
-      const gp = toV(f.x + (Math.random() - 0.5) * 0.8, f.y + (Math.random() - 0.5) * 0.8, isPlayer ? this.player.z : this.terrain.height(f.x, f.y));
+      const gp = toV(f.x + (Math.random() - 0.5) * 0.8, f.y + (Math.random() - 0.5) * 0.8, isPlayer ? this.player.z : this.world.fuss(f));
       this.blood.add(gp, Math.min(2, 0.5 + r.damage / 25)); if (r.downed) this.blood.add(gp, 2.4);
       this.hitstop = Math.max(this.hitstop, this.D.combat.hitstop_s || 0.05);
       if (isPlayer && this.settings.shake !== false) this.shake = Math.min(0.5, this.shake + r.damage / 60);
@@ -429,7 +432,7 @@ class Game {
   }
   witnesses(victim) {
     const W = this.W, D = this.D, pf = this.player.f, out = [];
-    const los = (o, t) => !this.world.segmentBlocked(o.x, o.y, this.terrain.height(o.x, o.y) + 1.6, t.x, t.y, this.player.z + 1.4);
+    const los = (o, t) => !this.world.segmentBlocked(o.x, o.y, this.world.fuss(o) + 1.6, t.x, t.y, this.player.z + 1.4);
     for (const o of this.actors.live.values()) {
       if (o.f.state === 'downed' || UNDEAD.test(o.e.role) || o.p.ai_role === 'animal') continue;
       if (o === victim || Math.hypot(o.f.x - pf.x, o.f.y - pf.y) < 4 || canSee(W, D, { x: o.f.x, y: o.f.y, yaw: o.f.yaw }, pf, los)) out.push(o.e.id);
@@ -512,14 +515,14 @@ class Game {
     let best = null, bt = Infinity;
     for (const a of this.actors.live.values()) {
       if (a.f.state === 'downed' || this.actors.geschont(a, this.now)) continue;
-      const tx = a.f.x - from.x, ty = a.f.y - from.y, th = this.terrain.height(a.f.x, a.f.y) + 1.1 - from.h;
+      const tx = a.f.x - from.x, ty = a.f.y - from.y, th = this.world.fuss(a.f) + 1.1 - from.h;
       const t = (tx * dx + ty * dy + th * dh) / L;
       if (t < 0 || t > 60) continue;
       const px = from.x + dx / L * t, py = from.y + dy / L * t, ph = from.h + dh / L * t;
-      if (Math.hypot(a.f.x - px, a.f.y - py) < 0.6 && Math.abs(this.terrain.height(a.f.x, a.f.y) + 1.1 - ph) < 1.1 && t < bt) { bt = t; best = a; }
+      if (Math.hypot(a.f.x - px, a.f.y - py) < 0.6 && Math.abs(this.world.fuss(a.f) + 1.1 - ph) < 1.1 && t < bt) { bt = t; best = a; }
     }
     const wild = this.tiere.schuss(from, { x: dx / L, y: dy / L, h: dh / L }), jagd = wild && wild.t < bt && !this.world.segmentBlocked(from.x, from.y, from.h, wild.a.x, wild.a.y, this.terrain.height(wild.a.x, wild.a.y) + wild.a.hoch + wild.a.r * 0.6); if (jagd) { best = null; this.tiere.treffe(wild.a, hit.base); }
-    const end = jagd ? { x: wild.a.x, y: wild.a.y, h: this.terrain.height(wild.a.x, wild.a.y) + wild.a.hoch + wild.a.r * 0.6 } : best ? { x: best.f.x, y: best.f.y, h: this.terrain.height(best.f.x, best.f.y) + 1.1 } : { x: from.x + dx / L * 60, y: from.y + dy / L * 60, h: from.h + dh / L * 60 };
+    const end = jagd ? { x: wild.a.x, y: wild.a.y, h: this.terrain.height(wild.a.x, wild.a.y) + wild.a.hoch + wild.a.r * 0.6 } : best ? { x: best.f.x, y: best.f.y, h: this.world.fuss(best.f) + 1.1 } : { x: from.x + dx / L * 60, y: from.y + dy / L * 60, h: from.h + dh / L * 60 };
     if (best && this.world.segmentBlocked(from.x, from.y, from.h, end.x, end.y, end.h)) best = null; // echte Sichtlinie
     const g = new THREE.BufferGeometry().setFromPoints([toV(from.x, from.y, from.h), toV(end.x, end.y, end.h)]);
     const line = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0xffe0a0 }));
@@ -540,7 +543,7 @@ class Game {
       const ang = Math.abs(Math.atan2(Math.sin(Math.atan2(a.f.x - f.x, a.f.y - f.y) - f.yaw), Math.cos(Math.atan2(a.f.x - f.x, a.f.y - f.y) - f.yaw)));
       if (d < bd && ang < 0.5) { bd = d; target = a; }
     }
-    const los = (c, t) => !this.world.segmentBlocked(c.x, c.y, this.player.z + 1.5, t.x, t.y, this.terrain.height(t.x, t.y) + 1.2);
+    const los = (c, t) => !this.world.segmentBlocked(c.x, c.y, this.player.z + 1.5, t.x, t.y, this.world.fuss(t) + 1.2);
     const self = ['ward', 'heal', 'defense', 'blood_boost'].includes(sp.id) && (!target || this.actors.hostileToPlayer(target) || (sp.id === 'heal' && target.f.hp >= target.f.hpMax && f.hp < f.hpMax)); // Heilung nicht an Unverletzte verschwenden
     const r = applySpell(D, f, cast, self ? null : target && target.f, now, { los });
     if (!r.ok) this.ui.notify({ target: 'Kein gültiges Ziel', no_revival: 'Heilung belebt nicht wieder' }[r.why] || 'Zauber ohne Wirkung');
@@ -620,7 +623,7 @@ class Game {
       if (note) { this.ui.notify(note); }
       // Entdeckung (06): steigt, solange jemand den Spieler sieht; Ducken daempft. Untote und Gefolge zaehlen nicht.
       if ((this._detT = (this._detT || 0) + dt) > 0.2) {
-        const pf = f, los = (o, t) => !this.world.segmentBlocked(o.x, o.y, this.terrain.height(o.x, o.y) + 1.6, t.x, t.y, this.player.z + (this.player.crouch ? 0.9 : 1.4));
+        const pf = f, los = (o, t) => !this.world.segmentBlocked(o.x, o.y, this.world.fuss(o) + 1.6, t.x, t.y, this.player.z + (this.player.crouch ? 0.9 : 1.4));
         let vis = false, near = false;
         for (const a of this.actors.live.values()) {
           if (a.f.state === 'downed' || a.e.following || !a.h.group.visible || UNDEAD.test(a.e.role)) continue;
@@ -661,7 +664,7 @@ class Game {
       const hold = c && c.hold && this.ePressed ? Math.min(1, (this.now - this.ePressed) / c.hold) : 0;
       this.ui.prompt(c ? '[E] ' + c.label : null, hold);
       if (c && c.hold && this.ePressed && this.now - this.ePressed >= c.hold) { this.ePressed = 0; this.interact(c, c.hold); }
-      this.world.updateVisibility(f.x, f.y);
+      this.world.updateVisibility(f.x, f.y); this.world.stadt.wohnungen.tick(this._dt);
       this.world.updateChunks(f.x, f.y);
       if (this.settings.quality !== 'low') this.world.updateGrass(f.x, f.y);
       this.lighting();

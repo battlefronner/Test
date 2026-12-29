@@ -54,7 +54,7 @@ export class Tiere {
   nachschub() {
     const g = this.g, f = g.player.f, loc = this.ort(); if (!loc) return; const pop = g.W.ecology.animals[loc], w = g.world;
     for (const [id, n] of Object.entries(pop)) { if (this.l.length >= 14) return; const da = this.l.filter((a) => a.id === id && a.loc === loc && !a.tot).length; if (da >= Math.min(n, 3)) continue; const S = g.D.raw.ecology.animals.find((x) => x.id === id); if (!ART[S.name]) continue;
-      for (let k = 0; k < 12; k++) { const a = Math.random() * 6.283, klein = S.hp < 20, r = (klein ? 12 : 30) + Math.random() * (klein ? 26 : 45), x = f.x + Math.sin(a) * r, y = f.y + Math.cos(a) * r; if (!g.terrain.inside(x, y) || w.innenstadt(x, y) || !w.grasOrt(x, y)) continue; const p = { x, y }; w.collide(p, 0.6, g.terrain.height(x, y)); if (Math.hypot(p.x - x, p.y - y) > 0.01) continue;
+      for (let k = 0; k < 12; k++) { const a = Math.random() * 6.283, klein = S.hp < 20, r = (klein ? 12 : 30) + Math.random() * (klein ? 26 : 45), x = f.x + Math.sin(a) * r, y = f.y + Math.cos(a) * r; if (!g.terrain.inside(x, y) || w.innenstadt(x, y) || !w.grasOrt(x, y)) continue; const p = { x, y }; w.collide(p, 0.6, g.terrain.height(x, y), true); if (Math.hypot(p.x - x, p.y - y) > 0.01) continue;
         const h = makeTier(S.name); w.scene.add(h.group); this.l.push({ id, loc, S, h, x, y, yaw: Math.random() * 6.283, hp: S.hp, v: 0, ziel: null, ruhe: Math.random() * 5, angst: 0, wut: 0, biss: 0, hoch: 0, vogel: !!ART[S.name].vogel, r: klein ? 0.35 : 0.6 }); break; } }
   }
   update(dt, now) {
@@ -69,7 +69,7 @@ export class Tiere {
       else if (a.wut > 0 && f.state !== 'downed') { a.yaw = this.dreh(a.yaw, Math.atan2(-dx, -dy), dt * 7); soll = d > 0.95 ? vmax : 0; if (d < 1.15 && now > a.biss) { a.biss = now + 1.6; g.player.receive({ attackerId: a.h.group.uuid, actionId: 'tier' + a.h.group.id + ':' + now, kind: 'melee', parryable: true, base: 8, penetration: 0, heavy: false, heavyMult: 1, skill: 0, durability: 100, fromX: a.x, fromY: a.y, range: 1.3 }, null, now); if (a.wut < 1.7) a.angst = 4; } }
       else if (a.ziel) { const zx = a.ziel[0] - a.x, zy = a.ziel[1] - a.y; if (Math.hypot(zx, zy) < 0.6 || (a.zt -= dt) < 0) { a.ziel = null; a.ruhe = 2 + Math.random() * 9; } else { a.yaw = this.dreh(a.yaw, Math.atan2(zx, zy), dt * 2.5); soll = Math.min(0.9, vmax * 0.25); } }
       else if ((a.ruhe -= dt) < 0) { const q = Math.random() * 6.283, r = 3 + Math.random() * 9; a.ziel = [a.x + Math.sin(q) * r, a.y + Math.cos(q) * r]; a.zt = 14; }
-      const fl = a.vogel && a.angst > 0; a.v += (soll * (fl ? 2.2 : 1) - a.v) * Math.min(1, dt * 5); a.hoch += ((fl ? 3.2 : 0) - a.hoch) * Math.min(1, dt * 1.6); if (a.v > 0.02) { const p = { x: a.x + Math.sin(a.yaw) * a.v * dt, y: a.y + Math.cos(a.yaw) * a.v * dt }; if (!g.terrain.inside(p.x, p.y)) { a.yaw += Math.PI; } else { if (a.hoch < 1) w.collide(p, a.r * 0.5, g.terrain.height(a.x, a.y)); a.x = p.x; a.y = p.y; } }
+      const fl = a.vogel && a.angst > 0; a.v += (soll * (fl ? 2.2 : 1) - a.v) * Math.min(1, dt * 5); a.hoch += ((fl ? 3.2 : 0) - a.hoch) * Math.min(1, dt * 1.6); if (a.v > 0.02) { const p = { x: a.x + Math.sin(a.yaw) * a.v * dt, y: a.y + Math.cos(a.yaw) * a.v * dt }; if (!g.terrain.inside(p.x, p.y)) { a.yaw += Math.PI; } else { if (a.hoch < 1) w.collide(p, a.r * 0.5, g.terrain.height(a.x, a.y), true); a.x = p.x; a.y = p.y; } }
       this.setze(a); const s = d > 90 && a.S.hp < 20 ? false : true; a.h.group.visible = s; if (s) a.h.bewege(dt, a.v, now, a.hoch > 0.25);
     }
     this.l = this.l.filter((a) => !a.weg);

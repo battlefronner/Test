@@ -498,11 +498,12 @@ export class UI {
     const has = listSlots(this.g.storage).some((s) => !s.empty && !s.broken);
     this.open('<h1>STADT DER VERLORENEN</h1><div class="sub">Asche und Blut</div><div class="opts">' +
       (has ? '<button data-a="continue">Fortsetzen (neuester Spielstand)</button>' : '') +
-      '<button data-a="new">Neues Spiel</button><button data-a="load"' + (has ? '' : ' disabled') + '>Laden</button><button data-a="settings">Einstellungen</button></div>' +
+      '<button data-a="new">Neues Spiel</button><button data-a="load"' + (has ? '' : ' disabled') + '>Laden</button><button data-a="settings">Einstellungen</button>' + (location.protocol === 'spiel:' ? '<button data-a="ende">Spiel beenden</button>' : '') + '</div>' +
       '<div class="dim" style="margin-top:14px">Du bist ein mittelloser Reisender vor den Toren der Metropole. Die Plage frisst die Straßen, neunzehn Mächte ringen um die Stadt. Niemand wird dich retten.</div>' +
       '', (a) => {
         if (a === 'new') { this.close(); this.g.newGame(); }
         if (a === 'continue') { this.close(); this.g.loadLatest(); }
+        if (a === 'ende') window.close();
         if (a === 'load') this.saveLoad('load');
         if (a === 'settings') this.settings();
       });

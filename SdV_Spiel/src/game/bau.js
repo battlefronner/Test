@@ -102,20 +102,20 @@ export function hausDeko(s, o) {
     const n = Math.max(1, Math.floor(len / (fach ? 2.6 : 3.4))), bh2 = fach ? bh : dunkel();
     for (let f = 0; f < floors; f++) for (let i = 0; i < n; i++) {
       const nn = fach ? Math.max(2, Math.round(len / 2.6)) : n, a = -len / 2 + (i + 0.5) * len / nn; if (i >= nn || (istTuer && f === 0 && Math.abs(a) < 1.6) || R() < 0.22 || o.blind || (fach && (i === 0 || i === nn - 1))) continue;
-      const y = f * 3 + 1.75, fw = 0.8, fh = fach ? 1 : 1.25; put(FENSTER, a, y, -0.05, fw, fh, 0.13); if (offen) { put(FENSTER_INNEN, a, y, -2 * T - 0.02, fw, fh, 0.02); for (const q of [-1, 1]) { put(bh2, a + q * (fw / 2 + 0.05), y, -2 * T - 0.04, 0.12, fh + 0.2, 0.08); put(bh2, a, y + q * (fh / 2 + 0.05), -2 * T - 0.05, fw + 0.2, 0.12, 0.1); } put(bh2, a, y, -2 * T - 0.04, 0.05, fh, 0.05); put(bh2, a, y, -2 * T - 0.04, fw, 0.05, 0.05); }
+      const y = f * 3 + 1.75, fw = 0.8, fh = fach ? 1 : 1.25; put(FENSTER, a, y, -0.05, fw, fh, 0.13); if (offen && !o.stadt) { put(FENSTER_INNEN, a, y, -2 * T - 0.02, fw, fh, 0.02); for (const q of [-1, 1]) { put(bh2, a + q * (fw / 2 + 0.05), y, -2 * T - 0.04, 0.12, fh + 0.2, 0.08); put(bh2, a, y + q * (fh / 2 + 0.05), -2 * T - 0.05, fw + 0.2, 0.12, 0.1); } put(bh2, a, y, -2 * T - 0.04, 0.05, fh, 0.05); put(bh2, a, y, -2 * T - 0.04, fw, 0.05, 0.05); }
       put(bh2, a, y + fh / 2 + 0.06, 0.03, fw + 0.26, 0.13, 0.12); put(fach ? bh2 : st, a, y - fh / 2 - 0.06, 0.07, fw + 0.32, 0.12, 0.24); for (const e of [-1, 1]) put(bh2, a + e * (fw / 2 + 0.05), y, 0.03, 0.1, fh, 0.11); put(bh2, a, y, 0.03, 0.05, fh, 0.05); put(bh2, a, y, 0.03, fw, 0.05, 0.05);
       if (R() < 0.6) for (const e of [-1, 1]) put(pbr('bretter', 0x3d3a30), a + e * (fw + 0.12), y, 0.05, fw / 2 + 0.04, fh + 0.06, 0.05);
     }
     // Tuer
     if (istTuer) {
       const hh = 2.25; for (const e of [-1, 1]) put(bh, e * (tw / 2 + 0.1), hh / 2, 0.04, 0.2, hh, 0.22); put(bh, 0, hh + 0.1, 0.05, tw + 0.5, 0.24, 0.26); put(st, 0, 0.05, 0.35, tw + 0.7, 0.14, 0.7);
-      if (offen) { put(wm, 0, (hh + h) / 2 + 0.1, -T, tw, h - hh - 0.2, 0.5); const X = x + tx * (tw / 2 + 0.05) + nx * (T + 0.64), Z = z + tz * (tw / 2 + 0.05) + nz * (T + 0.64); s.box(dunkel(), 0.07, hh - 0.05, 1.22, X, hh / 2, Z, nx ? Math.PI / 2 + 0.12 : 0.12); }
+      if (offen && o.stadt) put(wm, 0, (hh + h) / 2 + 0.1, -T, tw, h - hh - 0.2, 0.5); else if (offen) { put(wm, 0, (hh + h) / 2 + 0.1, -T, tw, h - hh - 0.2, 0.5); const X = x + tx * (tw / 2 + 0.05) + nx * (T + 0.64), Z = z + tz * (tw / 2 + 0.05) + nz * (T + 0.64); s.box(dunkel(), 0.07, hh - 0.05, 1.22, X, hh / 2, Z, nx ? Math.PI / 2 + 0.12 : 0.12); }
       else { put(dunkel(), 0, hh / 2, 0, tw, hh, 0.08); for (const y of [0.5, 1.7]) put(EISEN, 0, y, 0.05, tw - 0.1, 0.07, 0.03); }
     }
   }
   const f = satteldach(s, w + 0.5, d + 0.5, h, dach, wm);
   if (R() < 0.8 || o.innen) { const quer = d > w, a = (R() < 0.5 ? -1 : 1) * Math.max(w, d) * 0.28, b = Math.min(w, d) * 0.16; s.box(st, 0.95, f + 1.4, 0.95, quer ? b : a, h + f * 0.55 + 0.6, quer ? a : b); s.box(st, 1.15, 0.2, 1.15, quer ? b : a, h + f * 1.05 + 1.25, quer ? a : b); }
-  if (offen) { // Innenraum: Boden, Deckenbalken, Unterzuege
+  if (offen && !o.stadt) { // Innenraum: Boden, Deckenbalken, Unterzuege
     s.box(pbr(set === 'mauer' || set === 'bruch' ? 'platten' : 'dielen', 0x6a5a48), w - 0.5, 0.1, d - 0.5, 0, 0.03, 0);
     const n = Math.max(2, Math.round(Math.max(w, d) / 3.2)); for (let i = 1; i < n; i++) { const a = -Math.max(w, d) / 2 + i * Math.max(w, d) / n; if (w >= d) s.box(bh, 0.22, 0.26, d - 0.5, a, Math.min(h, 6) - 0.2, 0); else s.box(bh, w - 0.5, 0.26, 0.22, 0, Math.min(h, 6) - 0.2, a); }
   }
@@ -192,8 +192,11 @@ export class Einrichtung {
   stell(model, x, y, z, ry = 0, s = 1, drin = false) { if (drin) model += '!'; if (!this.list.has(model)) this.list.set(model, []); this.list.get(model).push([x, y, z, ry, s]); }
   async laden() {
     const L = new GLTFLoader();
-    await Promise.all([...this.list].map(([name, list]) => new Promise((ok) => L.load(BASE + 'models/' + name.split(/[#!]/)[0] + '.glb', (g) => { this.setze(g.scene, list, name); ok(); }, undefined, () => ok()))));
+    await Promise.all([...this.list].map(([name, list]) => new Promise((ok) => L.load(BASE + 'models/' + name.split(/[#!]/)[0] + '.glb', (g) => { this.setze(g.scene, list, name); if (!name.includes('#')) this.merke(g.scene, name.split('!')[0]); ok(); }, undefined, () => ok()))));
   }
+  /** Kopie eines Moebels mit geteilter Geometrie (Innenausbau der Buergerhaeuser) */
+  kopie(name) { const v = this.vorlage && this.vorlage.get(name); if (!v) return null; const g = new THREE.Group(); for (const [geo, mt, m] of v) { const o = new THREE.Mesh(geo, mt); o.matrixAutoUpdate = false; o.matrix.copy(m); o.receiveShadow = true; g.add(o); } return g; }
+  merke(src, name) { const v = []; src.updateMatrixWorld(true); src.traverse((n) => { if (n.isMesh) v.push([n.geometry, n.material, n.matrixWorld.clone()]); }); (this.vorlage = this.vorlage || new Map()).set(name, v); }
   setze(src, list, name) {
     src.updateMatrixWorld(true); const drin = name.endsWith('!'), Z = drin ? 40 : 220, cells = new Map(); if (name.startsWith('bank')) src.traverse((n) => { if (n.isMesh) n.material.color.setRGB(0.42, 0.62, 0.5); }); const TON = { tisch: [0.3, 0.42, 0.45], hocker: [0.45, 0.5, 0.5], bett: [0.5, 0.46, 0.4] }[name.split(/[#!]/)[0]]; if (TON) src.traverse((n) => { if (n.isMesh) n.material.color.setRGB(...TON); }); for (const e of list) { const k = Math.floor(e[0] / Z) + ':' + Math.floor(e[2] / Z); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(e); }
     // 'name#k' stellt nur das k-te Teilnetz auf, waagerecht zentriert (z. B. einzelner Fels)

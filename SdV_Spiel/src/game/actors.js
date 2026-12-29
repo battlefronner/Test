@@ -133,7 +133,7 @@ export class Actors {
 
   place(a) {
     const T = this.g.terrain, ug = this.g.world.underground;
-    let h = T.height(a.f.x, a.f.y);
+    const w = this.g.world, hs = w.raum && w.raum.haus; let h = T.height(a.f.x, a.f.y); if (hs && Math.abs(a.f.x - hs.x) < 16 && Math.abs(a.f.y - hs.y) < 16) { h = w.stand(a.f.x, a.f.y, a.f.hz === undefined ? Math.max(h, w.stadt.wohnungen.innen(hs, a.f.x, a.f.y) ? hs.g0 : h) : a.f.hz); a.f.hz = h; } else a.f.hz = undefined;
     if (a.e.location === 'schinder' && ug) h = ug.base;
     a.h.group.position.copy(toV(a.f.x, a.f.y, h));
     if (a.kyaw === undefined) a.kyaw = a.f.yaw; { const d = a.f.yaw - a.kyaw; a.kyaw += (d - Math.round(d / 6.2831853) * 6.2831853) * Math.min(1, (this.g._dt || 0.016) * (a.intent === 'engage' ? 12 : 6)); } a.h.group.rotation.y = -a.kyaw + Math.PI;
@@ -173,7 +173,7 @@ export class Actors {
       // Entscheidung mit 5 Hz und Reaktionszeit
       if (now >= a.nextThink) {
         a.nextThink = now + Math.max(0.2, a.reaction);
-        const los = (o, t) => !G.world.segmentBlocked(o.x, o.y, G.terrain.height(o.x, o.y) + 1.6, t.x, t.y, G.terrain.height(t.x, t.y) + 1.4);
+        const los = (o, t) => !G.world.segmentBlocked(o.x, o.y, G.world.fuss(o) + 1.6, t.x, t.y, G.world.fuss(t) + 1.4);
         const pd = Math.hypot(pf.x - f.x, pf.y - f.y);
         const playerVisible = !P.captive && pd < 40 && canSee(W, D, { x: f.x, y: f.y, yaw: f.yaw }, pf, los) || (pd < 6 && !P.captive);
         let threat = null, td = Infinity;
@@ -221,6 +221,12 @@ export class Actors {
     st.routine = G.dialogOpen && G.dialogWith === a.e.id ? 'reden' : this.pose(a);
     bewege(h, f, st, dt, Math.hypot(c.x - f.x, c.z + f.y));
   }
+  /** Verfolgung in Haeuser hinein, hinaus und ueber Treppen; Menschen stossen geschlossene Tueren auf */
+  durchsHaus(a, t, go) {
+    const w = this.g.world, H = w.stadt.wohnungen; if (!w.raum || !w.raum.haus) return false; const p = H.weg(a.f, w.fuss(a.f), t.x, t.y, w.fuss(t)); if (!p) return false;
+    if (!p.h.offen && Math.hypot(p.x - a.f.x, p.y - a.f.y) < 2.6) { a.tuerZeit = (a.tuerZeit || 0) + (this.g._dt || 0.016); if (a.tuerZeit < 1.1) { a.moving = false; return true; } a.tuerZeit = 0; H.tuer(p.h, true); this.g.klang.spiel('tuer', p, 1); }
+    go(p.x, p.y, a.run, 0.12); return true;
+  }
   // Ruhehaltung je Rolle, fest je Person
   pose(a) {
     if (a.pose !== undefined) return a.pose;
@@ -238,7 +244,7 @@ export class Actors {
       const s = Math.min(d - stop, speed * mf * (f.effects.bind ? 0.35 : 1) * dt);
       f.x += dx / d * s; f.y += dy / d * s; f.yaw = Math.atan2(dx, dy);
       const pos = { x: f.x, y: f.y };
-      G.world.collide(pos, 0.35, G.terrain.height(f.x, f.y));
+      G.world.collide(pos, 0.35, G.world.fuss(f), true);
       f.x = pos.x; f.y = pos.y; a.moving = true;
       return d;
     };
@@ -256,9 +262,9 @@ export class Actors {
       const d = Math.hypot(t.x - f.x, t.y - f.y);
       const pref = w.kind === 'ranged' ? Math.max(8, a.p.preferred_combat_range_m || 12) : 0;
       if (pref && d < pref * 0.6) { const dx = f.x - t.x, dy = f.y - t.y; go(f.x + dx / d * 6, f.y + dy / d * 6, a.run, 0); } // Fernkaempfer halten Abstand
-      else if (!a.target.isPlayer || slotFree() || d > 4) go(t.x, t.y, a.e.role.includes('Zombie') ? a.speed * 0.8 : a.run, pref ? pref : Math.max(0.9, range * 0.8));
+      else if (this.durchsHaus(a, t, go)) { /* unterwegs durch Tuer oder ueber die Treppe */ } else if (!a.target.isPlayer || slotFree() || d > 4) go(t.x, t.y, a.e.role.includes('Zombie') ? a.speed * 0.8 : a.run, pref ? pref : Math.max(0.9, range * 0.8));
       // Ghule greifen von der Seite an (06), solange sie nicht in Reichweite sind
-      if (/Ghul/.test(a.e.role) && d > 3 && d < 14) { const s = a.flank || (a.flank = Math.random() < 0.5 ? -1 : 1), k = s * a.speed * 0.8 * dt / d; const px = -(t.y - f.y) * k, py = (t.x - f.x) * k, pp = { x: f.x + px, y: f.y + py }; G.world.collide(pp, 0.35, G.terrain.height(pp.x, pp.y)); f.x = pp.x; f.y = pp.y; }
+      if (/Ghul/.test(a.e.role) && d > 3 && d < 14) { const s = a.flank || (a.flank = Math.random() < 0.5 ? -1 : 1), k = s * a.speed * 0.8 * dt / d; const px = -(t.y - f.y) * k, py = (t.x - f.x) * k, pp = { x: f.x + px, y: f.y + py }; G.world.collide(pp, 0.35, G.world.fuss(f), true); f.x = pp.x; f.y = pp.y; }
       f.yaw = Math.atan2(t.x - f.x, t.y - f.y);
       // Elite (ab Stufe 8) pariert gelegentlich: Entscheidung einmal je gegnerischem Schlag
       if (a.p.runtime_balance_tier >= 8 && w.kind === 'melee' && t.state === 'windup' && t.attack && d < 3.2) {
@@ -317,7 +323,7 @@ export class Actors {
     const G = this.g, f = a.f, id = cast.spell.id;
     const self = ['heal', 'ward', 'defense', 'blood_boost'].includes(id);
     const t = self ? null : a.target && a.target.f;
-    const los = (c, tt) => !G.world.segmentBlocked(c.x, c.y, G.terrain.height(c.x, c.y) + 1.5, tt.x, tt.y, G.terrain.height(tt.x, tt.y) + 1.2);
+    const los = (c, tt) => !G.world.segmentBlocked(c.x, c.y, G.world.fuss(c) + 1.5, tt.x, tt.y, G.world.fuss(tt) + 1.2);
     const r = applySpell(this.D, f, cast, t, now, { los });
     if (r.ok && r.hit && a.target) { if (a.target.isPlayer) G.player.receiveSpell ? G.player.receiveSpell(r.hit, a) : G.fx.hit(G.player.f, r.hit, true); else G.fx.hit(a.target.f, r.hit); }
     if (r.ok && !self && a.target && a.target.isPlayer && ['bind', 'blood_weaken'].includes(id)) G.ui.notify(a.e.role + ': ' + cast.spell.name + ' auf dich');
@@ -331,7 +337,7 @@ export class Actors {
     const d = Math.hypot(tf.x - f.x, tf.y - f.y);
     const range = w.kind === 'ranged' ? 30 : w.range_m + 0.3;
     if (d > range) return;
-    if (G.world.segmentBlocked(f.x, f.y, G.terrain.height(f.x, f.y) + 1.4, tf.x, tf.y, G.terrain.height(tf.x, tf.y) + 1.2)) return;
+    if (G.world.segmentBlocked(f.x, f.y, G.world.fuss(f) + 1.4, tf.x, tf.y, G.world.fuss(tf) + 1.2)) return;
     const hit = meleeHit(this.D, f);
     if (t.isPlayer) G.player.receive(hit, a, now);
     else { const r = receiveHit(this.D, tf, hit, now, f); G.fx.hit(tf, r, false, f.weaponId); }
@@ -376,7 +382,7 @@ export class Actors {
       if (d > (hit.range || 1.5) + 0.35) continue;
       const ang = Math.abs(((Math.atan2(f.x - hit.fromX, f.y - hit.fromY) - G.player.f.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
       if (ang > 0.9) continue;
-      if (G.world.segmentBlocked(hit.fromX, hit.fromY, G.player.feet() + 1.4, f.x, f.y, G.terrain.height(f.x, f.y) + 1.2)) continue;
+      if (G.world.segmentBlocked(hit.fromX, hit.fromY, G.player.feet() + 1.4, f.x, f.y, G.world.fuss(f) + 1.2)) continue;
       a.lastHitByPlayer = true;
       const r = receiveHit(this.D, f, hit, now, G.player.f);
       this.creditRescue(a);

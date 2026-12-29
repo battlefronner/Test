@@ -50,7 +50,7 @@ export class Player {
   groundAt(x, y) {
     const ug = this.g.world.underground;
     if (this.underground && ug) return ug.base;
-    return this.g.terrain.height(x, y);
+    return this.g.world.stand(x, y, this.z ?? -1e9);
   }
   feet() { return this.z; }
 
@@ -66,7 +66,7 @@ export class Player {
     f.x = P.pos.x; f.y = P.pos.y; this.yaw = f.yaw = P.yaw; f.hp = P.hp; f.hpMax = P.hpMax; f.stamina = P.stamina; f.staminaMax = P.staminaMax * (P.injuries.some((i) => i.kind === 'heavy') ? 0.8 : 1); f.stamina = Math.min(f.stamina, f.staminaMax);
     f.mana = P.mana; f.manaMax = P.manaMax; f.state = 'idle'; f.loaded = !!P.loaded; f.knownSpells = new Set(P.spells); f.skills = P.skills;
     this.underground = P.location === 'schinder';
-    this.z = this.groundAt(f.x, f.y); this.vz = 0;
+    this.g.world.stadt.wohnungen.update(f.x, f.y); this.z = Number.isFinite(P.pos.z) ? P.pos.z : -1e9; this.z = this.groundAt(f.x, f.y); this.vz = 0;
     this.setWeapon(P.drawn ? P.weapon : 'fists');
   }
 
@@ -238,6 +238,7 @@ export class Player {
     // Sprung (0,6 m, Ausdauer 8) und Schwerkraft
     const ground = this.groundAt(f.x, f.y);
     if (input._jump) { input._jump = false; if (this.z <= ground + 0.05 && f.stamina >= 8 && f.state === 'idle') { f.stamina -= 8; this.vz = 3.43; f.lastActionAt = now; } }
+    if (this.vz <= 0 && this.z > ground && this.z - ground < 0.35) this.z = ground; // Treppe abwaerts ohne Fall
     this.vz -= 9.81 * dt; this.z += this.vz * dt;
     if (this.z < ground) { this.z = ground; this.vz = 0; }
     this.moving = !!(fwd || side);

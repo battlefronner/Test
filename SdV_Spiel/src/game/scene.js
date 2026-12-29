@@ -4,9 +4,10 @@
 const THREE = window.THREE;
 import { plaetze } from './platz.js';
 import { pbr, setFor } from './material.js';
-import { Satz, Einrichtung, hausDeko, zinnen, marktstand, zelt, FENSTER, wehr, ruinenwand, kessel, amboss, esse, zelle, grabstein, fels } from './bau.js';
+import { Satz, Einrichtung, hausDeko, zinnen, marktstand, zelt, FENSTER, FENSTER_INNEN, wehr, ruinenwand, kessel, amboss, esse, zelle, grabstein, fels } from './bau.js';
 import { hoehenfeld, gelaende, weg, wegMaterial, wasser, tanne, kahl, nadelMaterial, rindenMaterial, grasMaterial, grasBueschel } from './natur.js';
 import { Stadt, schiff } from './stadt.js';
+import { gruende, hausKoerper, trittHoehe } from './wohnung.js';
 import { MASSE, moebliere } from './moebel.js';
 export const toV = (x, y, h) => new THREE.Vector3(x, h, -y);
 
@@ -48,7 +49,7 @@ export class WorldScene {
     this.lampen = [];          // {x, y, h, farbe, kraft, weite, nacht}: Lichtquellen, die naechsten bekommen ein Punktlicht
     this.flammen = [];         // [x, h, y, groesse, nurNachts]
     this.raeume = [];          // Innenraeume {minX,maxX,minY,maxY,top}
-    this.pfahl = []; this.baeume = []; this.einrichtung = new Einrichtung(this.scene);
+    this.pfahl = []; this.baeume = []; this.vorab = []; this.fensterInnen = FENSTER_INNEN; this.einrichtung = new Einrichtung(this.scene);
     this.build();
   }
 
@@ -102,10 +103,10 @@ export class WorldScene {
     const [nx, ny] = { n: [0, 1], s: [0, -1], e: [1, 0], w: [-1, 0] }[door], lx = x + nx * (w / 2 + 0.55) + ny * 1.3, ly = y + ny * (d / 2 + 0.55) + nx * 1.3;
     this.fackel(group, lx, ly, g0 + 2.1);
   }
-  facade(group, x, y, w, d, floors, color) { // verschlossene Fassade (klar erkennbar nicht betretbar)
-    const g0 = this.T.height(x, y);
-    this.addBox(group, x, y, w, d, floors * 3, color);
-    this.satz(group, x, y, (s, px, pz) => { const z = new Satz(); hausDeko(z, { w: w - 0.5, d: d - 0.5, floors, wand: color, dach: 0x3a2320, tuer: 'nsew'[Math.abs(Math.round(x + y * 3)) % 4], offen: false, seed: Math.round(x * 5 + y * 3) }); s.uebernehme(z, px, g0, pz); });
+  /** Buergerhaus eines Ortes: begehbar, wird mit den Stadthaeusern gebaut (stadt.js, wohnung.js) */
+  facade(group, x, y, w, d, floors, color) {
+    const s = Math.abs(Math.round(x + y * 3)) % 4, quer = s > 1, h = { x, y, w: quer ? d : w, d: quer ? w : d, yaw: [Math.PI, 0, Math.PI / 2, -Math.PI / 2][s], floors, wand: color, dach: 0x3a2320, seed: Math.abs(Math.round(x * 5 + y * 3)) }; h.r = Math.hypot(w, d) / 2 * 0.86;
+    gruende(h, this.T); this.vorab.push(h); this.colliders.push(...hausKoerper(h));
   }
   group(x, y, r) { const g = new THREE.Group(); Object.assign(g.userData, { satz: new Satz(), x, y, id: this.ort }); this.scene.add(g); this.groups.push({ group: g, x, y, r }); return g; }
 
@@ -492,6 +493,7 @@ export class WorldScene {
     for (const g of this.groups) g.group.visible = Math.hypot(g.x - px, g.y - py) < (this.sichtweite || 1200);
     this.boden.update(px, py); this.stadt.update(px, py, this.sichtweite || 1200); this.einrichtung.sicht(px, -py);
     this.raum = null; for (const r of this.raeume) if (px > r.minX && px < r.maxX && py > r.minY && py < r.maxY) { this.raum = r; break; }
+    const h = this.stadt.wohnungen.update(px, py); if (h) this.raum = h.raum || (h.raum = { minX: h.x - h.w / 2, maxX: h.x + h.w / 2, minY: h.y - h.d / 2, maxY: h.y + h.d / 2, haus: h });
   }
 
   // Strahl-Hindernistest (Sichtlinie, Kamera, Geschosse) gegen Gebaeude-Quader
@@ -503,12 +505,14 @@ export class WorldScene {
     }
     const out = [];
     for (let i = Math.floor(x0 / 32); i <= Math.floor(x1 / 32); i++) for (let j = Math.floor(y0 / 32); j <= Math.floor(y1 / 32); j++) { const g = this._grid.get(i * 4096 + j); if (g) for (const c of g) out.push(c); }
+    if (this.stadt && this.stadt.wohnungen) for (const A of this.stadt.wohnungen.aktiv.values()) for (const c of A.koerper) if (!c.aus && c.maxX >= x0 && c.minX <= x1 && c.maxY >= y0 && c.minY <= y1) out.push(c);
     return out;
   }
   segmentBlocked(ax, ay, ah, bx, by, bh) {
     for (const c of this.cells(Math.min(ax, bx), Math.max(ax, bx), Math.min(ay, by), Math.max(ay, by))) {
-      let t0 = 0, t1 = 1;
+      if (c.nurAndere || c.rampe) continue; let t0 = 0, t1 = 1;
       const d = [bx - ax, by - ay, bh - ah], o = [ax, ay, ah], mn = [c.minX, c.minY, c.bottom], mx = [c.maxX, c.maxY, c.top];
+      if (c.ob) { const b = c.ob, ex = ax - b.x, ez = -(ay - b.y), vx = d[0], vz = -d[1]; o[0] = ex * b.c - ez * b.q; o[1] = ex * b.q + ez * b.c; d[0] = vx * b.c - vz * b.q; d[1] = vx * b.q + vz * b.c; mn[0] = -b.w; mx[0] = b.w; mn[1] = -b.d; mx[1] = b.d; }
       let hit = true;
       for (let k = 0; k < 3; k++) {
         if (Math.abs(d[k]) < 1e-9) { if (o[k] < mn[k] || o[k] > mx[k]) { hit = false; break; } continue; }
@@ -523,9 +527,17 @@ export class WorldScene {
   }
 
   // Kreis gegen Quader schieben (Bewegung)
-  collide(pos, radius, feet) {
+  /** andere: Personen und Tiere; sie betreten ein Buergerhaus nur, wenn der Spieler darin ist und die Tuer offen steht */
+  collide(pos, radius, feet, andere = false) {
+    const drin = this.raum && this.raum.haus;
     for (const c of this.cells(pos.x - radius, pos.x + radius, pos.y - radius, pos.y + radius)) {
-      if (feet + 0.4 < c.bottom || feet > c.top - 0.2) continue;
+      if (pos.x <= c.minX - radius || pos.x >= c.maxX + radius || pos.y <= c.minY - radius || pos.y >= c.maxY + radius) continue;
+      if (feet + 0.4 < c.bottom || feet > c.top - 0.2 || c.rampe || (c.tritt && c.top - feet < 0.6)) continue;
+      if (c.nurAndere && (!andere || c.haus === drin)) continue;
+      if (c.ob) {
+        const b = c.ob, dx = pos.x - b.x, dz = -(pos.y - b.y), W = b.w + radius, D = b.d + radius; let u = dx * b.c - dz * b.q, v = dx * b.q + dz * b.c; if (Math.abs(u) >= W || Math.abs(v) >= D) continue;
+        if (W - Math.abs(u) < D - Math.abs(v)) u = u < 0 ? -W : W; else v = v < 0 ? -D : D; pos.x = b.x + u * b.c + v * b.q; pos.y = b.y - (-u * b.q + v * b.c); continue;
+      }
       if (pos.x > c.minX - radius && pos.x < c.maxX + radius && pos.y > c.minY - radius && pos.y < c.maxY + radius) {
         const px = Math.min(pos.x - (c.minX - radius), (c.maxX + radius) - pos.x);
         const py = Math.min(pos.y - (c.minY - radius), (c.maxY + radius) - pos.y);
@@ -534,5 +546,11 @@ export class WorldScene {
       }
     }
   }
+  /** Standhoehe an einem Ort: Gelaende, Hausboden, Treppe oder Obergeschoss, soweit von der Fusshoehe z erreichbar */
+  stand(x, y, z) {
+    let h = this.T.height(x, y); for (const c of this.cells(x, x, y, y)) { if ((!c.tritt && !c.rampe) || x < c.minX || x > c.maxX || y < c.minY || y > c.maxY) continue; const t = trittHoehe(c, x, y); if (t !== null && t > h && t <= z + 0.6) h = t; } return h;
+  }
+  /** Fusshoehe eines Kaempfers */
+  fuss(f) { return this.spieler && f === this.spieler.f ? this.spieler.z : f.hz !== undefined ? f.hz : this.T.height(f.x, f.y); }
 }
 function D_loc(D, id) { const l = D.locationById.get(id); return { x: l.x_m, y: l.y_m }; }
