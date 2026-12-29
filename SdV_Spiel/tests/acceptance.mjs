@@ -12,7 +12,7 @@ import { decodeSlot, writeSlot, readSlot, memoryStorage, serialize, deserialize 
 import { makeFighter, startAttack, update, meleeHit, receiveHit, startBlock, startParry, startDodge, startReload, startCast, applySpell } from '../src/core/combat.js';
 import { decide, canSee } from '../src/core/ai.js';
 import { startRecipe, cancelRecipe, finishRecipe } from '../src/core/craft.js';
-import { materialize, learn, knows, relKey, addEvent, DAY } from '../src/core/world.js';
+import { materialize, besucher, learn, knows, relKey, addEvent, DAY } from '../src/core/world.js';
 import { checksum } from '../src/core/rng.js';
 import * as PO from '../src/core/politics.js';
 import * as MI from '../src/core/military.js';
@@ -32,7 +32,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const D = await loadData(async (f) => JSON.parse(fs.readFileSync(path.join(here, '..', 'data', f), 'utf8')));
 const results = [];
 function T(id, fn) {
-  const spec = D.tests.find((t) => t.id === id) || { milestone: 'Zusatz', domain: ({ T050: 'Reisen', T051: 'Laufbahn', T052: 'Handwerk/Heiler', T053: 'Training/Ruestung', T054: 'Dynamische Auftraege', T055: 'Beziehungen/Rivalen', T056: 'Krieg/Kopfbilanz', T057: 'Kredit/Reparatur/Rezepte', T058: 'Zutritt/Diebstahl/Spionage', T059: 'Prolog/Besitz/Unterstuetzung', T060: 'Komprimierung', T061: 'Geleitverlust/Vertretung' })[id] || 'Zusatz', expected: 'eigener Zusatztest (Decision Log)' };
+  const spec = D.tests.find((t) => t.id === id) || { milestone: 'Zusatz', domain: ({ T050: 'Reisen', T051: 'Laufbahn', T052: 'Handwerk/Heiler', T053: 'Training/Ruestung', T054: 'Dynamische Auftraege', T055: 'Beziehungen/Rivalen', T056: 'Krieg/Kopfbilanz', T057: 'Kredit/Reparatur/Rezepte', T058: 'Zutritt/Diebstahl/Spionage', T059: 'Prolog/Besitz/Unterstuetzung', T060: 'Komprimierung', T061: 'Geleitverlust/Vertretung', T062: 'Besucher' })[id] || 'Zusatz', expected: 'eigener Zusatztest (Decision Log)' };
   const checks = [];
   const check = (c, what) => checks.push({ ok: !!c, what });
   let status, note = '';
@@ -786,6 +786,12 @@ T('T060', (check) => {
   const st = memoryStorage(), W = newGame(D, 60); st.set('sdv17:slot2', serialize(W, {})); check(readSlot(st, 'slot2').ok, 'alte unkomprimierte Staende bleiben lesbar');
 });
 
+T('T062', (check) => { // Besucher auf Maerkten und an Toren: echte Koepfe, begrenzt, zivil
+  const W = newGame(D, 62), koepfe = () => Object.values(W.population).reduce((s, p) => s + Object.values(p).reduce((a, b) => a + b, 0), 0) + Object.keys(W.entities).length, n0 = koepfe();
+  const g = besucher(D, W, 'market', 16); check(g.length >= 8, 'Markt ist belebt: ' + g.length); check(koepfe() === n0, 'Kopfzahl bleibt gleich');
+  check(besucher(D, W, 'market', 16).length === 0, 'wiederholter Aufruf fuellt nicht nach'); check(g.every((e) => ['civilian', 'merchant', 'worker'].includes(D.profileById.get(e.profile).ai_role) && !e.unique && e.home !== 'market'), 'nur anonyme Zivilpersonen mit Herkunftsort');
+  check(besucher(D, W, 'miliz_hq', 16).length === 0, 'bewohnte Orte bekommen keine Besucher');
+});
 T('T061', (check) => {
   const W = newGame(D, 61), q = D.quests.find((x) => x.steps.some((s) => s.event === 'escort_complete')), i = q.steps.findIndex((s) => s.event === 'escort_complete'), a = q.steps[i].args, S = W.quests[q.id];
   S.status = ST.ACTIVE; S.step = i; const start = () => { IA.ensureQuestRoles(D, W); const e = Object.values(W.entities).find((x) => (x.role === q.giver_role || x.actsFor === q.giver_role) && x.location === a.origin && x.alive); const npc = { role: e.role, faction: e.faction, entityId: e.id }, o = IA.dialogueOptions(D, W, npc, { location: a.origin }).find((x) => x.kind === 'escort'); if (o) IA.chooseDialogue(D, W, npc, o, { location: a.origin }); return e; };

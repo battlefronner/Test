@@ -128,6 +128,26 @@ export function materialize(D, W, loc, max = 6) {
   return out;
 }
 
+const ZIVIL = new Set(['civilian', 'merchant', 'worker']);
+/** Orte ohne eigene Einwohner (Maerkte, Tore): Zivilpersonen der naechsten bewohnten Orte sind dort unterwegs.
+ *  Es sind echte Koepfe aus deren Bevoelkerung, nichts wird dazuerfunden; weite, zerstoerte oder fremde Orte liefern niemanden. */
+export function besucher(D, W, loc, max, weite = 2500) {
+  const L = D.locationById.get(loc), out = []; if (!L || Object.values(W.population[loc] || {}).some((n) => n > 0)) return out;
+  let frei = max - Object.values(W.entities).filter((e) => e.location === loc && e.alive && !e.unique).length; if (frei <= 0) return out;
+  const quellen = Object.keys(W.population).filter((id) => id !== loc && D.locationById.has(id)).map((id) => { const q = D.locationById.get(id); return { id, d: Math.hypot(q.x_m - L.x_m, q.y_m - L.y_m) }; }).filter((q) => q.d <= weite).sort((a, b) => a.d - b.d || (a.id < b.id ? -1 : 1));
+  const koepfe = quellen.flatMap((q) => Object.keys(W.population[q.id]).sort().filter((pid) => { const p = D.profileById.get(pid); return p && ZIVIL.has(p.ai_role) && p.body_kind !== 'construct' && !/Zombie|Skelett|Ghul|Untot|Schildträger|Belagerung|Schinder|Litanei/.test(p.name) && ((D.factionById.get(p.faction_id) || {}).id !== 19); }).map((pid) => ({ loc: q.id, pid })));
+  for (let weiter = true; frei > 0 && weiter;) {
+    weiter = false;
+    for (const k of koepfe) {
+      if (frei <= 0) break; if (!(W.population[k.loc][k.pid] > 0)) continue;
+      const s = loc + ':' + k.pid; W.spawned[s] = (W.spawned[s] || 0) + 1; const id = 'gast:' + s + ':' + W.spawned[s];
+      W.entities[id] = Object.assign(makeEntity(D, W, id, D.profileById.get(k.pid), loc, false), { materialized: true, home: k.loc });
+      W.population[k.loc][k.pid]--; frei--; out.push(W.entities[id]); weiter = true;
+    }
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------- Ereignisse & Wissen
 export function addEvent(W, ev) {
   const key = ev.key || null;

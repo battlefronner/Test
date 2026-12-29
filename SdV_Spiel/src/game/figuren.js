@@ -28,10 +28,10 @@ async function loadGear() {
   await Promise.all(Object.entries(GEARFILES).map(([k, c]) => new Promise((ok) => L.load(BASE + 'models/' + c.f + '.glb', (g) => { FIG.gear[k] = g.scene; ok(); }, undefined, () => ok()))));
 }
 const M = {}; // einfache Metall/Holz-Materialien fuer selbst gebaute Waffen
-const steel = () => (M.s = M.s || new THREE.MeshStandardMaterial({ color: 0x7c7e84, roughness: 0.36, metalness: 0.88 }));
-const iron = () => (M.i = M.i || new THREE.MeshStandardMaterial({ color: 0x4c4c50, roughness: 0.55, metalness: 0.8 }));
-const wood = () => (M.w = M.w || new THREE.MeshStandardMaterial({ color: 0x4a3220, roughness: 0.8 }));
-const leather = () => (M.l = M.l || new THREE.MeshStandardMaterial({ color: 0x2c1e14, roughness: 0.9 }));
+const steel = () => (M.s = M.s || new THREE.MeshStandardMaterial({ color: 0x46484c, roughness: 0.4, metalness: 0.88 }));
+const iron = () => (M.i = M.i || new THREE.MeshStandardMaterial({ color: 0x26262a, roughness: 0.6, metalness: 0.8 }));
+const wood = () => (M.w = M.w || new THREE.MeshStandardMaterial({ color: 0x22160d, roughness: 0.85 }));
+const leather = () => (M.l = M.l || new THREE.MeshStandardMaterial({ color: 0x150e09, roughness: 0.9 }));
 const mesh = (geo, m, p, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; p.add(o); return o; };
 const G = {};
 function shape(name, pts, depth, bevel) { if (!G[name]) { const s = new THREE.Shape(); pts.forEach(([x, y], i) => (i ? s.lineTo(x, y) : s.moveTo(x, y))); G[name] = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 1 }); G[name].translate(0, 0, -depth / 2); } return G[name]; }
@@ -68,7 +68,7 @@ const FIT = {}; export const setFit = (k, v) => { FIT[k] = v; };
 function fit(k) { const o = FIG.gear[k].clone(true), c = FIT[k] || {}, g = new THREE.Group(); o.traverse((m) => { if (m.isMesh) m.castShadow = true; }); if (k === 'dolch' && o.children[1]) o.remove(o.children[1]); if (c.rot) o.rotation.set(...c.rot); if (c.off) o.position.set(...c.off); if (c.s) g.scale.setScalar(c.s); g.add(o); return g; }
 function makeShield(id, color) {
   const g = new THREE.Group(); // Flaeche zeigt entlang +Z, Mitte im Griff
-  const m = new THREE.MeshStandardMaterial({ color, roughness: 0.7, metalness: 0.15 });
+  const m = new THREE.MeshStandardMaterial({ color: tief(color, 1.8), roughness: 0.75, metalness: 0.1 });
   if (id === 'tower' || id === 'integrated') { m.color.convertSRGBToLinear().lerp(new THREE.Color(0x1c1c20), 0.55); const s = G.tw = G.tw || new THREE.CylinderGeometry(0.75, 0.75, 1.15, 10, 1, true, -0.38, 0.76); const o = mesh(s, m, g, 0, -0.05, -0.68); m.side = THREE.DoubleSide; m.metalness = 0.6; m.roughness = 0.45; for (const y of [-0.62, 0.52]) mesh(G.tr = G.tr || new THREE.TorusGeometry(0.75, 0.012, 5, 10, 0.76), iron(), g, 0, y, -0.68).rotation.set(Math.PI / 2, 0, Math.PI / 2 - 0.38); o.receiveShadow = true; }
   else if (id === 'shield' && FIG.gear.schild) g.add(fit('schild'));
   else { const r = id === 'buckler' ? 0.2 : 0.36; const o = mesh(cyl('rs' + r, r, r, 0.025, 20), wood(), g); o.rotation.x = Math.PI / 2; mesh(new THREE.TorusGeometry(r, 0.012, 6, 22), iron(), g); mesh(G.bu = G.bu || new THREE.SphereGeometry(0.075, 12, 6, 0, 7, 0, 1.4), steel(), g, 0, 0, 0.01).rotation.x = Math.PI / 2; }
@@ -77,7 +77,7 @@ function makeShield(id, color) {
 function lathe(name, pts, n = 16) { return (G[name] = G[name] || new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), n)); }
 // Helme sitzen auf dem Kopfknochen (Ursprung Halsansatz des Kopfes, +Y nach oben, +Z Gesicht)
 function makeHelmet(kind, tint) {
-  const g = new THREE.Group(), s = tint ? new THREE.MeshStandardMaterial({ color: tint, roughness: 0.38, metalness: 0.85, side: THREE.DoubleSide }) : (M.h = M.h || new THREE.MeshStandardMaterial({ color: 0x66686e, roughness: 0.42, metalness: 0.85, side: THREE.DoubleSide }));
+  const g = new THREE.Group(), s = tint ? new THREE.MeshStandardMaterial({ color: tief(tint, 1.9).multiplyScalar(0.35).lerp(new THREE.Color(0x141518), 0.6), roughness: 0.55, metalness: 0.8, side: THREE.DoubleSide }) : (M.h = M.h || new THREE.MeshStandardMaterial({ color: 0x1e1f22, roughness: 0.55, metalness: 0.85, side: THREE.DoubleSide }));
   const Y = 0.12;
   if (kind === 'huthelm') mesh(lathe('hu', [[0.001, 0.145], [0.05, 0.14], [0.09, 0.115], [0.118, 0.07], [0.126, 0.02], [0.128, 0], [0.185, -0.035], [0.19, -0.04]]), s, g, 0, Y + 0.02, 0.005).scale.z = 1.12;
   else if (kind === 'nasal') { mesh(lathe('na', [[0.001, 0.19], [0.03, 0.165], [0.08, 0.12], [0.115, 0.06], [0.126, 0], [0.13, -0.025]]), s, g, 0, Y + 0.01, 0.005).scale.z = 1.12; mesh(G.nb = G.nb || new THREE.BoxGeometry(0.022, 0.1, 0.012), s, g, 0, Y - 0.05, 0.148); }
@@ -88,9 +88,11 @@ function makeHelmet(kind, tint) {
 // ---------------------------------------------------------------- Material
 const NOISE = `float fh(vec3 p){ p=fract(p*0.3183099+.1); p*=17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
 float fn(vec3 x){ vec3 i=floor(x),f=fract(x); f=f*f*(3.0-2.0*f); return mix(mix(mix(fh(i),fh(i+vec3(1,0,0)),f.x),mix(fh(i+vec3(0,1,0)),fh(i+vec3(1,1,0)),f.x),f.y),mix(mix(fh(i+vec3(0,0,1)),fh(i+vec3(1,0,1)),f.x),mix(fh(i+vec3(0,1,1)),fh(i+vec3(1,1,1)),f.x),f.y),f.z); }`;
+/** Farbwerte wirken hier linear und damit zu hell: abdunkeln wie gefaerbtes, getragenes Tuch */
+const tief = (c, e) => { const f = new THREE.Color(c); return f.setRGB(Math.pow(f.r, e), Math.pow(f.g, e), Math.pow(f.b, e)); };
 function figMat(o) {
   const m = new THREE.MeshStandardMaterial({ map: FIG.atlas, roughness: 0.86, metalness: 0 });
-  const u = m.userData.u = { uStoff: { value: new THREE.Color(o.stoff) }, uZweit: { value: new THREE.Color(o.zweit) }, uHaut: { value: new THREE.Color(o.haut) }, uHaar: { value: new THREE.Color(o.haar) }, uStahl: { value: new THREE.Color(o.stahl || 0x6c6e74) }, uBlut: { value: 0 }, uDreck: { value: o.dreck ?? 0.5 }, uEisen: { value: o.eisen ? 1 : 0 }, uSaat: { value: Math.random() * 50 } };
+  const u = m.userData.u = { uStoff: { value: tief(o.stoff, 1.55) }, uZweit: { value: tief(o.zweit, 1.75).lerp(new THREE.Color(0x1c1916), 0.35) }, uHaut: { value: new THREE.Color(o.haut) }, uHaar: { value: tief(o.haar, 1.35) }, uStahl: { value: tief(o.stahl || 0x6c6e74, 2.1) }, uBlut: { value: 0 }, uDreck: { value: o.dreck ?? 0.5 }, uEisen: { value: o.eisen ? 1 : 0 }, uSaat: { value: Math.random() * 50 } };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float zone; varying float vZone; varying vec3 vRuhe;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vZone = zone; vRuhe = position;');
@@ -100,19 +102,23 @@ function figMat(o) {
         int z = int(vZone + 0.5); fStahl = 0.0; fN = fn(vRuhe*9.0+uSaat);
         float web = 0.9 + 0.2*fn(vRuhe*vec3(260.0,90.0,260.0));
         if (z==0) c = mix(c, c*uStoff*1.9, grau)*web; else if (z==5) c = mix(c, c*uZweit*1.9, grau)*web; else if (z==1) c *= uHaut; else if (z==2) c = c*uHaar*1.3;
-        if (z==4) c *= 0.5;
+        // Augen: das Quellmodell hat eine leuchtend gelbgruene Iris; je Person gedeckte Farbe, Augapfel nicht reinweiss
+        if (z==4) { float iris = smoothstep(0.18,0.45,(mx-mn)/max(mx,0.02)), t = fract(uSaat*0.731), l = dot(c,vec3(0.3,0.59,0.11)); vec3 f = t<0.45 ? vec3(0.42,0.24,0.12) : t<0.75 ? vec3(0.34,0.42,0.48) : vec3(0.36,0.38,0.22); c = mix(c*vec3(0.40,0.37,0.34), f*(0.12+0.75*l), iris); }
+        // Haut: ungleichmaessige Durchblutung, Wetter; Haar: Straehnen mit dunklem Grund
+        if (z==1) { float a = fn(vRuhe*38.0+uSaat), b = fn(vRuhe*140.0+uSaat); c *= mix(vec3(1.0), vec3(1.05,0.84,0.78), smoothstep(0.45,0.85,a)*0.55); c *= 0.88+0.2*b; }
+        if (z==2) { float st = fn(vRuhe*vec3(520.0,46.0,520.0)+uSaat), gr = fn(vRuhe*vec3(130.0,14.0,130.0)); c *= 0.42+0.75*st*(0.55+0.7*gr); }
         if (z==3) { fStahl = 1.0; c = uStahl*(0.72+0.38*fn(vRuhe*vec3(40.0,8.0,40.0)+uSaat)) * mix(vec3(1.0), vec3(0.55,0.36,0.24), smoothstep(0.62,0.85,fN)*0.8); }
         if (uEisen>0.5) { fStahl = 1.0; c = mix(uStoff*(0.55+0.5*fn(vRuhe*30.0)), vec3(0.30,0.15,0.08), smoothstep(0.55,0.8,fN)*0.7); }
         float dreck = uDreck*(0.35*smoothstep(0.35,0.8,fN) + 0.9*smoothstep(0.75,0.05,vRuhe.y+0.25*fN)); if (z!=4) c = mix(c, c*vec3(0.42,0.34,0.27), clamp(dreck,0.0,0.9));
         fBlut = z==4 ? 0.0 : smoothstep(1.02-uBlut*0.62, 1.12-uBlut*0.62, fn(vRuhe*7.0+uSaat*3.0)*0.7+fn(vRuhe*23.0+uSaat)*0.4); c = mix(c, vec3(0.05,0.003,0.002), fBlut*0.9);
         diffuseColor.rgb = c;`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, 0.36+0.3*fN, fStahl); roughnessFactor = mix(roughnessFactor, 0.28, fBlut);')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, 0.44+0.3*fN, fStahl); if (vZone>0.5&&vZone<1.5) roughnessFactor = 0.52+0.25*fN; else if (vZone>3.5&&vZone<4.5) roughnessFactor = 0.22; roughnessFactor = mix(roughnessFactor, 0.28, fBlut);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = fStahl*(1.0-fBlut)*0.82;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        { float hh = fn(vRuhe*vec3(70.0,55.0,70.0))*0.0022 + fn(vRuhe*230.0)*0.0007; vec3 dpx=dFdx(-vViewPosition), dpy=dFdy(-vViewPosition); vec3 r1=cross(dpy,normal), r2=cross(normal,dpx); float dt=dot(dpx,r1); vec3 gr=sign(dt)*(dFdx(hh)*r1+dFdy(hh)*r2); normal = normalize(abs(dt)*normal-gr*(z1(vZone))); }`)
-      .replace('void main() {', 'float z1(float z){ return z>0.5&&z<2.5 ? 0.35 : z>3.5&&z<4.5 ? 0.0 : 1.0; }\nvoid main() {');
+        { vec3 rx=dFdx(vRuhe), ry=dFdy(vRuhe); float fern = 1.0-smoothstep(0.0015,0.006,length(rx)+length(ry)); if (fern>0.0) { float hh = relief(vRuhe,vZone); vec3 dpx=dFdx(-vViewPosition), dpy=dFdy(-vViewPosition); vec3 r1=cross(dpy,normal), r2=cross(normal,dpx); float dt=dot(dpx,r1); vec3 gr=sign(dt)*((relief(vRuhe+rx,vZone)-hh)*r1+(relief(vRuhe+ry,vZone)-hh)*r2); normal = normalize(abs(dt)*normal-gr*(z1(vZone))*fern); } }`)
+      .replace('void main() {', 'float relief(vec3 p, float z){ return z>1.5&&z<2.5 ? fn(p*vec3(420.0,40.0,420.0))*0.0035 : fn(p*vec3(70.0,55.0,70.0))*0.0022 + fn(p*230.0)*0.0007; }\nfloat z1(float z){ return z>0.5&&z<2.5 ? 0.35 : z>3.5&&z<4.5 ? 0.0 : 1.0; }\nvoid main() {');
   };
-  m.customProgramCacheKey = () => 'figur1';
+  m.customProgramCacheKey = () => 'figur2';
   return m;
 }
 

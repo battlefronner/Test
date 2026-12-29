@@ -13,7 +13,17 @@ export const FENSTER = new THREE.MeshStandardMaterial({ color: 0x14161a, roughne
 // Innenseite der Scheiben: tags Himmelslicht (Staerke setzt die Lichtsteuerung)
 export const FENSTER_INNEN = new THREE.MeshBasicMaterial({ color: 0xffffff });
 export const EISEN = new THREE.MeshStandardMaterial({ color: 0x2e2d2e, roughness: 0.6, metalness: 0.7 });
-const TUCH = new Map(); const tuch = (c) => { if (!TUCH.has(c)) TUCH.set(c, new THREE.MeshStandardMaterial({ color: c, roughness: 0.95, side: THREE.DoubleSide })); return TUCH.get(c); };
+/** Wettergegerbtes Tuch: gedeckte Farbe, Webstreifen, Flecken und dunkle Saeume in Weltkoordinaten */
+function plane(c) {
+  const m = new THREE.MeshStandardMaterial({ color: new THREE.Color(c).convertSRGBToLinear().multiplyScalar(1.15), roughness: 0.97, side: THREE.DoubleSide });
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vTp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTp=(modelMatrix*vec4(position,1.0)).xyz;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTp; float th(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); } float tn(vec2 x){ vec2 i=floor(x),f=fract(x); f=f*f*(3.0-2.0*f); return mix(mix(th(i),th(i+vec2(1,0)),f.x),mix(th(i+vec2(0,1)),th(i+vec2(1,1)),f.x),f.y); }')
+      .replace('#include <map_fragment>', '#include <map_fragment>\n{ vec2 q=vTp.xz+vTp.y*0.7; float bahn=step(0.5,fract(vTp.x*0.62)); float fl=tn(q*1.3)*0.6+tn(q*4.1)*0.4, w=tn(vec2(q.x*60.0,q.y*9.0)); diffuseColor.rgb*=(0.62+0.6*fl)*(0.86+0.26*w)*mix(1.0,0.74,bahn); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.045,0.036,0.026),smoothstep(0.62,0.9,tn(q*0.9+9.0))*0.55); }');
+  };
+  return m;
+}
+const TUCH = new Map(); const tuch = (c) => { if (!TUCH.has(c)) TUCH.set(c, plane(c)); return TUCH.get(c); };
 
 /** Sammelt Geometrien je Material */
 const SAMMEL = new Map();
@@ -105,6 +115,20 @@ export function zinnen(s, m, len, dick, h, horizontal) {
   const n = Math.max(1, Math.round(len / 1.7)), st = len / n; const b = (l, hh, d, a, y, q) => (horizontal ? s.box(m, l, hh, d, a, y, q) : s.box(m, d, hh, l, q, y, a));
   b(len, 0.28, dick + 0.36, 0, h - 0.05, 0); for (const q of dick >= 2 ? [-1, 1] : [1]) for (let i = 0; i < n; i++) b(st * 0.55, 0.85, 0.42, -len / 2 + (i + 0.5) * st, h + 0.45, q * (dick / 2 - 0.05));
 }
+/** Gliederung einer Wehrmauer: Sockel, Gesims, Strebepfeiler und Schiessscharten; rein sichtbar, ragt hoechstens 0,4 m vor. frei: Abstand der Pfeiler zu den Enden */
+export function wehr(s, m, len, dick, h, horizontal, y0 = 0, frei = 4.5) {
+  const b = (l, hh, d, a, y, q, mm = m, neig = 0) => (horizontal ? s.box(mm, l, hh, d, a, y, q, 0, neig) : s.box(mm, d, hh, l, q, y, a, 0, 0, -neig));
+  b(len, 0.95, dick + 0.36, 0, y0 + 0.47, 0); b(len, 0.2, dick + 0.24, 0, y0 + h * 0.66, 0);
+  const n = Math.floor((len - 2 * frei) / 8) + 1, st = n > 1 ? (len - 2 * frei) / (n - 1) : 0; if (len < 2 * frei) return;
+  for (let i = 0; i < n; i++) { const a = n > 1 ? -len / 2 + frei + i * st : 0; for (const q of [-1, 1]) { b(1.25, h * 0.6, 0.55, a, y0 + h * 0.3, q * (dick / 2 + 0.12)); b(1.25, 0.16, 0.85, a, y0 + h * 0.6 + 0.12, q * (dick / 2 + 0.02), m, q * 0.75); if (i < n - 1) b(0.16, 1.15, 0.06, a + st / 2, y0 + h * 0.8, q * (dick / 2 + 0.01), scharte()); } }
+}
+const scharte = () => (TUCH.has('s') ? TUCH.get('s') : (TUCH.set('s', new THREE.MeshStandardMaterial({ color: 0x030303, roughness: 1 })), TUCH.get('s')));
+/** Offener Unterstand: vier Pfosten, durchhaengende Plane, darunter Tisch und Vorrat */
+export function unterstand(s, w, d, farbe) {
+  const bh = holz(), t = tuch(farbe); for (const x of [-1, 1]) for (const z of [-1, 1]) s.box(bh, 0.12, z > 0 ? 2.15 : 2.7, 0.12, x * w / 2, z > 0 ? 1.07 : 1.35, z * d / 2);
+  const g = new THREE.PlaneGeometry(w + 0.7, d + 0.9, 8, 6), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const u = p.getX(i) / (w + 0.7) * 2, v = p.getY(i) / (d + 0.9) * 2; p.setZ(i, -0.26 * (1 - u * u) * (1 - v * v) + 0.03 * Math.sin(i * 5.1)); } g.rotateX(-Math.PI / 2); g.computeVertexNormals(); s.add(g, t, 0, 2.52, 0, Math.atan2(0.55, d), 0, 0);
+  s.box(pbr('bretter', 0x5a4430), w * 0.6, 0.08, 0.8, 0, 0.86, -d * 0.2); for (const x of [-1, 1]) s.box(bh, 0.08, 0.84, 0.7, x * w * 0.26, 0.42, -d * 0.2);
+}
 export function marktstand(s, w, d, h, color, seed) {
   const bh = holz(), t = tuch([0x6a2a22, 0x5a5a3a, 0x7a6a4a, 0x3a4450, 0x6a4a2a][seed % 5]);
   for (const x of [-1, 1]) for (const z of [-1, 1]) s.box(bh, 0.13, z > 0 ? h : h + 0.5, 0.13, x * (w / 2 - 0.1), (z > 0 ? h : h + 0.5) / 2, z * (d / 2 - 0.1));
@@ -124,7 +148,7 @@ export class Einrichtung {
     await Promise.all([...this.list].map(([name, list]) => new Promise((ok) => L.load(BASE + 'models/' + name.split(/[#!]/)[0] + '.glb', (g) => { this.setze(g.scene, list, name); ok(); }, undefined, () => ok()))));
   }
   setze(src, list, name) {
-    src.updateMatrixWorld(true); const drin = name.endsWith('!'), Z = drin ? 40 : 220, cells = new Map(); if (name.startsWith('bank')) src.traverse((n) => { if (n.isMesh) n.material.color.setRGB(0.42, 0.62, 0.5); }); for (const e of list) { const k = Math.floor(e[0] / Z) + ':' + Math.floor(e[2] / Z); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(e); }
+    src.updateMatrixWorld(true); const drin = name.endsWith('!'), Z = drin ? 40 : 220, cells = new Map(); if (name.startsWith('bank')) src.traverse((n) => { if (n.isMesh) n.material.color.setRGB(0.42, 0.62, 0.5); }); const TON = { tisch: [0.3, 0.42, 0.45], hocker: [0.45, 0.5, 0.5], bett: [0.5, 0.46, 0.4] }[name.split(/[#!]/)[0]]; if (TON) src.traverse((n) => { if (n.isMesh) n.material.color.setRGB(...TON); }); for (const e of list) { const k = Math.floor(e[0] / Z) + ':' + Math.floor(e[2] / Z); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(e); }
     // 'name#k' stellt nur das k-te Teilnetz auf, waagerecht zentriert (z. B. einzelner Fels)
     const nr = name.includes('#') ? +name.split('#')[1] : -1; let k = -1;
     const o = new THREE.Object3D(), m = new THREE.Matrix4(); src.traverse((n) => { if (!n.isMesh) return; k++; if (nr >= 0) { if (k !== nr) return; n.matrixWorld.elements[12] = n.matrixWorld.elements[14] = 0; } if (n.material.map) n.material.map.anisotropy = 4;

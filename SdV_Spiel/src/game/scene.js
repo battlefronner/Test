@@ -4,7 +4,7 @@
 const THREE = window.THREE;
 import { plaetze } from './platz.js';
 import { pbr, setFor } from './material.js';
-import { Satz, Einrichtung, hausDeko, zinnen, marktstand, zelt, FENSTER } from './bau.js';
+import { Satz, Einrichtung, hausDeko, zinnen, marktstand, zelt, FENSTER, wehr } from './bau.js';
 import { hoehenfeld, gelaende, weg, wegMaterial, wasser, tanne, kahl, nadelMaterial, rindenMaterial, grasMaterial, grasBueschel } from './natur.js';
 import { Stadt, schiff } from './stadt.js';
 import { MASSE, moebliere } from './moebel.js';
@@ -74,11 +74,11 @@ export class WorldScene {
   fackel(group, x, y, h = null) { const g0 = h ?? this.T.height(x, y); if (h === null) this.satz(group, x, y, (s, px, pz) => { s.box(mat(0x3a2a1a), 0.1, 2.1, 0.1, px, g0 + 1.05, pz); s.box(mat(0x2e2d2e, 0.6, 'plain'), 0.2, 0.22, 0.2, px, g0 + 2.1, pz); }); const t = g0 + (h === null ? 2.2 : 0); this.flammen.push([x, t, y, 0.55, true]); this.lampe(x, y, t + 0.35, 0xff8a3a, 1.7, 20, true); }
   // Wand mit Durchgang: entlang x (horizontal=true) oder y
   wallWithGap(group, x, y, len, thick, h, color, horizontal, gap = 0, gapAt = 0) {
-    const wehr = h >= 5 && thick >= 2, teil = (px, py, l) => { if (l <= 0.1) return; this.addBox(group, px, py, horizontal ? l : thick, horizontal ? thick : l, h, color); if (wehr) this.satz(group, px, py, (s, ax, az) => { const z = new Satz(); zinnen(z, mat(color), l, thick, h, horizontal); s.uebernehme(z, ax, this.T.height(px, py), az); }); };
+    const wehrhaft = h >= 5 && thick >= 2, teil = (px, py, l) => { if (l <= 0.1) return; this.addBox(group, px, py, horizontal ? l : thick, horizontal ? thick : l, h, color); if (wehrhaft) this.satz(group, px, py, (s, ax, az) => { const z = new Satz(); zinnen(z, mat(color), l, thick, h, horizontal); wehr(z, mat(color), l, thick, h, horizontal); s.uebernehme(z, ax, this.T.height(px, py), az); }); };
     if (!gap) return teil(x, y, len);
     const a = (len - gap) / 2 + gapAt, b = (len - gap) / 2 - gapAt;
     if (horizontal) { teil(x - len / 2 + a / 2, y, a); teil(x + len / 2 - b / 2, y, b); } else { teil(x, y - len / 2 + a / 2, a); teil(x, y + len / 2 - b / 2, b); }
-    if (!wehr) return;
+    if (!wehrhaft) return;
     // Torbogen, offene Fluegel und Fackeln am Durchlass
     const m = -len / 2 + a + gap / 2, gx = horizontal ? x + m : x, gy = horizontal ? y : y + m, g0 = this.T.height(gx, gy), st = 4.2;
     this.satz(group, gx, gy, (s, ax, az) => { const z = new Satz(); const l = gap + 0.6; if (horizontal) z.box(mat(color), l, h - st, thick, 0, (h + st) / 2, 0); else z.box(mat(color), thick, h - st, l, 0, (h + st) / 2, 0); zinnen(z, mat(color), l, thick, h, horizontal);
@@ -160,7 +160,7 @@ export class WorldScene {
     });
     for (const c of cross) if (Math.hypot(c[0] - wg.x_m, c[1] - wg.y_m) > 20) for (const s of [-1, 1]) { const seg = P.findIndex((p, i) => { const q = P[(i + 1) % P.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]); return Math.abs((q[0] - p[0]) * (c[1] - p[1]) - (q[1] - p[1]) * (c[0] - p[0])) / l < 1; }), p = P[seg], q = P[(seg + 1) % P.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]); towers.push([c[0] + (q[0] - p[0]) / l * 6.5 * s, c[1] + (q[1] - p[1]) / l * 6.5 * s]); }
     const inst = (list, w, h, d, color) => {
-      const m = mat(color, 0.92, 'burg'), z = new Satz(); z.box(m, w, h + 1.5, d, 0, -0.75, 0); if (w > 6) for (const q of [0, 1]) zinnen(z, m, w, d, h / 2, !!q); else zinnen(z, m, w, d, h / 2, true);
+      const m = mat(color, 0.92, 'burg'), z = new Satz(); z.box(m, w, h + 1.5, d, 0, -0.75, 0); if (w > 6) for (const q of [0, 1]) zinnen(z, m, w, d, h / 2, !!q); else { zinnen(z, m, w, d, h / 2, true); wehr(z, m, w, d, h, true, -h / 2 + 0.4, 2.5); }
       this.chunked(z.bauen()[0][1], m, list, (o, [x, y, yaw = 0, sx = w]) => { o.position.copy(toV(x, y, this.T.height(x, y) + h / 2 - 0.4)); o.rotation.set(0, yaw, 0); o.scale.set(sx / w, 1, 1); });
       list.forEach(([x, y, yaw = 0, sx = w]) => { const g0 = this.T.height(x, y);
         const ex = Math.abs(Math.cos(yaw)) * sx / 2 + Math.abs(Math.sin(yaw)) * d / 2, ey = Math.abs(Math.sin(yaw)) * sx / 2 + Math.abs(Math.cos(yaw)) * d / 2; this.colliders.push({ minX: x - ex, maxX: x + ex, minY: y - ey, maxY: y + ey, bottom: g0 - 1, top: g0 + h - 0.4 }); });

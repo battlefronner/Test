@@ -1,8 +1,8 @@
 # Abnahmetests v17 – Kern-Ebene (Browser-Projekt)
 
-Befehl: `node tests/acceptance.mjs` · Node v22.24.0 · 2026-12-28T01:46:56.480Z
+Befehl: `node tests/acceptance.mjs` · Node v22.24.0 · 2026-12-29T00:23:03.762Z
 
-**47 PASS · 5 PARTIAL · 0 FAIL · 0 NOT_RUN** (von 52)
+**48 PASS · 5 PARTIAL · 0 FAIL · 0 NOT_RUN** (von 53)
 
 Kern-Ebene bedeutet: Spiellogik ohne Darstellung. Darstellungsbezogene Teile (z. B. Kamera-Sichtlinie) werden im Browser-Spieltest geprueft.
 
@@ -60,3 +60,4 @@ Kern-Ebene bedeutet: Spiellogik ohne Darstellung. Darstellungsbezogene Teile (z.
 | T059 | Zusatz | Prolog/Besitz/Unterstuetzung | PASS | 6 |  |
 | T060 | Zusatz | Komprimierung | PASS | 6 |  |
 | T061 | Zusatz | Geleitverlust/Vertretung | PASS | 7 |  |
+| T062 | Zusatz | Besucher | PASS | 5 |  |

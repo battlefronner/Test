@@ -305,9 +305,9 @@ export class Player {
     const targetFov = (fp ? s.fovFirst : s.fovThird) + (this.sprinting && this.v > 5 ? 5 : 0);
     this.fov += (targetFov - this.fov) * Math.min(1, dt * 8);
     cam.fov = this.fov; cam.updateProjectionMatrix();
-    const ich = this.camBlend > 0.85;
-    if (this.h.real) { ichAnsicht(this.h, ich); this.h.group.visible = true; this.fpArms.visible = false; if (ich) cam.position.addScaledVector(dir, 0.12); }
-    else { this.h.group.visible = !ich; this.fpArms.visible = ich; }
+    const ich = this.camBlend > 0.85, eng = !ich && this.arm < 0.75 * sc; // Kamera im Ruecken einer Wand: Figur ausblenden statt Hinterkopf zeigen
+    if (this.h.real) { ichAnsicht(this.h, ich); this.h.group.visible = !eng; this.fpArms.visible = false; if (ich) cam.position.addScaledVector(dir, 0.12); }
+    else { this.h.group.visible = !ich && !eng; this.fpArms.visible = ich; }
     this.fpArms.rotation.x = (this.f.state === 'windup' ? 0.4 : this.f.state === 'active' ? -0.6 : 0);
   }
 }

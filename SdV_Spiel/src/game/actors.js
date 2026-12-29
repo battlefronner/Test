@@ -6,7 +6,7 @@ import { FIG, disposeFigure } from './figuren.js';
 import { makePerson, bewege } from './gestalt.js';
 import { makeFighter, startAttack, startBlock, stopBlock, startReload, startParry, startCast, applySpell, update as updFighter, meleeHit, receiveHit, weaponOf } from '../core/combat.js';
 import { decide, canSee, reactionTime } from '../core/ai.js';
-import { materialize, hourOf } from '../core/world.js';
+import { materialize, besucher, hourOf } from '../core/world.js';
 import { UNDEAD } from '../core/sim.js';
 import { wanted } from '../core/politics.js';
 import { resolveDowned, remember } from '../core/social.js';
@@ -90,7 +90,7 @@ export class Actors {
     // Personen aus Bevoelkerung materialisieren, wenn Ort in Naehe (persistente IDs)
     for (const l of D.locations) {
       const d = Math.hypot(l.x_m - P.pos.x, l.y_m - P.pos.y);
-      if (d < lod.near_enter_m + 60) materialize(D, W, l.id, l.type === 'hq' ? 16 : 8);
+      if (d < lod.near_enter_m + 60) { materialize(D, W, l.id, l.type === 'hq' ? 16 : 8); if (l.type === 'market') besucher(D, W, l.id, 16); else if (l.type === 'gate') besucher(D, W, l.id, 5); }
     }
     for (const e of Object.values(W.entities)) {
       if (!e.alive || e.status === 'captured' || e.status === 'inactive') continue;
