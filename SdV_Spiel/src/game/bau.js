@@ -19,7 +19,7 @@ function plane(c) {
   m.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vTp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTp=(modelMatrix*vec4(position,1.0)).xyz;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTp; float th(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); } float tn(vec2 x){ vec2 i=floor(x),f=fract(x); f=f*f*(3.0-2.0*f); return mix(mix(th(i),th(i+vec2(1,0)),f.x),mix(th(i+vec2(0,1)),th(i+vec2(1,1)),f.x),f.y); }')
-      .replace('#include <map_fragment>', '#include <map_fragment>\n{ vec2 q=vTp.xz+vTp.y*0.7; float bahn=step(0.5,fract(vTp.x*0.62)); float fl=tn(q*1.3)*0.6+tn(q*4.1)*0.4, w=tn(vec2(q.x*60.0,q.y*9.0)); diffuseColor.rgb*=(0.62+0.6*fl)*(0.86+0.26*w)*mix(1.0,0.74,bahn); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.045,0.036,0.026),smoothstep(0.62,0.9,tn(q*0.9+9.0))*0.55); }');
+      .replace('#include <map_fragment>', '#include <map_fragment>\n{ vec2 q=vTp.xz+vTp.y*0.7; float bahn=step(0.5,fract(vTp.x*0.62)); float fl=tn(q*1.3)*0.6+tn(q*4.1)*0.4, w=mix(0.5,tn(vec2(q.x*60.0,q.y*9.0)),1.0-smoothstep(0.004,0.012,length(fwidth(q)))); diffuseColor.rgb*=(0.62+0.6*fl)*(0.86+0.26*w)*mix(1.0,0.74,bahn); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.045,0.036,0.026),smoothstep(0.62,0.9,tn(q*0.9+9.0))*0.55); }');
   };
   return m;
 }
@@ -88,6 +88,16 @@ export function hausDeko(s, o) {
       for (let f = 1; f <= floors; f++) put(bh, 0, f * 3 - 0.1, 0.03, len + 0.5, 0.22, 0.18);
       const n = Math.max(2, Math.round(len / 2.6)); for (let f = 0; f < floors; f++) for (let i = 1; i < n; i++) { const a = -len / 2 + i * len / n; if (istTuer && f === 0 && Math.abs(a) < 1.1) continue; put(bh, a, f * 3 + 1.75, 0.01, 0.17, 2.3, 0.13); if (i === 1 || i === n - 1) put(bh, a + (i === 1 ? -1 : 1) * len / n / 2, f * 3 + 1.7, 0, Math.hypot(len / n, 2.2) - 0.25, 0.15, 0.11, (i === 1 ? 1 : -1) * Math.atan2(2.2, len / n)); }
     } else for (const e of [-1, 1]) for (let i = 0; i < h / 0.6; i++) put(st, e * (len / 2 + 0.06 - (i % 2) * 0.1), 0.9 + i * 0.6 - 0.3, 0.02, 0.55 + (i % 2) * 0.24, 0.5, 0.14);
+    if (o.kirche) { // Kirchenbau: Strebepfeiler, hohe Spitzbogenfenster, Rosenfenster ueber dem Portal
+      const n = Math.max(2, Math.round(len / 4.6)), b = len / n, fu = 2.6, fo = h - 2.4, fm = (fu + fo) / 2, fl = fo - fu, ei = glatt(0x141416);
+      for (let i = 0; i <= n; i++) { const a = -len / 2 + i * b; if (istTuer && Math.abs(a) < 1.7) continue; put(st, a, h * 0.36, 0.42, 0.8, h * 0.72, 0.85); put(st, a, h * 0.72 + 0.5, 0.2, 0.7, 1.2, 0.5); put(st, a, h * 0.72 + 0.05, 0.42, 0.95, 0.2, 1); }
+      for (let i = 0; i < n; i++) { const a = -len / 2 + (i + 0.5) * b; if (istTuer && Math.abs(a) < 2.6) continue; put(FENSTER, a, fm, -0.05, 1.3, fl, 0.13); if (offen) { const I = -2 * T; put(FENSTER_INNEN, a, fm, I - 0.02, 1.3, fl, 0.02); for (let q = 0; q < 5; q++) put(FENSTER_INNEN, a, fo + 0.13 + q * 0.26, I - 0.02, 1.3 * Math.cos((q + 0.6) / 5 * 1.45), 0.27, 0.02); put(st, a, fm + 0.3, I - 0.06, 0.12, fl + 0.9, 0.12); put(st, a, fu - 0.12, I - 0.12, 1.9, 0.22, 0.3); for (const e of [-1, 1]) { put(st, a + e * 0.76, fm, I - 0.08, 0.24, fl + 0.2, 0.2); put(st, a + e * 0.42, fo + 0.72, I - 0.08, 1.62, 0.24, 0.2, -e * 1.08); put(ei, a + e * 0.32, fm, I - 0.045, 0.03, fl, 0.03); } for (let y = fu + 0.45; y < fo + 0.4; y += 0.45) put(ei, a, y, I - 0.045, 1.3, 0.03, 0.03); }
+        for (let q = 0; q < 5; q++) { const bb = 1.3 * Math.cos((q + 0.6) / 5 * 1.45); put(FENSTER, a, fo + 0.13 + q * 0.26, -0.05, bb, 0.27, 0.13); } for (const e of [-1, 1]) { put(st, a + e * 0.76, fm, 0.04, 0.22, fl + 0.2, 0.26); put(st, a + e * 0.42, fo + 0.72, 0.05, 1.62, 0.24, 0.26, -e * 1.08); }
+        put(st, a, fu - 0.12, 0.1, 1.9, 0.22, 0.4); put(st, a, fm + 0.3, 0.02, 0.1, fl + 0.9, 0.1); for (let y = fu + 0.7; y < fo; y += 0.7) put(ei, a, y, 0.03, 1.3, 0.035, 0.05); }
+      put(st, 0, h - 0.5, 0.12, len + 0.6, 0.3, 0.4);
+      if (istTuer) { const y = h * 0.62; for (let i = 0; i < 6; i++) put(FENSTER, 0, y, -0.03 - i * 0.002, 3.0, 0.8, 0.14, i * Math.PI / 6); for (let i = 0; i < 12; i++) { const w2 = i * Math.PI / 6; put(st, Math.cos(w2) * 1.62, y + Math.sin(w2) * 1.62, 0.06, 0.95, 0.24, 0.3, w2 + Math.PI / 2); if (i < 6) put(st, 0, y, 0.04, 3.1, 0.09, 0.1, w2); } put(st, 0, y, 0.07, 0.42, 0.42, 0.14, Math.PI / 4); for (const e of [-1, 1]) { put(st, e * 1.05, 1.5, 0.28, 0.5, 3, 0.6); put(st, e * 0.62, 3.55, 0.28, 1.75, 0.3, 0.6, -e * 0.85); } }
+      continue;
+    }
     // Fenster
     const n = Math.max(1, Math.floor(len / (fach ? 2.6 : 3.4))), bh2 = fach ? bh : dunkel();
     for (let f = 0; f < floors; f++) for (let i = 0; i < n; i++) {
@@ -123,6 +133,43 @@ export function wehr(s, m, len, dick, h, horizontal, y0 = 0, frei = 4.5) {
   for (let i = 0; i < n; i++) { const a = n > 1 ? -len / 2 + frei + i * st : 0; for (const q of [-1, 1]) { b(1.25, h * 0.6, 0.55, a, y0 + h * 0.3, q * (dick / 2 + 0.12)); b(1.25, 0.16, 0.85, a, y0 + h * 0.6 + 0.12, q * (dick / 2 + 0.02), m, q * 0.75); if (i < n - 1) b(0.16, 1.15, 0.06, a + st / 2, y0 + h * 0.8, q * (dick / 2 + 0.01), scharte()); } }
 }
 const scharte = () => (TUCH.has('s') ? TUCH.get('s') : (TUCH.set('s', new THREE.MeshStandardMaterial({ color: 0x030303, roughness: 1 })), TUCH.get('s')));
+// ---------------------------------------------------------------- Einzelne Bauformen (Ursprung am Boden, Mitte)
+const reihe = (i) => { let r = 101 + i * 7919; return () => (r = (r * 16807) % 2147483647) / 2147483647; }, glatt = (c, k = 0.55) => { const key = 'g' + c + k; if (!TUCH.has(key)) TUCH.set(key, new THREE.MeshStandardMaterial({ color: c, roughness: k, metalness: 0.7 })); return TUCH.get(key); };
+/** Mauerrest: abgetreppte, gebrochene Krone, Fensterloch, Schutt am Fuss */
+export function ruinenwand(s, m, w, d, h, saat) {
+  const R = reihe(saat), n = Math.max(4, Math.round(w / 0.7)), b = w / n, gipfel = R(); for (let i = 0; i < n; i++) { const u = i / (n - 1), k = Math.max(0.22, 1 - Math.abs(u - gipfel) * 1.05 - R() * 0.24), hh = h * k + 1, x = -w / 2 + (i + 0.5) * b; s.box(m, b + 0.03, hh, d * (0.86 + R() * 0.12), x, hh / 2 - 1, 0); s.box(m, b * 0.75, 0.3, d * 0.6, x + (R() - 0.5) * 0.2, h * k + 0.08, (R() - 0.5) * d * 0.3, R() * 0.5, (R() - 0.5) * 0.3); }
+  for (let i = 0; i < 12; i++) { const k = 0.18 + R() * 0.42; s.box(m, k * 1.3, k * 0.8, k, (R() - 0.5) * (w + 1.4), k * 0.25, (R() < 0.5 ? -1 : 1) * (d / 2 + R() * 0.7), R() * 6, R() * 0.7, R() * 0.5); }
+}
+/** Zellenbau: Mauerblock mit Gittertuer, Fensterschlitzen und Steindach */
+export function zelle(s, w, d, h, m) {
+  const ei = glatt(0x101012), nacht = scharte(); s.box(m, w, h + 1, d, 0, h / 2 - 0.5, 0); s.box(m, w + 0.3, 0.3, d + 0.3, 0, h, 0); s.box(m, w + 0.16, 0.5, d + 0.16, 0, 0.25, 0);
+  for (const q of [-1, 1]) { s.box(nacht, 1.1, 2, 0.04, 0, 1.05, q * (d / 2 + 0.005)); for (let i = 0; i < 6; i++) s.box(ei, 0.04, 2, 0.04, -0.48 + i * 0.19, 1.05, q * (d / 2 + 0.05)); for (const y of [0.3, 1.05, 1.8]) s.box(ei, 1.1, 0.06, 0.05, 0, y, q * (d / 2 + 0.06)); s.box(m, 1.5, 0.26, 0.24, 0, 2.2, q * (d / 2 + 0.06)); s.box(nacht, 0.04, 0.45, 0.8, q * (w / 2 + 0.005), h * 0.68, 0); for (let i = 0; i < 4; i++) s.box(ei, 0.04, 0.45, 0.04, q * (w / 2 + 0.04), h * 0.68, -0.3 + i * 0.2); }
+}
+/** Schmiedeesse: gemauerter Herd mit Glut, Rauchfang und Blasebalg */
+export function esse(s) {
+  const m = pbr('bruch', 0x4a4038), g = new THREE.CylinderGeometry(0.32, 1.05, 1.3, 4, 1, true); g.rotateY(Math.PI / 4); s.box(m, 2.4, 0.95, 1.7, 0, 0.47, 0); for (const x of [-1.05, 1.05]) s.box(m, 0.3, 1.5, 0.4, x, 1.6, 0.62); s.box(m, 2.5, 1.5, 0.3, 0, 1.6, 0.75); s.add(g, m, 0, 2.95, 0.2); s.box(m, 0.62, 1.6, 0.62, 0, 4.2, 0.2);
+  s.box(new THREE.MeshBasicMaterial({ color: 0xff5a14 }), 1.3, 0.05, 0.8, 0, 0.96, 0); const h = holz(); s.box(h, 0.7, 0.1, 1.1, 1.75, 0.95, 0, 0, 0.12); s.box(h, 0.7, 0.1, 1.1, 1.75, 0.6, 0); s.box(tuch(0x4a3020), 0.6, 0.3, 0.95, 1.75, 0.78, 0); for (let i = 0; i < 4; i++) s.box(glatt(0x18181a), 0.03, 0.9, 0.03, -1.35, 0.7, -0.5 + i * 0.25, 0, 0, 0.18);
+}
+export function amboss(s) {
+  const e = glatt(0x1c1c20, 0.42); s.add(new THREE.CylinderGeometry(0.34, 0.38, 0.55, 10), pbr('rinde', 0x5a4a3a), 0, 0.27, 0); s.box(e, 0.3, 0.12, 0.24, 0, 0.6, 0); s.box(e, 0.17, 0.12, 0.15, 0, 0.71, 0); s.box(e, 0.52, 0.13, 0.2, 0, 0.83, 0); const k = new THREE.ConeGeometry(0.075, 0.32, 9); k.rotateZ(Math.PI / 2); s.add(k, e, -0.42, 0.85, 0); s.box(holz(), 0.03, 0.03, 0.42, 0.1, 0.91, 0.02, 0.5); s.box(e, 0.09, 0.08, 0.16, 0.2, 0.94, 0.2, 0.5);
+  s.add(new THREE.CylinderGeometry(0.34, 0.3, 0.55, 12), pbr('bretter', 0x4a3424), 1.1, 0.27, 0.3); s.add(new THREE.CylinderGeometry(0.31, 0.31, 0.02, 12), glatt(0x0a1012, 0.1), 1.1, 0.5, 0.3);
+}
+/** Dampfkessel mit Nieten, Rohr und Zahnraedern auf gemauertem Sockel */
+export function kessel(s, i) {
+  const m = pbr('mauer', 0x5a5046), e = glatt(0x2a2220, 0.6), k = glatt(0x4a2c16, 0.5), Z = (a, b, h, n = 18) => new THREE.CylinderGeometry(a, b, h, n), lieg = (g) => { g.rotateZ(Math.PI / 2); return g; };
+  s.box(m, 4.8, 1.6, 4.4, 0, -0.1, 0); s.add(lieg(Z(1.15, 1.15, 3.6)), e, 0, 1.85, 0.4); for (const x of [-1.8, 1.8]) s.add(new THREE.SphereGeometry(1.15, 16, 9), e, x, 1.85, 0.4, 0, 0, 0, 0.32, 1, 1); for (const x of [-1.4, -0.45, 0.5, 1.4]) s.add(lieg(Z(1.19, 1.19, 0.12)), k, x, 1.85, 0.4);
+  s.add(Z(0.24, 0.3, 2.4, 12), e, -1.1, 3.7, 0.4); s.add(Z(0.34, 0.34, 0.14, 12), k, -1.1, 4.85, 0.4); s.add(Z(0.11, 0.11, 2.2, 8), k, 1.2, 1.7, -1.35); s.add(lieg(Z(0.11, 0.11, 1.9, 8)), k, 0.3, 2.75, -1.35); for (const y of [0.9, 2.2]) s.add(Z(0.17, 0.17, 0.12, 8), e, 1.2, y, -1.35);
+  for (const [x, y, r, n] of [[-1.35, 1.55, 0.85, 16], [-0.1 + (i % 2) * 0.12, 1.25, 0.5, 10]]) { const g = Z(r, r, 0.16, 20); g.rotateX(Math.PI / 2); s.add(g, k, x, y, -1.75); const nab = Z(0.14, 0.14, 0.4, 8); nab.rotateX(Math.PI / 2); s.add(nab, e, x, y, -1.75); for (let q = 0; q < n; q++) { const a = q / n * 2 * Math.PI; s.box(k, 0.13, 0.16, 0.15, x + Math.cos(a) * (r + 0.06), y + Math.sin(a) * (r + 0.06), -1.75, 0, 0, a - Math.PI / 2); } }
+  s.box(scharte(), 0.7, 0.5, 0.05, 0, 0.35, -2.21); s.box(k, 0.85, 0.07, 0.08, 0, 0.64, -2.22);
+}
+export function grabstein(s, i) {
+  const R = reihe(i + 3), m = pbr('fels', 0x8a857a), f = new THREE.Shape(), w = 0.36, h = 0.7 + R() * 0.45; f.moveTo(-w, -0.4); f.lineTo(w, -0.4); f.lineTo(w, h); f.quadraticCurveTo(w, h + 0.34, 0, h + 0.36); f.quadraticCurveTo(-w, h + 0.34, -w, h); const g = new THREE.ExtrudeGeometry(f, { depth: 0.16, bevelEnabled: false }), n = (R() - 0.5) * 0.34; s.add(g, m, 0, 0, 0, n, (R() - 0.5) * 0.4, n * 0.6);
+  s.add(new THREE.SphereGeometry(1, 10, 6), pbr('schlamm', 0x4a4038), 0, -0.02, 1.05, 0, 0, 0, 0.5, 0.16, 0.95); if (i % 3 === 0) s.box(m, 1.0, 0.14, 0.5, 0, 0.05, 0.05);
+}
+/** Unregelmaessiger Felsblock: verbeulte Kugel in den angegebenen Massen */
+export function fels(s, w, d, h, i) {
+  const g = new THREE.IcosahedronGeometry(1, 3), p = g.attributes.position, uv = new Float32Array(p.count * 2), f = (x, y, z) => Math.sin(x * 2.3 + i) * Math.sin(y * 2.9 + i * 2) * Math.sin(z * 2.5 + i * 3) * 0.24 + Math.sin(x * 6.1 + y * 4.7 + i) * Math.sin(z * 5.9 - y * 3.1) * 0.08; for (let q = 0; q < p.count; q++) { const x = p.getX(q), y = p.getY(q), z = p.getZ(q), k = 1 + f(x, y, z); p.setXYZ(q, x * k * w * 0.58, (y * k * 0.62 + 0.36) * h, z * k * d * 0.58); uv[q * 2] = (x + z * 0.6) * w * 0.22; uv[q * 2 + 1] = y * h * 0.3 + z * 0.15; } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.computeVertexNormals(); s.add(g, pbr('fels', 0x8a857a), 0, 0, 0);
+}
 /** Offener Unterstand: vier Pfosten, durchhaengende Plane, darunter Tisch und Vorrat */
 export function unterstand(s, w, d, farbe) {
   const bh = holz(), t = tuch(farbe); for (const x of [-1, 1]) for (const z of [-1, 1]) s.box(bh, 0.12, z > 0 ? 2.15 : 2.7, 0.12, x * w / 2, z > 0 ? 1.07 : 1.35, z * d / 2);
@@ -136,7 +183,7 @@ export function marktstand(s, w, d, h, color, seed) {
   s.box(pbr('bretter', 0x6a5038), w - 0.2, 0.08, 1.1, 0, 0.95, d / 2 - 0.55); s.box(pbr('bretter', 0x5a4430), w - 0.3, 0.85, 0.06, 0, 0.48, d / 2 - 0.08); s.box(pbr('bretter', 0x5a4430), w - 0.2, h * 0.8, 0.06, 0, h * 0.42, -d / 2 + 0.1);
   for (let i = 0; i < 9; i++) { const c = [0x7a5a2a, 0x5a2a1a, 0x4a5a2a, 0x8a7a5a][(i + seed) % 4]; s.add(new THREE.SphereGeometry(0.13, 7, 5), tuch(c), -w / 2 + 0.5 + i * (w - 1) / 8, 1.08, d / 2 - 0.5 + ((i * 7) % 3 - 1) * 0.2, 0, 0, 0, 1, 0.8, 1); }
 }
-export function zelt(s, r, color) { const t = tuch(color), n = 9; const g = new THREE.ConeGeometry(r, r * 1.35, n, 3, true); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = 1 - (p.getY(i) / (r * 1.35) + 0.5); p.setX(i, p.getX(i) * (1 - 0.18 * Math.sin(k * Math.PI))); p.setZ(i, p.getZ(i) * (1 - 0.18 * Math.sin(k * Math.PI))); } g.computeVertexNormals(); s.add(g, t, 0, r * 0.67, 0); const bh = holz(); for (let i = 0; i < 6; i++) { const a = i / 6 * 6.28; s.box(bh, 0.07, 1.1, 0.07, Math.cos(a) * 0.22, r * 1.35 + 0.35, Math.sin(a) * 0.22, 0, Math.sin(a) * 0.4, -Math.cos(a) * 0.4); } s.box(pbr('bretter', 0x2a1e14), 1, 1.7, 0.08, 0, 0.85, r * 0.82, 0, -0.5); }
+export function zelt(s, r, color) { const t = tuch(color), n = 9; const g = new THREE.ConeGeometry(r, r * 1.35, n, 3, true); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = 1 - (p.getY(i) / (r * 1.35) + 0.5); p.setX(i, p.getX(i) * (1 - 0.18 * Math.sin(k * Math.PI))); p.setZ(i, p.getZ(i) * (1 - 0.18 * Math.sin(k * Math.PI))); } g.computeVertexNormals(); s.add(g, t, 0, r * 0.67, 0); const bh = holz(); for (let i = 0; i < 6; i++) { const a = i / 6 * 6.28; s.box(bh, 0.055, 0.8, 0.055, Math.cos(a) * 0.16, r * 1.35 + 0.22, Math.sin(a) * 0.22, 0, Math.sin(a) * 0.4, -Math.cos(a) * 0.4); } s.box(pbr('bretter', 0x2a1e14), 1, 1.7, 0.08, 0, 0.85, r * 0.82, 0, -0.5); }
 
 // ---------------------------------------------------------------- Einrichtung (GLB, instanziert)
 export class Einrichtung {

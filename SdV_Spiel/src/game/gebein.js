@@ -102,9 +102,13 @@ export function fluegel() {
 }
 
 /** Zyklopenkopf-Aufsatz: Brauenwulst und Lid in Hautfarbe, ein grosses Auge in der Mitte */
+let ZY = null;
+/** Augapfel und Lider des Einzelauges in Ruhekoordinaten des Koerpernetzes; Hoehle, Brauenwulst und glatte Haut formt der Figuren-Shader (uAuge) */
 export function zyklopenauge(haut) {
-  const g = new THREE.Group(), c = new THREE.Color(0xa87860).multiply(new THREE.Color(haut)), m = new THREE.MeshStandardMaterial({ color: c, roughness: 0.75 }), add = (geo, mat, x, y, z, s) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); if (s) o.scale.set(...s); g.add(o); return o; }; const K = new THREE.SphereGeometry(1, 18, 14);
-  add(K, m, 0, 0.115, 0.07, [0.078, 0.047, 0.046]); add(K, m, 0, 0.152, 0.088, [0.07, 0.018, 0.034]); add(K, m, 0, 0.078, 0.098, [0.05, 0.011, 0.018]); add(K, new THREE.MeshStandardMaterial({ color: 0xd8ccb0, roughness: 0.18 }), 0, 0.114, 0.094, [0.034, 0.029, 0.031]); add(K, new THREE.MeshStandardMaterial({ color: 0x7a4a16, roughness: 0.15 }), 0, 0.114, 0.1175, [0.0165, 0.0165, 0.009]); add(K, new THREE.MeshBasicMaterial({ color: 0x050302 }), 0, 0.114, 0.1235, [0.0078, 0.0078, 0.004]); return g;
+  if (!ZY) ZY = { kugel: new THREE.SphereGeometry(1, 24, 18), lid: new THREE.SphereGeometry(1, 24, 10, 0, 7, 0, 1.12), weiss: new THREE.MeshStandardMaterial({ color: new THREE.Color(0.30, 0.25, 0.20), roughness: 0.2 }), iris: new THREE.MeshStandardMaterial({ color: new THREE.Color(0.12, 0.05, 0.014), roughness: 0.15 }), pupille: new THREE.MeshBasicMaterial({ color: 0x020101 }) };
+  const g = new THREE.Group(), lm = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.30, 0.185, 0.115).multiply(new THREE.Color(haut)), roughness: 0.6 }), add = (geo, mat, x, y, z, q) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.scale.set(...q); g.add(o); return o; };
+  add(ZY.kugel, ZY.weiss, 0, 1.7, 0.082, [0.0235, 0.0225, 0.0235]); add(ZY.kugel, ZY.iris, 0, 1.698, 0.0985, [0.0122, 0.0122, 0.0095]); add(ZY.kugel, ZY.pupille, 0, 1.698, 0.1062, [0.0052, 0.0052, 0.0028]);
+  add(ZY.lid, lm, 0, 1.7, 0.082, [0.0262, 0.0252, 0.0268]).rotation.x = 0.34; add(ZY.lid, lm, 0, 1.7, 0.082, [0.0256, 0.0246, 0.0256]).rotation.x = Math.PI - 0.22; return g;
 }
 
 // ---------------------------------------------------------------- Kriegsmaschinen (Konstrukteure): Blick +z, wie die Figuren

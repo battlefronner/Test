@@ -4,7 +4,7 @@
 const THREE = window.THREE;
 import { plaetze } from './platz.js';
 import { pbr, setFor } from './material.js';
-import { Satz, Einrichtung, hausDeko, zinnen, marktstand, zelt, FENSTER, wehr } from './bau.js';
+import { Satz, Einrichtung, hausDeko, zinnen, marktstand, zelt, FENSTER, wehr, ruinenwand, kessel, amboss, esse, zelle, grabstein, fels } from './bau.js';
 import { hoehenfeld, gelaende, weg, wegMaterial, wasser, tanne, kahl, nadelMaterial, rindenMaterial, grasMaterial, grasBueschel } from './natur.js';
 import { Stadt, schiff } from './stadt.js';
 import { MASSE, moebliere } from './moebel.js';
@@ -71,7 +71,7 @@ export class WorldScene {
   }
   satz(group, x, y, f) { const u = group.userData; f(u.satz, x - u.x, u.y - y); }
   lampe(x, y, h, farbe, kraft, weite, nacht = false) { this.lampen.push({ x, y, h, farbe: new THREE.Color(farbe), kraft, weite, nacht }); }
-  fackel(group, x, y, h = null) { const g0 = h ?? this.T.height(x, y); if (h === null) this.satz(group, x, y, (s, px, pz) => { s.box(mat(0x3a2a1a), 0.1, 2.1, 0.1, px, g0 + 1.05, pz); s.box(mat(0x2e2d2e, 0.6, 'plain'), 0.2, 0.22, 0.2, px, g0 + 2.1, pz); }); const t = g0 + (h === null ? 2.2 : 0); this.flammen.push([x, t, y, 0.55, true]); this.lampe(x, y, t + 0.35, 0xff8a3a, 1.7, 20, true); }
+  fackel(group, x, y, h = null) { const g0 = h ?? this.T.height(x, y); if (h === null) this.satz(group, x, y, (s, px, pz) => { s.box(mat(0x3a2a1a), 0.1, 2.1, 0.1, px, g0 + 1.05, pz); s.box(mat(0x0e0e10, 0.6, 'plain'), 0.2, 0.22, 0.2, px, g0 + 2.1, pz); }); const t = g0 + (h === null ? 2.2 : 0); this.flammen.push([x, t, y, 0.55, true]); this.lampe(x, y, t + 0.35, 0xff8a3a, 1.7, 20, true); }
   // Wand mit Durchgang: entlang x (horizontal=true) oder y
   wallWithGap(group, x, y, len, thick, h, color, horizontal, gap = 0, gapAt = 0) {
     const wehrhaft = h >= 5 && thick >= 2, teil = (px, py, l) => { if (l <= 0.1) return; this.addBox(group, px, py, horizontal ? l : thick, horizontal ? thick : l, h, color); if (wehrhaft) this.satz(group, px, py, (s, ax, az) => { const z = new Satz(); zinnen(z, mat(color), l, thick, h, horizontal); wehr(z, mat(color), l, thick, h, horizontal); s.uebernehme(z, ax, this.T.height(px, py), az); }); };
@@ -82,12 +82,12 @@ export class WorldScene {
     // Torbogen, offene Fluegel und Fackeln am Durchlass
     const m = -len / 2 + a + gap / 2, gx = horizontal ? x + m : x, gy = horizontal ? y : y + m, g0 = this.T.height(gx, gy), st = 4.2;
     this.satz(group, gx, gy, (s, ax, az) => { const z = new Satz(); const l = gap + 0.6; if (horizontal) z.box(mat(color), l, h - st, thick, 0, (h + st) / 2, 0); else z.box(mat(color), thick, h - st, l, 0, (h + st) / 2, 0); zinnen(z, mat(color), l, thick, h, horizontal);
-      const bh = mat(0x3a2a1c), b2 = mat(0x2e2d2e, 0.6, 'plain'); for (const e of [-1, 1]) { const q = e * (gap / 2 + 0.1), v = thick / 2 + gap / 4; if (horizontal) { z.box(bh, 0.14, st - 0.2, gap / 2, q, st / 2, v); for (const y0 of [0.7, 2, 3.4]) z.box(b2, 0.18, 0.1, gap / 2, q, y0, v); } else { z.box(bh, gap / 2, st - 0.2, 0.14, v, st / 2, q); for (const y0 of [0.7, 2, 3.4]) z.box(b2, gap / 2, 0.1, 0.18, v, y0, q); } }
+      const bh = mat(0x3a2a1c), b2 = mat(0x0e0e10, 0.6, 'plain'); for (const e of [-1, 1]) { const q = e * (gap / 2 + 0.1), v = thick / 2 + gap / 4; if (horizontal) { z.box(bh, 0.14, st - 0.2, gap / 2, q, st / 2, v); for (const y0 of [0.7, 2, 3.4]) z.box(b2, 0.18, 0.1, gap / 2, q, y0, v); } else { z.box(bh, gap / 2, st - 0.2, 0.14, v, st / 2, q); for (const y0 of [0.7, 2, 3.4]) z.box(b2, gap / 2, 0.1, 0.18, v, y0, q); } }
       s.uebernehme(z, ax, g0, az); });
     for (const e of [-1, 1]) for (const v of [-1, 1]) { const q = e * (gap / 2 + 0.9), o = v * (thick / 2 + 0.35); this.fackel(group, gx + (horizontal ? q : o), gy + (horizontal ? o : q), g0 + 2.7); }
   }
   // Gebaeude mit Tuer (Breite 1,3 m) auf einer Seite; innen begehbar
-  house(group, x, y, w, d, floors, color, { door = 's', open = true, roofColor = 0x4a2a20 } = {}) {
+  house(group, x, y, w, d, floors, color, { door = 's', open = true, roofColor = 0x4a2a20, kirche = false } = {}) {
     const h = floors * 3, t = 0.5, g0 = this.T.height(x, y);
     const dw = open ? 1.3 : 0;
     this.wallWithGap(group, x, y + d / 2, w, t, h, color, true, door === 'n' ? dw : 0);
@@ -95,7 +95,7 @@ export class WorldScene {
     this.wallWithGap(group, x + w / 2, y, d, t, h, color, false, door === 'e' ? dw : 0);
     this.wallWithGap(group, x - w / 2, y, d, t, h, color, false, door === 'w' ? dw : 0);
     const u = group.userData, art = (NUTZUNG[u.id] || [])[u.n || 0] || 'wohn', saat = Math.round(x * 3 + y * 7); u.n = (u.n || 0) + 1;
-    this.satz(group, x, y, (s, px, pz) => { const z = new Satz(); hausDeko(z, { w, d, floors, wand: color, dach: roofColor, tuer: door, offen: open, seed: saat, innen: true, blind: art === 'gruft' }); s.uebernehme(z, px, g0, pz); });
+    this.satz(group, x, y, (s, px, pz) => { const z = new Satz(); hausDeko(z, { w, d, floors, wand: color, dach: roofColor, tuer: door, offen: open, seed: saat, innen: true, kirche, blind: art === 'gruft' }); s.uebernehme(z, px, g0, pz); });
     this.raeume.push({ minX: x - w / 2, maxX: x + w / 2, minY: y - d / 2, maxY: y + d / 2, bottom: g0 - 1, top: g0 + h + 3 });
     moebliere(this, group, { x, y, w, d, h, g0, art, door, saat });
     // Lampe neben der Tuer
@@ -115,7 +115,7 @@ export class WorldScene {
     this.hemi = new THREE.HemisphereLight(0x9a8c7c, 0x2a2018, 0.55); S.add(this.hemi);
     this.sun = new THREE.DirectionalLight(0xffd7a8, 1.0);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.05;
+    this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.09;
     Object.assign(this.sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 400 });
     S.add(this.sun); S.add(this.sun.target);
     wasser(S); this.boden = gelaende(S, this.T.F, (x, y) => (y < 2000 ? 1 : 0));
@@ -302,7 +302,7 @@ export class WorldScene {
         this.wallWithGap(g, x - 37.5, y, 60, 2, 8, dark, false, 0);
         this.wallWithGap(g, x + 37.5, y, 60, 2, 8, dark, false, 0);
         this.house(g, x - 15, y + 12, 22, 14, 2, 0x4a4440, { door: 's', roofColor: 0x2a2624 }); // Handelsraum
-        for (let i = 0; i < 4; i++) this.addBox(g, x + 12 + i * 5, y + 18, 4.5, 8, 3.2, 0x3a3634); // Zellenfluegel
+        for (let i = 0; i < 4; i++) this.form(g, x + 12 + i * 5, y + 18, 4.5, 8, 3.2, (z) => zelle(z, 4.5, 8, 3.2, mat(0x3a3634))); // Zellenfluegel
         this.interactables.push({ id: 'prison_gate', kind: 'access', x, y: y - 31, h: this.T.height(x, y) + 1.5, label: 'Haupttor (kontrollierter Zugang)', data: { location: 'prison' } });
         break;
       }
@@ -353,6 +353,10 @@ export class WorldScene {
     this.wallWithGap(g, x + w / 2, y, d, 2, h, color, false, 0);
     for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) this.addBox(g, x + sx * w / 2, y + sy * d / 2, 5, 5, h + 3, color);
   }
+  /** Bauform aus bau.js an einem Ort aufstellen, mit Kollisionskoerper w x d x h (h = 0: ohne) */
+  form(g, x, y, w, d, h, bau, um = false) { const g0 = this.T.height(x, y); this.satz(g, x, y, (s, px, pz) => { const z = new Satz(); bau(z); if (um) { const k = new THREE.Matrix4().makeRotationY(Math.PI); for (const [, l] of z.m) for (const e of l) e[1].premultiply(k); } s.uebernehme(z, px, g0, pz); }); if (h) this.colliders.push({ minX: x - w / 2, maxX: x + w / 2, minY: y - d / 2, maxY: y + d / 2, bottom: g0, top: g0 + h }); }
+  felsblock(g, x, y, w, d, h, i) { this.form(g, x, y, w, d, h, (z) => fels(z, w, d, h, i)); }
+  ruine(g, x, y, w, d, h, color, i) { this.form(g, x, y, w, d, h, (z) => ruinenwand(z, mat(color), w, d, h, i * 37 + 5)); }
   stand(g, x, y, w, d, i) { const g0 = this.T.height(x, y); this.satz(g, x, y, (s, px, pz) => { const z = new Satz(); marktstand(z, w, d, 2.2, 0, i); s.uebernehme(z, px, g0, pz); }); this.colliders.push({ minX: x - w / 2, maxX: x + w / 2, minY: y - d / 2, maxY: y + d / 2, bottom: g0, top: g0 + 2.4 }); this.einrichtung.stell(i % 2 ? 'fass' : 'kiste', x + w / 2 + 0.6, g0, -(y - d / 2 + 0.5), i, 1); this.einrichtung.stell(i % 3 ? 'kiste' : 'eimer', x - w / 2 - 0.6, g0, -(y + 0.4), i * 2, 1.1); }
   tower(g, x, y, r, h, color, roof = 0x3a2a24) {
     const g0 = this.T.height(x, y);
@@ -364,6 +368,10 @@ export class WorldScene {
   }
   disc(g, x, y, r, color, lift = 0.05) {
     this.satz(g, x, y, (s, px, pz) => s.add(new THREE.CircleGeometry(r, 28), mat(color, 0.28, 'plain'), px, this.T.height(x, y) + lift, pz, -Math.PI / 2));
+  }
+  /** Festgetretener Sandplatz, folgt dem Gelaende */
+  sandplatz(g, x, y, r) {
+    this.satz(g, x, y, (s, px, pz) => { const c = new THREE.RingGeometry(0.01, r, 48, 14), p = c.attributes.position, uv = c.attributes.uv; for (let i = 0; i < p.count; i++) { const X = p.getX(i), Y = p.getY(i); p.setXYZ(i, X, this.T.height(x + X, y + Y) + 0.05, -Y); uv.setXY(i, X / 3, Y / 3); } c.computeVertexNormals(); s.add(c, pbr('schlamm', 0x8a7a60), px, 0, pz); });
   }
   tent(g, x, y, r, color) {
     this.satz(g, x, y, (s, px, pz) => { const z = new Satz(); zelt(z, r, color); s.uebernehme(z, px, this.T.height(x, y), pz); });
@@ -390,55 +398,55 @@ export class WorldScene {
       }
       case 'conclave': { // Kassenhalle, Tresor, kontrollierter Hof
         this.compound(g, x, y, 80, 60, 8, 0x7a746a);
-        this.house(g, x, y + 12, 36, 20, 3, 0x8a8478, { door: 's', roofColor: 0x2a2a3a });
-        this.addBox(g, x + 28, y + 18, 10, 10, 6, dark);
+        this.house(g, x, y + 12, 36, 20, 3, 0x747066, { door: 's', roofColor: 0x2a2a3a });
+        this.form(g, x + 28, y + 18, 10, 10, 6, (z) => { zelle(z, 10, 10, 6, mat(dark)); for (const q of [true, false]) zinnen(z, mat(dark), 10, 10, 6, q); });
         return true;
       }
       case 'castle': { // Turm, innerer Hof, Audienz, Kaserne
         this.compound(g, x, y, 140, 140, 14, 0x7a746c, 8);
         this.tower(g, x, y + 20, 9, 38, 0x7a746c);
         this.house(g, x - 35, y - 25, 30, 14, 2, 0x6a645c, { door: 'e' });
-        this.house(g, x + 30, y + 30, 26, 18, 2, 0x8a8478, { door: 's', roofColor: 0x5a1a14 });
+        this.house(g, x + 30, y + 30, 26, 18, 2, 0x706c66, { door: 's', roofColor: 0x5a1a14 });
         for (const [dx, dy] of [[-70, -70], [70, -70], [-70, 70], [70, 70]]) this.tower(g, x + dx, y + dy, 5, 20, 0x7a746c);
         return true;
       }
       case 'order': { // Halle, Behandlungsraum, Katakombenzugang
-        this.house(g, x, y + 10, 22, 44, 4, 0xa09888, { door: 's', roofColor: 0x3a3a44 });
-        this.tower(g, x, y + 36, 5, 26, 0xa09888, 0x3a3a44);
+        this.house(g, x, y + 10, 22, 44, 4, 0x746e62, { door: 's', roofColor: 0x3a3a44, kirche: true });
+        this.tower(g, x, y + 36, 5, 26, 0x746e62, 0x3a3a44);
         this.house(g, x + 24, y, 14, 12, 1, 0x9a9282, { door: 'w' });
         this.addBox(g, x - 20, y - 12, 5, 5, 1.2, dark, { solid: false });
         return true;
       }
-      case 'court': { this.compound(g, x, y, 90, 70, 9, 0x5a5a5a); this.house(g, x, y + 10, 34, 24, 3, 0x6a6a6a, { door: 's', roofColor: 0x2a2a2a }); for (let i = 0; i < 4; i++) this.addBox(g, x + 25 + i * 4.5, y - 20, 4, 6, 3, 0x3a3a3a); return true; }
+      case 'court': { this.compound(g, x, y, 90, 70, 9, 0x5a5a5a); this.house(g, x, y + 10, 34, 24, 3, 0x6a6a6a, { door: 's', roofColor: 0x2a2a2a }); for (let i = 0; i < 4; i++) this.form(g, x + 25 + i * 4.5, y - 20, 4, 6, 3, (z) => zelle(z, 4, 6, 3, mat(0x3a3a3a))); return true; }
       case 'guard': { this.compound(g, x, y, 80, 60, 8, 0x5a5a62); this.house(g, x - 20, y + 15, 26, 14, 2, 0x6a6a72, { door: 's' }); this.house(g, x + 22, y + 15, 22, 14, 2, 0x6a6a72, { door: 's' }); for (let i = 0; i < 5; i++) this.addBox(g, x - 15 + i * 7, y - 10, 0.4, 0.4, 1.8, 0x5a4020, { solid: false }); return true; }
       case 'arkaneum': { this.compound(g, x, y, 80, 70, 8, 0x6a6474, 7); this.tower(g, x - 15, y + 15, 8, 30, 0x7a7484, 0x2a2a4a); this.house(g, x + 18, y + 10, 26, 20, 2, 0x7a7484, { door: 's', roofColor: 0x2a2a4a }); return true; }
       case 'aetherdom': { // Oeffentliche Halle, Arena
-        this.disc(g, x, y - 5, 22, 0x8a7a5a);
+        this.sandplatz(g, x, y - 5, 23.4);
         for (let i = 0; i < 20; i++) { const a = i / 20 * Math.PI * 2; if (i === 15) continue; this.addBox(g, x + Math.sin(a) * 24, y - 5 + Math.cos(a) * 24, 7.5, 2, 2.2 + (i % 2), 0xb8b0a0, { yaw: -a }); }
-        this.house(g, x, y + 34, 34, 16, 3, 0xc0b8a8, { door: 's', roofColor: 0x5a6a8a });
+        this.house(g, x, y + 34, 34, 16, 3, 0x75736a, { door: 's', roofColor: 0x5a6a8a, kirche: true });
         return true;
       }
       case 'shadow': { // Ruinenhof, versteckte Kammern, Blutbecken
-        for (let i = 0; i < 9; i++) this.addBox(g, x - 24 + (i % 3) * 22, y - 20 + Math.floor(i / 3) * 18, 6 + (i % 3), 1.4, 1.5 + (i % 4) * 1.4, 0x3a3634);
+        for (let i = 0; i < 9; i++) this.ruine(g, x - 24 + (i % 3) * 22, y - 20 + Math.floor(i / 3) * 18, 6 + (i % 3), 1.4, 1.5 + (i % 4) * 1.4, 0x3a3634, i);
         this.disc(g, x, y + 4, 5.5, 0x3a0606, 0.08); this.disc(g, x, y + 4, 6.4, 0x2a2624, 0.04);
         this.house(g, x + 20, y + 18, 12, 10, 1, 0x3a3634, { door: 'w', roofColor: 0x1a1414 });
         return true;
       }
-      case 'library': { this.house(g, x, y, 28, 18, 2, 0x5a524a, { door: 's', roofColor: 0x2a2420 }); for (let i = 0; i < 6; i++) this.addBox(g, x - 10 + i * 4, y + 4, 0.6, 3, 2.6, 0x4a3420); for (let i = 0; i < 5; i++) this.addBox(g, x - 30 + i * 12, y - 16, 5, 1.2, 1 + (i % 3), 0x4a4440); return true; }
-      case 'machine': { this.compound(g, x, y, 90, 70, 9, 0x5a5650, 10); this.house(g, x, y + 12, 44, 24, 3, 0x6a645c, { door: 's', roofColor: 0x3a3a3a }); for (let i = 0; i < 4; i++) this.addBox(g, x - 30 + i * 8, y - 18, 5, 5, 3, 0x5a4a3a); this.tower(g, x + 34, y + 25, 2, 18, 0x4a4440, 0x2a2a2a); return true; }
+      case 'library': { this.house(g, x, y, 28, 18, 2, 0x5a524a, { door: 's', roofColor: 0x2a2420 }); for (let i = 0; i < 6; i++) this.addBox(g, x - 10 + i * 4, y + 4, 0.6, 3, 2.6, 0x4a3420); for (let i = 0; i < 5; i++) this.ruine(g, x - 30 + i * 12, y - 16, 5, 1.2, 1 + (i % 3), 0x4a4440, i); return true; }
+      case 'machine': { this.compound(g, x, y, 90, 70, 9, 0x5a5650, 10); this.house(g, x, y + 12, 44, 24, 3, 0x6a645c, { door: 's', roofColor: 0x3a3a3a }); for (let i = 0; i < 4; i++) this.form(g, x - 30 + i * 8, y - 18, 5, 5, 3, (z) => kessel(z, i), true); this.tower(g, x + 34, y + 25, 2, 18, 0x4a4440, 0x2a2a2a); return true; }
       case 'graf': { this.compound(g, x, y, 100, 80, 9, 0x5a4a40, 7); this.house(g, x, y + 18, 40, 20, 3, 0x6a5a4a, { door: 's', roofColor: 0x3a1a14 }); this.house(g, x - 32, y - 18, 18, 12, 1, 0x6a5040, { door: 'e' }); this.tower(g, x + 40, y + 30, 5, 20, 0x5a4a40); return true; }
       case 'barbaren': { for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283; this.tent(g, x + Math.sin(a) * 28, y + Math.cos(a) * 28, 3.5, 0x6a5038); } this.feuer(x, y); this.trees(g, x, y, 14, 70, 3); return true; }
       case 'durnach': { this.compound(g, x, y, 90, 70, 6, 0xa89070, 10); for (let i = 0; i < 8; i++) this.stand(g, x - 28 + (i % 4) * 18, y - 8 + Math.floor(i / 4) * 16, 6, 4, i + 2); this.house(g, x, y + 24, 40, 14, 2, 0xb09a78, { door: 's', roofColor: 0x7a5a30 }); return true; }
-      case 'forge': { this.compound(g, x, y, 80, 60, 10, 0x4a4440, 12); this.house(g, x, y + 10, 36, 26, 3, 0x5a524a, { door: 's', roofColor: 0x2a2420 }); this.tower(g, x + 12, y + 18, 2.5, 22, 0x3a3430, 0x1a1414); for (let i = 0; i < 6; i++) this.addBox(g, x - 30 + i * 5, y - 20, 4, 4, 1.5 + (i % 2), 0x2a2420, { solid: false }); return true; }
+      case 'forge': { this.compound(g, x, y, 80, 60, 10, 0x4a4440, 12); this.house(g, x, y + 10, 36, 26, 3, 0x5a524a, { door: 's', roofColor: 0x2a2420 }); this.tower(g, x + 12, y + 18, 2.5, 22, 0x3a3430, 0x1a1414); for (let i = 0; i < 6; i++) { const fx = x - 30 + i * 5, fy = y - 20; if (i % 2) this.form(g, fx, fy, 1.6, 1.6, 0, (z) => amboss(z)); else { this.form(g, fx, fy, 3, 2.4, 0, (z) => esse(z), true); this.flammen.push([fx, this.T.height(fx, fy) + 1.0, fy - 0.1, 0.6, false]); this.lampe(fx, fy, this.T.height(fx, fy) + 1.8, 0xff6a20, 1.6, 14); } } return true; }
       case 'crypt': { // Abgelegene Anlage; Werkstatt im Innern (Teilzone "workshop" <= 15 m)
         this.compound(g, x, y, 70, 60, 5, 0x4a4842, 6);
         this.house(g, x, y + 2, 26, 20, 2, 0x3e3c38, { door: 's', roofColor: 0x1e1c1a });
-        for (let i = 0; i < 10; i++) this.addBox(g, x - 28 + (i % 5) * 12, y - 22 + Math.floor(i / 5) * 6, 1.2, 0.4, 1.4, 0x5a5850, { solid: false });
+        for (let i = 0; i < 10; i++) this.form(g, x - 28 + (i % 5) * 12, y - 22 + Math.floor(i / 5) * 6, 1, 1, 0, (z) => grabstein(z, i));
         this.addBox(g, x - 4, y + 8, 3, 1.4, 1, 0x4a2a1a, { solid: false });
         this.lampe(x, y + 2, this.T.height(x, y) + 3, 0x7aff9a, 0.8, 18);
         return true;
       }
-      case 'ruin_court': { for (let i = 0; i < 12; i++) this.addBox(g, x - 26 + (i % 4) * 17, y - 18 + Math.floor(i / 4) * 16, 5 + (i % 3) * 2, 1.2, 1 + (i % 4) * 1.6, 0x5a5550); this.facade(g, x + 22, y + 20, 10, 8, 2, 0x4a4642); return true; }
+      case 'ruin_court': { for (let i = 0; i < 12; i++) this.ruine(g, x - 26 + (i % 4) * 17, y - 18 + Math.floor(i / 4) * 16, 5 + (i % 3) * 2, 1.2, 1 + (i % 4) * 1.6, 0x5a5550, i); this.facade(g, x + 22, y + 20, 10, 8, 2, 0x4a4642); return true; }
       case 'village_w': case 'village_n': case 'village_s': case 'village_e': {
         for (let i = 0; i < 14; i++) { const a = i * 2.4, r = 18 + (i % 5) * 8, hx = x + Math.sin(a) * r, hy = y + Math.cos(a) * r; if (i % 2 === 0) this.house(g, hx, hy, 8, 7, 1, 0x8a7a62, { door: 's' }); else this.facade(g, hx, hy, 7, 6, 1, 0x7a6a55); }
         this.tower(g, x, y, 1.2, 1.1, 0x5a5650, 0x4a3420); // Brunnen
@@ -448,7 +456,7 @@ export class WorldScene {
       case 'wood': case 'marsh': case 'north_pass': case 'south_hills': {
         this.trees(g, x, y, l.id === 'wood' ? 170 : l.id === 'marsh' ? 18 : 10, l.id === 'wood' ? 210 : 80, l.id.length);
         if (l.id === 'marsh') for (let i = 0; i < 6; i++) this.disc(g, x - 30 + i * 12, y + ((i * 17) % 30) - 15, 4 + (i % 3), 0x2a3428, 0.08);
-        if (l.id !== 'wood' && l.id !== 'marsh') for (let i = 0; i < 8; i++) this.addBox(g, x - 30 + i * 9, y + ((i * 13) % 20) - 10, 3 + (i % 3), 3, 1.5 + (i % 3), 0x6a6458);
+        if (l.id !== 'wood' && l.id !== 'marsh') for (let i = 0; i < 8; i++) this.felsblock(g, x - 30 + i * 9, y + ((i * 13) % 20) - 10, 3 + (i % 3), 3, 1.5 + (i % 3), i);
         return true;
       }
       default: return false;

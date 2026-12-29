@@ -29,7 +29,9 @@ export function optionen(e, p, look) {
   const vary = (c, k) => { const q = new THREE.Color(c), hsl = {}; q.getHSL(hsl); q.setHSL(hsl.h + (r(k) - 0.5) * 0.03, hsl.s * (0.75 + r(k + 's') * 0.4), Math.max(0.05, Math.min(0.82, hsl.l * (0.8 + r(k + 'l') * 0.45)))); return q.getHex(); };
   if (/Blut-Berserker/.test(role)) look = { ...look, cloth: 0x2a0c0a, accent: 0x200503 };
   const zivil = armor === 'cloth' && !caster, S = zivil ? vary([look.cloth, 0x7a6a50, 0x5a5a4a, 0x6a4a3a, 0x4a5058][Math.floor(r('stoff') * 5)], 'a') : vary(look.cloth, 'a');
-  return { form, teile, stoff: S, zweit: look.accent, haut: undead ? [0x8e9a74, 0x9a9a8a, 0x7c8a70][Math.floor(r('u') * 3)] : SKIN[Math.floor(r('haut') * SKIN.length)], haar: HAIR[Math.floor(r('hf') * HAIR.length)], helm: kopfhelm || null, helmFarbe: look.helmet ? look.accent : null,
+  // Kopfform und Bauch je Person fest aus der Kennung; Untote hohlwangig, Kaempfer selten beleibt
+  const w = (k) => r(k) * 2 - 1, kopf = construct ? null : [w('kb') * (kopfhelm ? 0.3 : 1), w('kk'), w('kn'), undead ? -1.6 : w('kw'), w('kr') * 0.5 + 0.5, w('ki'), undead ? -0.5 : Math.max(-0.4, r('kd') * (zivil ? 1.5 : 0.7) - 0.45), r('ns') < (zivil ? 0.08 : 0.28) ? (r('nl') < 0.5 ? 1 : 2) : 0];
+  return { form, kopf, saat: r('saat'), teile, stoff: S, zweit: look.accent, haut: undead ? [0x8e9a74, 0x9a9a8a, 0x7c8a70][Math.floor(r('u') * 3)] : SKIN[Math.floor(r('haut') * SKIN.length)], haar: HAIR[Math.floor(r('hf') * HAIR.length)], helm: kopfhelm || null, helmFarbe: look.helmet ? look.accent : null,
     stahl: p.faction_id === 9 ? 0x2c2426 : p.faction_id === 5 ? 0x8e939c : p.faction_id === 14 ? 0x8a7040 : p.faction_id === 4 ? 0x4e5156 : null, weapon: e.weapon || p.weapon_id, shield: e.shield || p.shield_id, scale: (p.height_m || 1.8) / 1.8 * (0.96 + r('gr') * 0.07), eisen: construct, dreck: undead ? 1 : zivil ? 0.7 : 0.45,
     hunch: /Zombie|Ghul|mutant/i.test(role), glut: construct ? (p.faction_id === 7 ? 0x6aa0ff : 0xff8a30) : /Skelett/.test(role) ? 0x9ad0a0 : null, auge: cyc, fluegel: role === 'Engel', blut: undead ? 0.35 + r('bl') * 0.4 : 0 };
 }

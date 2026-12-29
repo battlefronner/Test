@@ -90,22 +90,37 @@ const NOISE = `float fh(vec3 p){ p=fract(p*0.3183099+.1); p*=17.0; return fract(
 float fn(vec3 x){ vec3 i=floor(x),f=fract(x); f=f*f*(3.0-2.0*f); return mix(mix(mix(fh(i),fh(i+vec3(1,0,0)),f.x),mix(fh(i+vec3(0,1,0)),fh(i+vec3(1,1,0)),f.x),f.y),mix(mix(fh(i+vec3(0,0,1)),fh(i+vec3(1,0,1)),f.x),mix(fh(i+vec3(0,1,1)),fh(i+vec3(1,1,1)),f.x),f.y),f.z); }`;
 /** Farbwerte wirken hier linear und damit zu hell: abdunkeln wie gefaerbtes, getragenes Tuch */
 const tief = (c, e) => { const f = new THREE.Color(c); return f.setRGB(Math.pow(f.r, e), Math.pow(f.g, e), Math.pow(f.b, e)); };
+// Kopf- und Koerperform je Person: glatte Verschiebungen im Ruheraum, damit Haar, Bart und Kragen mitgehen.
+// uKopfA: Schaedelbreite, Kiefer, Nase, Wangen; uKopfB: Brauen, Kinn, Bauch, Narbe. Hoehen am Kopfnetz des Mannes, Frauen 4,3 cm tiefer
+const GESTALT = `{ vec3 k = transformed; float y = k.y + uTief, ko = smoothstep(1.53,1.58,y);
+  if (ko > 0.0) { float vorn = smoothstep(0.0,0.07,k.z), kief = (1.0-smoothstep(1.575,1.645,y))*ko;
+    k.x *= 1.0 + ko*0.10*uKopfA.x + kief*0.22*uKopfA.y;
+    float na = exp(-pow(k.x/0.016,2.0)-pow((y-1.632)/0.022,2.0))*smoothstep(0.075,0.105,k.z); k.z += na*0.016*uKopfA.z; k.y -= na*0.006*max(uKopfA.z,0.0); k.x *= 1.0 + na*0.35*uKopfA.z;
+    float wa = exp(-pow((abs(k.x)-0.05)/0.022,2.0)-pow((y-1.622)/0.026,2.0))*vorn; k.x += sign(k.x)*wa*0.010*uKopfA.w; k.z += wa*0.006*uKopfA.w;
+    float br = exp(-pow((y-1.688)/0.011,2.0))*smoothstep(0.05,0.09,k.z); k.z += br*0.006*uKopfB.x;
+    float ki = exp(-pow(k.x/0.03,2.0)-pow((y-1.558)/0.02,2.0))*vorn; k.z += ki*0.011*uKopfB.y; k.y -= ki*0.009*uKopfB.y; }
+  float ba = exp(-pow((y-1.06)/0.17,2.0))*(1.0-smoothstep(0.17,0.25,abs(k.x))); k.x *= 1.0+ba*0.20*uKopfB.z; k.z *= 1.0+ba*(k.z>0.0?0.42:0.12)*uKopfB.z;
+  transformed = k; }`;
+// Einaeugige: Augen, Brauen und Nasenwurzel des Menschenkopfs auf eine glatte Stirnflaeche ziehen, darin Augenhoehle mit Lidring und Brauenwulst
+const EINAUGE = `float augF(vec2 p){ float d = length(vec2(p.x, (p.y-1.700)*1.08)); return 0.0955 - 7.2*p.x*p.x - 1.2*max(0.0,1.695-p.y)*abs(p.x)*4.0 + 0.0055*exp(-pow((d-0.029)/0.0065,2.0)) - 0.045*(1.0-smoothstep(0.021,0.029,d)) + 0.0075*exp(-pow((p.y-1.735+p.x*p.x*4.5)/0.0085,2.0))*(1.0-smoothstep(0.035,0.064,abs(p.x))); }
+float augM(vec3 p){ return (1.0-smoothstep(0.052,0.070,abs(p.x)))*smoothstep(1.664,1.680,p.y)*(1.0-smoothstep(1.742,1.756,p.y))*smoothstep(0.035,0.05,p.z); }\n`;
 function figMat(o) {
   const m = new THREE.MeshStandardMaterial({ map: FIG.atlas, roughness: 0.86, metalness: 0 });
-  const u = m.userData.u = { uStoff: { value: tief(o.stoff, 1.55) }, uZweit: { value: tief(o.zweit, 1.75).lerp(new THREE.Color(0x1c1916), 0.35) }, uHaut: { value: new THREE.Color(o.haut) }, uHaar: { value: tief(o.haar, 1.35) }, uStahl: { value: tief(o.stahl || 0x6c6e74, 2.1) }, uBlut: { value: 0 }, uDreck: { value: o.dreck ?? 0.5 }, uEisen: { value: o.eisen ? 1 : 0 }, uSaat: { value: Math.random() * 50 } };
+  const u = m.userData.u = { uStoff: { value: tief(o.stoff, 1.55) }, uZweit: { value: tief(o.zweit, 1.75).lerp(new THREE.Color(0x1c1916), 0.35) }, uHaut: { value: new THREE.Color(o.haut) }, uHaar: { value: tief(o.haar, 1.35) }, uStahl: { value: tief(o.stahl || 0x6c6e74, 2.1) }, uBlut: { value: 0 }, uDreck: { value: o.dreck ?? 0.5 }, uEisen: { value: o.eisen ? 1 : 0 }, uSaat: { value: o.saat !== undefined ? o.saat * 50 : Math.random() * 50 }, uKopfA: { value: new THREE.Vector4(...(o.kopf || [0, 0, 0, 0])) }, uKopfB: { value: new THREE.Vector4(...(o.kopf || [0, 0, 0, 0, 0, 0, 0, 0]).slice(4), 0, 0, 0, 0) }, uTief: { value: o.form === 'f' ? 0.043 : 0 }, uAuge: { value: o.auge ? 1 : 0 } };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float zone; varying float vZone; varying vec3 vRuhe;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vZone = zone; vRuhe = position;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uStoff,uZweit,uHaut,uHaar,uStahl; uniform float uBlut,uDreck,uEisen,uSaat; varying float vZone; varying vec3 vRuhe; float fBlut, fStahl, fN;\n' + NOISE)
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float zone; varying float vZone; varying vec3 vRuhe; uniform vec4 uKopfA,uKopfB; uniform float uTief,uAuge;\n' + EINAUGE).replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n float aM = uAuge > 0.5 && (zone < 1.5 || (position.y < 1.73 && position.y > 1.682)) ? max(augM(position), zone > 1.5 && position.z > 0.045 && position.y > 1.682 ? 0.05 : 0.0) : 0.0; if (aM > 0.0) { float e = 0.0012, f0 = augF(position.xy); objectNormal = normalize(mix(objectNormal, normalize(vec3((f0-augF(position.xy+vec2(e,0.0)))/e, (f0-augF(position.xy+vec2(0.0,e)))/e, 1.0)), aM)); }').replace('#include <begin_vertex>', '#include <begin_vertex>\n vZone = aM > 0.02 ? 1.0 : zone; vRuhe = position; if (aM > 0.0) transformed.z = mix(transformed.z, augF(position.xy), zone > 1.5 ? 1.0 : aM) - (zone > 1.5 ? 0.003 : 0.0);\n' + GESTALT);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uStoff,uZweit,uHaut,uHaar,uStahl; uniform vec4 uKopfB; uniform float uTief,uAuge; uniform float uBlut,uDreck,uEisen,uSaat; varying float vZone; varying vec3 vRuhe; float fBlut, fStahl, fN;\n' + EINAUGE + NOISE)
       .replace('#include <map_fragment>', `#include <map_fragment>
         vec3 c = diffuseColor.rgb; float mx = max(c.r,max(c.g,c.b)), mn = min(c.r,min(c.g,c.b)), grau = 1.0 - smoothstep(0.10,0.28,(mx-mn)/max(mx,0.02));
         int z = int(vZone + 0.5); fStahl = 0.0; fN = fn(vRuhe*9.0+uSaat);
+        if (uAuge>0.5 && z==1) { float d = length(vec2(vRuhe.x,(vRuhe.y-1.700)*1.08)), q = vRuhe.y-1.735+vRuhe.x*vRuhe.x*4.5; vec3 h = vec3(0.387,0.262,0.162)*(1.0-0.55*(1.0-smoothstep(0.020,0.029,d)))*(1.0-0.22*exp(-pow((d-0.038)/0.004,2.0))); float br = exp(-pow(q/0.006,2.0))*(1.0-smoothstep(0.034,0.052,abs(vRuhe.x)))*(0.55+0.45*fn(vec3(vRuhe.x*260.0+q*500.0,vRuhe.y*90.0,3.0))); h = mix(h, uHaar*0.16, br); c = mix(c, h, max(augM(vRuhe), (1.0-smoothstep(0.066,0.074,abs(vRuhe.x)))*smoothstep(1.676,1.684,vRuhe.y)*(1.0-smoothstep(1.728,1.734,vRuhe.y))*smoothstep(0.03,0.045,vRuhe.z))); }
         float web = 0.9 + 0.2*fn(vRuhe*vec3(260.0,90.0,260.0));
         if (z==0) c = mix(c, c*uStoff*1.9, grau)*web; else if (z==5) c = mix(c, c*uZweit*1.9, grau)*web; else if (z==1) c *= uHaut; else if (z==2) c = c*uHaar*1.3;
         // Augen: das Quellmodell hat eine leuchtend gelbgruene Iris; je Person gedeckte Farbe, Augapfel nicht reinweiss
         if (z==4) { float iris = smoothstep(0.18,0.45,(mx-mn)/max(mx,0.02)), t = fract(uSaat*0.731), l = dot(c,vec3(0.3,0.59,0.11)); vec3 f = t<0.45 ? vec3(0.42,0.24,0.12) : t<0.75 ? vec3(0.34,0.42,0.48) : vec3(0.36,0.38,0.22); c = mix(c*vec3(0.40,0.37,0.34), f*(0.12+0.75*l), iris); }
         // Haut: ungleichmaessige Durchblutung, Wetter; Haar: Straehnen mit dunklem Grund
-        if (z==1) { float a = fn(vRuhe*38.0+uSaat), b = fn(vRuhe*140.0+uSaat); c *= mix(vec3(1.0), vec3(1.05,0.84,0.78), smoothstep(0.45,0.85,a)*0.55); c *= 0.88+0.2*b; }
+        if (z==1) { float a = fn(vRuhe*38.0+uSaat), b = fn(vRuhe*140.0+uSaat); c *= mix(vec3(1.0), vec3(1.05,0.84,0.78), smoothstep(0.45,0.85,a)*0.55); c *= 0.88+0.2*b; float y = vRuhe.y+uTief; if (y>1.53) { if (uTief<0.01) { float st = (1.0-smoothstep(1.592,1.628,y+abs(vRuhe.x)*-0.35))*smoothstep(0.0,0.03,vRuhe.z)*fract(uSaat*3.17); c = mix(c, c*(0.42+uHaar*0.6), st*(0.35+0.4*b)); } float al = fract(uSaat*1.93); c *= 1.0-0.32*al*exp(-pow((y-1.650)/0.007,2.0))*smoothstep(0.05,0.08,vRuhe.z); if (uKopfB.w>0.5) { vec2 p = vec2(vRuhe.x*(uKopfB.w>1.5?-1.0:1.0)-0.038, y-1.625); float n = abs(p.x*0.86+p.y*0.5+sin(p.y*190.0)*0.0012), l = smoothstep(0.034,0.024,abs(p.y)); c = mix(c, c*vec3(1.05,0.60,0.54), (1.0-smoothstep(0.0012,0.0034,n))*l*smoothstep(0.03,0.06,vRuhe.z)*0.85); } } }
         if (z==2) { float st = fn(vRuhe*vec3(520.0,46.0,520.0)+uSaat), gr = fn(vRuhe*vec3(130.0,14.0,130.0)); c *= 0.42+0.75*st*(0.55+0.7*gr); }
         if (z==3) { fStahl = 1.0; c = uStahl*(0.72+0.38*fn(vRuhe*vec3(40.0,8.0,40.0)+uSaat)) * mix(vec3(1.0), vec3(0.55,0.36,0.24), smoothstep(0.62,0.85,fN)*0.8); }
         if (uEisen>0.5) { fStahl = 1.0; c = mix(uStoff*(0.55+0.5*fn(vRuhe*30.0)), vec3(0.30,0.15,0.08), smoothstep(0.55,0.8,fN)*0.7); }
@@ -118,7 +133,7 @@ function figMat(o) {
         { vec3 rx=dFdx(vRuhe), ry=dFdy(vRuhe); float fern = 1.0-smoothstep(0.0015,0.006,length(rx)+length(ry)); if (fern>0.0) { float hh = relief(vRuhe,vZone); vec3 dpx=dFdx(-vViewPosition), dpy=dFdy(-vViewPosition); vec3 r1=cross(dpy,normal), r2=cross(normal,dpx); float dt=dot(dpx,r1); vec3 gr=sign(dt)*((relief(vRuhe+rx,vZone)-hh)*r1+(relief(vRuhe+ry,vZone)-hh)*r2); normal = normalize(abs(dt)*normal-gr*(z1(vZone))*fern); } }`)
       .replace('void main() {', 'float relief(vec3 p, float z){ return z>1.5&&z<2.5 ? fn(p*vec3(420.0,40.0,420.0))*0.0035 : fn(p*vec3(70.0,55.0,70.0))*0.0022 + fn(p*230.0)*0.0007; }\nfloat z1(float z){ return z>0.5&&z<2.5 ? 0.35 : z>3.5&&z<4.5 ? 0.0 : 1.0; }\nvoid main() {');
   };
-  m.customProgramCacheKey = () => 'figur2';
+  m.customProgramCacheKey = () => 'figur4';
   return m;
 }
 
@@ -172,7 +187,7 @@ export function makeFigure(o) {
   if (w) { const left = o.weapon === 'bow', B = left ? gl : gr, H = left ? h.bones.hl : h.bones.hr; w.quaternion.copy(B.q); if (left) w.rotateY(Math.PI / 2); w.position.copy(B.pos); w.position.addScaledVector(B.z, left ? 0.03 : -0.03); H.add(w); h.weapon = w; w.traverse((x) => x.isMesh && meshes.push(x)); }
   if (o.shield && o.shield !== 'none') { const s = makeShield(o.shield, o.zweit); s.quaternion.copy(gl.q); s.position.copy(gl.pos); h.bones.hl.add(s); h.schild = s; s.traverse((x) => x.isMesh && meshes.push(x)); if (SHIELD.rot) { s.rotateX(SHIELD.rot[0]); s.rotateY(SHIELD.rot[1]); s.rotateZ(SHIELD.rot[2]); s.translateZ(SHIELD.z); s.translateY(SHIELD.y); } }
   if (o.helm) { const k = makeHelmet(o.helm, o.helmFarbe); h.bones.head.add(k); k.traverse((x) => x.isMesh && meshes.push(x)); }
-  if (o.auge) h.bones.head.add(zyklopenauge(o.haut));
+  if (o.auge) { const e = zyklopenauge(o.haut), R = FIG.rigs[form]; e.applyMatrix4(sk.boneInverses[R.names.indexOf('Head')]); h.bones.head.add(e); }
   if (o.glut) for (const x of [-0.031, 0.031]) { const e = mesh(G.gl = G.gl || new THREE.SphereGeometry(0.0085, 8, 6), new THREE.MeshBasicMaterial({ color: o.glut }), h.bones.head, x, 0.112, 0.105); e.castShadow = false; }
   if (o.fluegel) { h.fluegel = fluegel(); for (const w of h.fluegel) { w.position.set(w.userData.k * 0.06, 0.12, -0.12); h.bones.spine.add(w); } }
   g.scale.setScalar(o.scale || 1); h.scale = o.scale || 1;

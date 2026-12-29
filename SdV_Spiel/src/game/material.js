@@ -39,5 +39,5 @@ export function setFor(color, role) {
   if (role === 'roof') { const r = (color >> 16) & 255, b = color & 255; return r > b + 14 && r > 0x44 ? 'ziegel' : 'schiefer'; }
   if (role === 'field') return 'acker'; if (role === 'burg') return 'burg'; if (role === 'platten') return 'platten'; if (role === 'dielen') return 'dielen';
   const r = (color >> 16) & 255, g = (color >> 8) & 255, b = color & 255;
-  if (r > g + 18 && g > b && r < 140) return 'bretter'; if (r >= 118 && g >= 100 && b >= 80) return 'putz'; return r + g + b < 0xc8 ? 'bruch' : 'mauer';
+  if ((r > g + 18 && g > b && r < 140) || (r < 0x60 && r > g * 1.25 && g > b * 1.2)) return 'bretter'; if (r >= 118 && g >= 100 && b >= 80) return 'putz'; return r + g + b < 0xc8 ? 'bruch' : 'mauer';
 }

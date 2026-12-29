@@ -16,7 +16,7 @@ const THREE = window.THREE;
 const LOOK = {
   1: { cloth: 0x7a1a14, accent: 0xc9a040 }, 2: { cloth: 0xc8c0b0, accent: 0x8a8a90 }, 3: { cloth: 0x4a2a1e, accent: 0x6a1a14 },
   4: { cloth: 0x707070, accent: 0x505050 }, 5: { cloth: 0xc8ccd2, accent: 0xe8eaee, helmet: true }, 6: { cloth: 0x5a5a60, accent: 0x8a6a3a },
-  7: { cloth: 0x3a3a6a, accent: 0x8a8ac0 }, 8: { cloth: 0x8a8070, accent: 0x6a8aa0 }, 9: { cloth: 0x2a1a1e, accent: 0x6a0a0a },
+  7: { cloth: 0x3a3a6a, accent: 0x8a8ac0 }, 8: { cloth: 0x8a8070, accent: 0x6a8aa0 }, 9: { cloth: 0x2a1a1e, accent: 0x4a0a0c },
   10: { cloth: 0x5a4030, accent: 0x7a6a50 }, 11: { cloth: 0xb09a70, accent: 0x7a5a30 }, 12: { cloth: 0x5a4a3a, accent: 0x9a8a5a },
   13: { cloth: 0x4a4038, accent: 0x5a5048 }, 14: { cloth: 0x2a2a3a, accent: 0xc9a040 }, 15: { cloth: 0x3a3632, accent: 0x5a5650 },
   16: { cloth: 0x6a4a30, accent: 0x3a3a3a }, 17: { cloth: 0x5a4a30, accent: 0x7a3a2a }, 18: { cloth: 0x7a6a50, accent: 0x5a4a30 },
