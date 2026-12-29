@@ -117,7 +117,7 @@ export function update(D, f, dt, now, cb = {}) {
   const w = weaponOf(D, f);
   switch (f.state) {
     case 'windup': if (f.t >= f.attack.windup) { setState(f, 'active'); if (w.kind === 'ranged' && !f.attack.fired) { f.attack.fired = true; f.loaded = false; } cb.onActive && cb.onActive(f); } break;
-    case 'active': cb.onActiveFrame && cb.onActiveFrame(f); if (f.t >= f.attack.active) setState(f, 'recovery'); break;
+    case 'active': cb.onActiveFrame && cb.onActiveFrame(f); if (f.attack && f.t >= f.attack.active) setState(f, 'recovery'); break;
     case 'recovery': if (f.t >= f.attack.recovery) { f.attack = null; setState(f, 'idle'); } break;
     case 'parry': if (f.t >= C.parry_window_s) setState(f, 'parry_recovery'); break;
     case 'parry_recovery': if (f.t >= C.parry_recovery_s) setState(f, 'idle'); break;

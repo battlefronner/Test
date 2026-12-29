@@ -204,7 +204,7 @@ export class Player {
           const hit = meleeHit(D, f);
           hit.base *= outgoingMult(f);
           if (w.kind === 'ranged') G.fireProjectile(f, hit, this.aimPoint());
-          else { const res = G.actors.playerHits(hit, now); if (res.length && G.settings.shake !== false) G.shake = Math.max(G.shake, hit.heavy || f.attack.heavy ? 0.16 : 0.08); if (G.settings.zeitlupe !== false && res.some((q) => q.r.downed && !q.a.e.spar) && !G.actors.bedraengt()) G.zeitlupe = 0.5; if (res.length + G.tiere.hieb(hit)) practice(W, skillFor(w), 'hit'); }
+          else { const res = G.actors.playerHits(hit, now); if (res.length && G.settings.shake !== false) G.shake = Math.max(G.shake, hit.heavy ? 0.16 : 0.08); if (G.settings.zeitlupe !== false && res.some((q) => q.r.downed && !q.a.e.spar) && !G.actors.bedraengt()) G.zeitlupe = 0.5; if (res.length + G.tiere.hieb(hit)) practice(W, skillFor(w), 'hit'); }
         }
       },
       consumeAmmo: () => { const w = weaponOf(D, f); const n = w.ammo_per_attack || 1; if ((P.inventory[w.ammo_id] || 0) < n) return false; P.inventory[w.ammo_id] -= n; if (!P.inventory[w.ammo_id]) delete P.inventory[w.ammo_id]; return true; },

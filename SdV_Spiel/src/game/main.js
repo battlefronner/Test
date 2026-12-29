@@ -407,7 +407,7 @@ class Game {
     { const p = toV(f.x, f.y, (isPlayer ? this.player.z : this.world.fuss(f)) + 1.35), fl = r.result === 'hit' || r.result === 'stagger'; if (fl && r.damage > 0) this.teilchen.blut(p.x, p.y, p.z, Math.min(34, 10 + r.damage * 0.6)); else if (r.result === 'blocked' || r.result === 'parried' || r.result === 'guardbreak') this.teilchen.funken(p.x, p.y, p.z, r.result === 'parried' ? 26 : 13); }
     if ((r.result === 'hit' || r.result === 'stagger' || r.result === 'guardbreak') && r.damage > 0) {
       const gp = toV(f.x + (Math.random() - 0.5) * 0.8, f.y + (Math.random() - 0.5) * 0.8, isPlayer ? this.player.z : this.world.fuss(f));
-      this.blood.add(gp, Math.min(0.9, 0.28 + r.damage / 80)); if (r.downed) this.blood.add(toV(f.x, f.y, isPlayer ? this.player.z : this.world.fuss(f)), 1.35, true);
+      this.blood.add(gp, Math.min(0.9, 0.28 + r.damage / 80)); if (r.downed) { const k = f.construct ? 0 : 1.25; this.blood.add(toV(f.x - Math.sin(f.yaw) * k, f.y - Math.cos(f.yaw) * k, isPlayer ? this.player.z : this.world.fuss(f)), 1.35, true); } /* der Koerper faellt nach hinten */
       this.hitstop = Math.max(this.hitstop, (this.D.combat.hitstop_s || 0.05) * (isPlayer ? 1 : r.downed ? 2.4 : f.hitHeavy ? 1.8 : 1));
       if (isPlayer && this.settings.shake !== false) this.shake = Math.min(0.5, this.shake + r.damage / 60);
     }
