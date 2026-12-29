@@ -3,12 +3,12 @@
 Gemessen im Testcontainer: Chromium headless mit **Software-Rendering (SwiftShader)**, keine echte Grafikkarte. Die Zahlen sind deshalb kein Zielwert und sagen nichts über die Leistung auf einem Spiele-PC aus.
 
 - Renderer: ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)
-- Draw Calls: 1432, Dreiecke: 5054018
-- Bildzeit (Simulation + Darstellung inkl. erzwungenem Abschluss per readPixels, 15 Bilder, Qualität Mittel, Miliz-HQ): p50 3813.2 ms, p95 19094.0 ms, p99 19094.0 ms
+- Draw Calls: 1484, Dreiecke: 5353250
+- Bildzeit (Simulation + Darstellung inkl. erzwungenem Abschluss per readPixels, 15 Bilder, Qualität Mittel, Miliz-HQ): p50 4575.0 ms, p95 22197.5 ms, p99 22197.5 ms
 - Hinweis: Frühere Fassungen maßen mit gl.finish, das hier nicht wartet; die dort genannten Bildzeiten unter 10 ms waren falsch.
-- KI-Aktualisierung 80 Akteure: p50 1.3 ms, p95 4.7 ms
-- KI-Aktualisierung 160 Akteure: p50 2.9 ms, p95 10.7 ms
-- Speichern: p50 14.9 ms, max 22.5 ms, Größe 30 KB
+- KI-Aktualisierung 80 Akteure: p50 2.9 ms, p95 8.3 ms
+- KI-Aktualisierung 160 Akteure: p50 4.1 ms, p95 9.7 ms
+- Speichern: p50 14.7 ms, max 22.0 ms, Größe 30 KB
 
 ## Prüfschritte
 - PASS Einstellungen mit Tastenbelegung
@@ -22,7 +22,7 @@ Gemessen im Testcontainer: Chromium headless mit **Software-Rendering (SwiftShad
 - PASS Ernte ins Inventar (true)
 - PASS Ritual vollzogen (blood_berserker)
 - PASS Sonderform sichtbar (Verfolgerkamera), Leben 320
-- PASS Egoperspektive funktioniert in Sonderform {"vis":true,"blend":0.9999780207955186,"paused":false,"panel":"gather","hasPanel":false}
+- PASS Egoperspektive funktioniert in Sonderform {"vis":true,"blend":0.9999824254280967,"paused":false,"panel":"gather","hasPanel":false}
 - PASS Arena-Termin aktiv
 - PASS KI-Last mit 80/160 Akteuren gemessen
 - PASS keine fehlenden Dateien
