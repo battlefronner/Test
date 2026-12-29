@@ -56,7 +56,10 @@ export class Stadt {
       }
     }
     for (const h of P) if (h.leer) this.geruempel(h); // erst wenn alle Haeuser stehen, damit keine Tuer verstellt wird
-    for (const z of this.zellen.values()) z.fern = this.netz(z, false); this.wohnungen = new Wohnungen(W, P);
+    // Ferne Haeuser: 3x3 Zellen in einem Netz, das spart Zeichenaufrufe. Einzelne Zellen entstehen erst in Spielernaehe
+    this.bloecke = new Map(); for (const z of this.zellen.values()) { const i = Math.floor(z.x / (3 * Z)), j = Math.floor(z.y / (3 * Z)), k = i + ':' + j; if (!this.bloecke.has(k)) this.bloecke.set(k, { x: (i + 0.5) * 3 * Z, y: (j + 0.5) * 3 * Z, list: [], zellen: [], netz: null }); const b = this.bloecke.get(k); b.zellen.push(z); for (const h of z.list) b.list.push(h); }
+    for (const b of this.bloecke.values()) { b.netz = this.netz(b, false); for (const o of b.netz.children) o.castShadow = false; } /* Schatten reichen 70 m, Bloecke stehen weiter weg */
+    this.wohnungen = new Wohnungen(W, P);
   }
   /** Karren, Holz, Faesser, Saecke vor dem Haus, neben der Tuer. Die Bauteile entstehen mit der Nahzelle, Moebel und Kollision sofort */
   geruempel(h) {
@@ -77,13 +80,20 @@ export class Stadt {
       m.makeRotationY(h.yaw).setPosition(h.x - z.x, h.g0, -(h.y - z.y)); for (const [mt, l] of t.m) { if (!s.m.has(mt)) s.m.set(mt, []); const q = s.m.get(mt); for (const [geo, a] of l) q.push([geo, a.premultiply(m)]); } }
     s.in(g); g.position.set(z.x, 0, -z.y); g.visible = false; this.W.scene.add(g); return g;
   }
-  /** hoechstens eine neue Nahzelle je Aufruf */
+  weg(z, art) { const g = z[art]; if (!g) return; this.W.scene.remove(g); g.traverse((o) => o.geometry && o.geometry.dispose()); z[art] = null; }
+  /** hoechstens eine neue Zelle je Aufruf */
   update(px, py, weit, sofort = false) {
-    let bau = sofort ? 99 : 1;
-    for (const z of this.zellen.values()) {
-      const d = Math.hypot(z.x - px, z.y - py), nah = d < 150; if (nah && !z.nah && bau > 0) { z.nah = this.netz(z, true); bau--; }
-      if (z.nah && d > 420) { this.W.scene.remove(z.nah); z.nah.traverse((o) => o.geometry && o.geometry.dispose()); z.nah = null; }
-      const v = nah && z.nah; if (z.nah) z.nah.visible = !!v; z.fern.visible = !v && d < weit;
+    let bau = sofort ? 1e9 : 1;
+    for (const b of this.bloecke.values()) {
+      const db = Math.max(Math.abs(b.x - px), Math.abs(b.y - py)) - 1.5 * Z; // Abstand zum Blockrand
+      let offen = db < 120 && b.zellen.some((z) => Math.hypot(z.x - px, z.y - py) < 170);
+      if (offen) for (const z of b.zellen) if (!z.fern) { if (bau > 0) { z.fern = this.netz(z, false); z.fern.visible = false; bau--; } else offen = false; }
+      b.netz.visible = !offen && db < weit;
+      for (const z of b.zellen) {
+        const d = Math.hypot(z.x - px, z.y - py), nah = offen && d < 150; if (nah && !z.nah && bau > 0) { z.nah = this.netz(z, true); bau--; }
+        if (z.nah && d > 420) this.weg(z, 'nah'); if (z.fern && db > 300) this.weg(z, 'fern');
+        const v = !!(nah && z.nah); if (z.nah) z.nah.visible = v; if (z.fern) z.fern.visible = offen && !v;
+      }
     }
   }
 }

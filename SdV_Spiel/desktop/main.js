@@ -18,6 +18,7 @@ function datei(url) { let p; try { p = decodeURIComponent(new URL(url).pathname)
 app.whenReady().then(() => {
   protocol.handle('spiel', async (r) => { const f = datei(r.url); if (!f) return new Response('', { status: 403 }); try { return new Response(await fs.promises.readFile(f), { headers: { 'content-type': ART[path.extname(f).toLowerCase()] || 'application/octet-stream' } }); } catch { return new Response('', { status: 404 }); } });
   session.defaultSession.webRequest.onBeforeRequest((d, ok) => ok({ cancel: !/^(spiel|blob|data|devtools):/.test(d.url) })); // kein Netzverkehr
+  session.defaultSession.setSpellCheckerDictionaryDownloadURL('spiel://welt/kein-woerterbuch/'); session.defaultSession.setSpellCheckerLanguages([]); session.defaultSession.setSpellCheckerEnabled(false); // sonst laedt die Laufzeit ein Woerterbuch aus dem Netz
   session.defaultSession.setPermissionRequestHandler((w, recht, ok) => ok(recht === 'pointerLock' || recht === 'fullscreen'));
   Menu.setApplicationMenu(null);
   const w = new BrowserWindow({ width: 1600, height: 900, minWidth: 960, minHeight: 540, show: false, fullscreen: !TEST && !process.argv.includes('--fenster'), backgroundColor: '#000000', title: 'Stadt der Verlorenen: Asche und Blut', webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false, backgroundThrottling: false } });
