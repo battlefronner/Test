@@ -59,13 +59,13 @@ export function bodenMaterial() {
         vec4 g = mix(texture2D(map, w/3.1), texture2D(map, w.yx/11.3), 0.4); g.rgb *= mix(vec3(0.21,0.27,0.13), vec3(0.42,0.38,0.22), a)*(1.0 - vErde.y*vec3(-0.15,0.06,0.3));
         g = mix(g, texture2D(tL, w/3.4)*0.9, wald*0.85);
         g = mix(g, mix(texture2D(tS, w/3.2), texture2D(tS, w.yx/9.0), 0.35)*1.15, matsch*0.92);
-        g = mix(g, texture2D(tP, w/1.9)*mix(0.42,0.62,b), pfl);
+        g = mix(g, texture2D(tP, w/1.9)*mix(0.34,0.54,b)*vec4(mix(vec3(0.86,0.9,1.0),vec3(1.0,0.95,0.88),n2(w*0.031+3.0)),1.0), pfl);
         g = mix(g, mix(texture2D(tF, w/6.0), texture2D(tF, vec2(w.x+w.y, vW.y*1.5)/7.0), 0.5)*0.8, fels);
         g.rgb *= 0.82 + 0.36*n2(w*0.013); gG = vec4(matsch,pfl,fels,wald); gN = c; g.rgb *= 1.0 - 0.32*uNass; diffuseColor *= g;`)
       .replace('#include <normal_fragment_maps>', `
         vec3 mN = mix(texture2D(normalMap, vW.xz/3.1).xyz, texture2D(nS, vW.xz/3.2).xyz, gG.x); mN = mix(mN, texture2D(nP, vW.xz/1.9).xyz, gG.y); mN = mN*2.0-1.0; mN.xy *= 1.25;
         normal = perturbNormal2Arb(-vViewPosition, normal, mN, faceDirection);`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.97, 0.72, gG.y); roughnessFactor = mix(roughnessFactor, mix(0.35,0.12,smoothstep(0.45,0.7,gN)*max(gG.x,gG.y)), uNass*max(gG.x,gG.y*0.8));');
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.97, 0.86, gG.y); roughnessFactor = mix(roughnessFactor, mix(0.35,0.12,smoothstep(0.45,0.7,gN)*max(gG.x,gG.y)), uNass*max(gG.x,gG.y*0.8));');
     s.fragmentShader = s.fragmentShader.replace('perturbNormal2Arb(-vViewPosition, normal, mN, faceDirection)', 'bodenN(-vViewPosition, normal, mN, vW.xz)').replace('void main() {', `vec3 bodenN(vec3 p, vec3 n, vec3 m, vec2 uv){ vec3 q0=dFdx(p),q1=dFdy(p); vec2 s0=dFdx(uv),s1=dFdy(uv); vec3 q1p=cross(q1,n),q0p=cross(n,q0); vec3 T=q1p*s0.x+q0p*s1.x, B=q1p*s0.y+q0p*s1.y; float d=max(dot(T,T),dot(B,B)); float k = d==0.0?0.0:inversesqrt(d); return normalize(T*(m.x*k)+B*(m.y*k)+n*m.z); }\nvoid main() {`);
   };
   return m;

@@ -500,8 +500,9 @@ export class WorldScene {
   // Raster 32 m fuer Kollision und Sicht: nur Quader in der Naehe pruefen
   cells(x0, x1, y0, y1) {
     if (this._gridN !== this.colliders.length) {
-      this._grid = new Map(); this._gridN = this.colliders.length;
-      this.colliders.forEach((c) => { for (let i = Math.floor(c.minX / 32); i <= Math.floor(c.maxX / 32); i++) for (let j = Math.floor(c.minY / 32); j <= Math.floor(c.maxY / 32); j++) { const k = i * 4096 + j; if (!this._grid.has(k)) this._grid.set(k, []); this._grid.get(k).push(c); } });
+      // Koerper kommen nur hinzu: nur die neuen einsortieren
+      const von = this._grid && this._gridN < this.colliders.length ? this._gridN : 0; if (!von) this._grid = new Map(); this._gridN = this.colliders.length;
+      for (let z = von; z < this.colliders.length; z++) { const c = this.colliders[z]; for (let i = Math.floor(c.minX / 32); i <= Math.floor(c.maxX / 32); i++) for (let j = Math.floor(c.minY / 32); j <= Math.floor(c.maxY / 32); j++) { const k = i * 4096 + j; if (!this._grid.has(k)) this._grid.set(k, []); this._grid.get(k).push(c); } }
     }
     const out = [];
     for (let i = Math.floor(x0 / 32); i <= Math.floor(x1 / 32); i++) for (let j = Math.floor(y0 / 32); j <= Math.floor(y1 / 32); j++) { const g = this._grid.get(i * 4096 + j); if (g) for (const c of g) out.push(c); }
@@ -533,7 +534,7 @@ export class WorldScene {
     for (const c of this.cells(pos.x - radius, pos.x + radius, pos.y - radius, pos.y + radius)) {
       if (pos.x <= c.minX - radius || pos.x >= c.maxX + radius || pos.y <= c.minY - radius || pos.y >= c.maxY + radius) continue;
       if (feet + 0.4 < c.bottom || feet > c.top - 0.2 || c.rampe || (c.tritt && c.top - feet < 0.6)) continue;
-      if (c.nurAndere && (!andere || c.haus === drin)) continue;
+      if (c.nurAndere && (!andere || c.haus === drin || c.haus === andere)) continue;
       if (c.ob) {
         const b = c.ob, dx = pos.x - b.x, dz = -(pos.y - b.y), W = b.w + radius, D = b.d + radius; let u = dx * b.c - dz * b.q, v = dx * b.q + dz * b.c; if (Math.abs(u) >= W || Math.abs(v) >= D) continue;
         if (W - Math.abs(u) < D - Math.abs(v)) u = u < 0 ? -W : W; else v = v < 0 ? -D : D; pos.x = b.x + u * b.c + v * b.q; pos.y = b.y - (-u * b.q + v * b.c); continue;

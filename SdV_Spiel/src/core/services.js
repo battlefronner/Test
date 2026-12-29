@@ -73,7 +73,8 @@ export function pickpocket(D, W, id, detected) {
 export function hausTruhe(D, W, id, ort) {
   const k = 'truhe:' + id; if (W.flags[k] && W.time - W.flags[k] < 7 * DAY) return { ok: false, why: 'Hier hast du kürzlich schon gesucht' };
   W.flags[k] = W.time; const nah = (l) => { const q = D.locationById.get(l); return q ? Math.hypot(q.x_m - ort.x, q.y_m - ort.y) : 1e9; };
-  const c = Object.values(W.entities).filter((e) => e.alive && (e.cash || 0) > 0 && (D.profileById.get(e.profile) || {}).ai_role === 'civilian').map((e) => [nah(e.location), e]).sort((a, b) => a[0] - b[0] || (a[1].id < b[1].id ? -1 : 1)).slice(0, 12);
+  const eigen = Object.values(W.entities).filter((e) => e.haus === id && e.alive && e.cash > 0); /* zuerst das Geld der Bewohner */
+  const c = eigen.length ? eigen.map((e) => [0, e]) : Object.values(W.entities).filter((e) => e.alive && (e.cash || 0) > 0 && (D.profileById.get(e.profile) || {}).ai_role === 'civilian').map((e) => [nah(e.location), e]).sort((a, b) => a[0] - b[0] || (a[1].id < b[1].id ? -1 : 1)).slice(0, 12);
   if (!c.length) return { ok: true, copper: 0 }; const e = c[randInt(W, 'steal', 0, c.length - 1)][1], n = Math.min(e.cash, 4 + randInt(W, 'steal', 0, 14)); e.cash -= n; W.player.cash += n; return { ok: true, copper: n };
 }
 

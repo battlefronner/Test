@@ -23,7 +23,7 @@ export function rivalDay(D, W) {
   for (const e of rivals(W)) {
     if (e.status === 'captured' || e.battle || (e.nextContact || 0) > W.time || !loc || !D.locationById.get(loc)) continue;
     if (e.location !== loc) {
-      const p = D.locationById.get(e.location) && shortestPath(D, e.location, loc);
+      if (!e.location) continue; const p = D.locationById.get(e.location) && shortestPath(D, e.location, loc);
       if (!p) continue;
       let at = e.location;
       for (const x of p.edges.slice(0, 2)) at = x.a === at ? x.b : x.a;

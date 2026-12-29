@@ -435,7 +435,7 @@ class Game {
     const los = (o, t) => !this.world.segmentBlocked(o.x, o.y, this.world.fuss(o) + 1.6, t.x, t.y, this.player.z + 1.4);
     for (const o of this.actors.live.values()) {
       if (o.f.state === 'downed' || UNDEAD.test(o.e.role) || o.p.ai_role === 'animal') continue;
-      if (o === victim || Math.hypot(o.f.x - pf.x, o.f.y - pf.y) < 4 || canSee(W, D, { x: o.f.x, y: o.f.y, yaw: o.f.yaw }, pf, los)) out.push(o.e.id);
+      if (o.liegt) continue; if (o === victim || (Math.hypot(o.f.x - pf.x, o.f.y - pf.y) < 4 && (!this.world.raum || !this.world.raum.haus || this.world.stadt.wohnungen.innen(this.world.raum.haus, o.f.x, o.f.y) && Math.abs(this.world.fuss(o.f) - this.player.z) < 1)) || canSee(W, D, { x: o.f.x, y: o.f.y, yaw: o.f.yaw }, pf, los)) out.push(o.e.id);
     }
     return out;
   }
@@ -639,6 +639,9 @@ class Game {
       questTick(D, W, W.player.location, dt, { detected: (this.detect || 0) >= 100 || [...this.actors.live.values()].some((a) => a.engagedPlayer && a.intent === 'engage') });
       this.sysEvent({ type: 'tick', seconds: dt, detected: (this.detect || 0) >= 100 });
       // Unbefugter Zutritt: erst Warnung, nach 15 s entdecktem Aufenthalt eine Meldung (hoechstens alle 6 h)
+      // Nachts in einem bewohnten Haus: wer wach ist und dich sieht, warnt erst, nach 15 s ist es unbefugter Zutritt
+      { const h = this.world.raum && this.world.raum.haus, std = hourOf(W.time), wer = h && (std >= 21 || std < 6) && [...this.actors.live.values()].find((o) => o.haus === h && !o.liegt && o.f.state !== 'downed' && Math.hypot(o.f.x - f.x, o.f.y - f.y) < 9 && !this.world.segmentBlocked(o.f.x, o.f.y, this.world.fuss(o.f) + 1.5, f.x, f.y, this.player.z + 1.4));
+        if (wer && this.hausT !== -1) { if (!this.hausT) this.ui.notify(wer.e.role + ': Das ist mein Haus. Hinaus!'); this.hausT = (this.hausT || 0) + dt; if (this.hausT > 15) { this.hausT = -1; this.crime('trespass', null); } } else if (!h) this.hausT = 0; else if (this.hausT > 0) this.hausT = Math.max(0, this.hausT - dt * 0.1); }
       if (loc && (this.detect || 0) >= 100 && !mayEnter(D, W, loc) && !W.player.captive && W.time > (W.player.trespassAt || 0)) {
         if (!this.trespassT) this.ui.notify('Du bist hier nicht erwünscht. Geh, oder verdiene dir Zutritt.');
         this.trespassT = (this.trespassT || 0) + dt;

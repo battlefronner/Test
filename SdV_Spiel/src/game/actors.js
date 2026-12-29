@@ -6,7 +6,7 @@ import { FIG, disposeFigure } from './figuren.js';
 import { makePerson, bewege } from './gestalt.js';
 import { makeFighter, startAttack, startBlock, stopBlock, startReload, startParry, startCast, applySpell, update as updFighter, meleeHit, receiveHit, weaponOf } from '../core/combat.js';
 import { decide, canSee, reactionTime } from '../core/ai.js';
-import { materialize, besucher, hourOf } from '../core/world.js';
+import { materialize, besucher, hourOf, hausBewohner, passant, heimkehr } from '../core/world.js';
 import { UNDEAD } from '../core/sim.js';
 import { wanted } from '../core/politics.js';
 import { resolveDowned, remember } from '../core/social.js';
@@ -92,7 +92,9 @@ export class Actors {
       const d = Math.hypot(l.x_m - P.pos.x, l.y_m - P.pos.y);
       if (d < lod.near_enter_m + 60) { materialize(D, W, l.id, l.type === 'hq' ? 16 : 8); if (l.type === 'market') besucher(D, W, l.id, 16); else if (l.type === 'gate') besucher(D, W, l.id, 5); }
     }
+    this.anwohner(now);
     for (const e of Object.values(W.entities)) {
+      if (e.haus || e.passant) { if (!this.live.has(e.id)) heimkehr(D, W, e); continue; }
       if (!e.alive || e.status === 'captured' || e.status === 'inactive') continue;
       if (e.requiresFlag && !W.flags[e.requiresFlag]) continue;
       const d = Math.hypot(e.pos.x - P.pos.x, e.pos.y - P.pos.y);
@@ -110,6 +112,34 @@ export class Actors {
     }
   }
 
+  /** Bewohner der ausgebauten Haeuser und Passanten auf den Strassen anlegen und wieder aufloesen */
+  anwohner(now) {
+    const D = this.D, W = this.W, w = this.g.world, H = w.stadt.wohnungen, pf = this.g.player.f;
+    for (const a of [...this.live.values()]) if ((a.haus && !H.aktiv.has(a.haus)) || (a.e.passant && Math.hypot(a.f.x - pf.x, a.f.y - pf.y) > 125)) this.despawn(a);
+    if (this.g.player.underground) return;
+    for (const [h, A] of H.aktiv) { if (A.bewohnt === W) continue; A.bewohnt = W; hausBewohner(D, W, h).forEach((e, i) => { if (this.live.has(e.id) || e.hp <= 0) return; const s = this.stelle(h, A, i, hourOf(W.time)); if (!s) return; e.pos = { x: s.x, y: s.y }; const a = this.spawn(e); a.haus = h; a.nr = i; a.f.hz = s.z; a.platz = s; a.wechsel = now + 15 + Math.random() * 30; this.setzen(a); this.place(a); }); }
+    // Passanten: tags bis 12, nachts bis 2, nur auf Strassen und Wegen in der Naehe, Auftauchen ausserhalb des Nahbereichs
+    const std = hourOf(W.time), nacht = std >= 21 || std < 6; let n = 0; for (const a of this.live.values()) if (a.e.passant) n++; if (n >= (nacht ? 2 : 16) || this.live.size > 55) return;
+    const nah = []; for (const k of D.edges) { if (k.type === 'tunnel') continue; const A = D.locationById.get(k.a), B = D.locationById.get(k.b), dx = B.x_m - A.x_m, dy = B.y_m - A.y_m, l = Math.hypot(dx, dy), t = Math.max(0, Math.min(1, ((pf.x - A.x_m) * dx + (pf.y - A.y_m) * dy) / (l * l))); if (l > 30 && Math.hypot(A.x_m + dx * t - pf.x, A.y_m + dy * t - pf.y) < 60) nah.push([A, dx / l, dy / l, l, t * l, k.type]); }
+    if (!nah.length) return; const [A, ux, uy, l, t0, typ] = nah[Math.floor(Math.random() * nah.length)]; if (typ !== 'street' && n >= 4) return;
+    const vor = Math.random() < 0.5 ? -1 : 1, t = t0 + vor * (this.warm ? 65 + Math.random() * 35 : 12 + Math.random() * 85); if (t < 14 || t > l - 14) return; const ri = Math.random() < 0.7 ? -vor : vor, sp = ri * (1.3 + Math.random() * 1.6), x = A.x_m + ux * t + uy * sp, y = A.y_m + uy * t - ux * sp;
+    const e = passant(D, W, x, y); if (!e) return; const a = this.spawn(e); a.strasse = { A, ux, uy, l, ri, sp }; a.f.yaw = Math.atan2(ux * ri, uy * ri); a.kyaw = a.f.yaw; if (n > 10) this.warm = true;
+  }
+  /** Aufenthaltsort im Haus nach Tageszeit */
+  stelle(h, A, i, std) { const l = A.plaetze, bett = l.filter((q) => q.art === 'bett'), rest = l.filter((q) => q.art !== 'bett'); if ((std < 6 || std >= 22) && bett.length) return bett[i % bett.length]; return rest.length ? rest[Math.floor(Math.random() * rest.length)] : null; }
+  setzen(a) { const s = a.platz; a.f.x = s.x; a.f.y = s.y; a.f.hz = s.z; a.f.yaw = s.yaw; a.sitzt = s; a.moving = false; a.lx = s.x; a.ly = s.y; a.v = 0; a.h.v0 = 0; }
+  /** Alltag im eigenen Haus: Platz am Tisch, am Herd, am Fenster, nachts im Bett */
+  daheim(a, now, go) {
+    const w = this.g.world, h = a.haus, A = w.stadt.wohnungen.aktiv.get(h); if (!A) return; const f = a.f, std = hourOf(this.W.time), P = this.g.player;
+    // Wer nachts nicht schleicht, weckt die Schlafenden (Gehoer 6 m wie bei Wachen)
+    if (a.liegt && P.moving && !P.crouch && w.raum && w.raum.haus === h && Math.hypot(P.f.x - f.x, P.f.y - f.y) < 6) a.wach = now + 60;
+    const schlaf = (std < 6 || std >= 22) && !(a.wach > now);
+    if (!a.platz || (now > a.wechsel && !a.liegt) || schlaf !== (a.platz.art === 'bett')) { const belegt = [...this.live.values()].filter((o) => o !== a && o.haus === h).map((o) => o.platz), l = A.plaetze.filter((q) => (q.art === 'bett') === schlaf && q !== a.platz && !belegt.includes(q)), s = schlaf ? l[a.nr % Math.max(1, l.length)] : l[Math.floor(Math.random() * l.length)]; a.wechsel = now + 25 + Math.random() * 40; if (s) { a.platz = s; a.sitzt = null; a.los = now; } }
+    const s = a.platz; if (!s) return; if (a.sitzt === s) { a.f.yaw = s.yaw; return; }
+    const d = Math.hypot(s.x - f.x, s.y - f.y); if ((d < 1.05 && Math.abs(w.fuss(f) - s.z) < 0.5) || now - a.los > 14) { this.setzen(a); return; }
+    const p = w.stadt.wohnungen.weg(f, w.fuss(f), s.x, s.y, s.z) || s; go(p.x, p.y, a.speed * 0.55, 0.1);
+  }
+
   spawn(e) {
     const D = this.D, p = D.profileById.get(e.profile);
     const look = LOOK[e.faction] || LOOK[0];
@@ -123,20 +153,21 @@ export class Actors {
     if ((weaponOf(D, f) || {}).kind === 'ranged') f.loaded = true;
     const a = { e, p, h, f, home: { ...e.pos }, target: null, intent: 'routine', nextThink: 0, wander: null, speed: p.walk_m_s || 2.1, run: p.run_m_s || 4.2, reaction: reactionTime(p), farSince: 0 };
     this.live.set(e.id, a);
-    this.place(a);
+    this.place(a); return a;
   }
 
   despawn(a) { this.flush(a); this.g.world.scene.remove(a.h.group); if (a.h.body) disposeFigure(a.h); this.live.delete(a.e.id); }
   flush(a) { const e = a.e; if (!e.versetzt) e.pos = { x: a.f.x, y: a.f.y }; e.yaw = a.f.yaw; e.hp = a.f.hp; e.lastSeen = this.W.time; e.version++; }
   flushAll() { for (const a of this.live.values()) this.flush(a); }
-  clear() { for (const a of [...this.live.values()]) { this.g.world.scene.remove(a.h.group); if (a.h.body) disposeFigure(a.h); } this.live.clear(); }
+  clear() { for (const A of this.g.world.stadt.wohnungen.aktiv.values()) A.bewohnt = null; this.warm = false; for (const a of [...this.live.values()]) { this.g.world.scene.remove(a.h.group); if (a.h.body) disposeFigure(a.h); } this.live.clear(); }
 
   place(a) {
     const T = this.g.terrain, ug = this.g.world.underground;
-    const w = this.g.world, hs = w.raum && w.raum.haus; let h = T.height(a.f.x, a.f.y); if (hs && Math.abs(a.f.x - hs.x) < 16 && Math.abs(a.f.y - hs.y) < 16) { h = w.stand(a.f.x, a.f.y, a.f.hz === undefined ? Math.max(h, w.stadt.wohnungen.innen(hs, a.f.x, a.f.y) ? hs.g0 : h) : a.f.hz); a.f.hz = h; } else a.f.hz = undefined;
+    const w = this.g.world, hs = a.haus || (w.raum && w.raum.haus); let h = T.height(a.f.x, a.f.y); if (hs && Math.abs(a.f.x - hs.x) < 16 && Math.abs(a.f.y - hs.y) < 16) { h = w.stand(a.f.x, a.f.y, a.f.hz === undefined ? Math.max(h, w.stadt.wohnungen.innen(hs, a.f.x, a.f.y) ? hs.g0 : h) : a.f.hz); a.f.hz = h; } else a.f.hz = undefined;
     if (a.e.location === 'schinder' && ug) h = ug.base;
     a.h.group.position.copy(toV(a.f.x, a.f.y, h));
     if (a.kyaw === undefined) a.kyaw = a.f.yaw; { const d = a.f.yaw - a.kyaw; a.kyaw += (d - Math.round(d / 6.2831853) * 6.2831853) * Math.min(1, (this.g._dt || 0.016) * (a.intent === 'engage' ? 12 : 6)); } a.h.group.rotation.y = -a.kyaw + Math.PI;
+    if (a.sitzt && a.sitzt.art === 'bett' && a.f.state !== 'downed') { const s = a.sitzt, q = 0.86 * a.h.group.scale.y; a.h.group.rotation.order = 'YXZ'; a.h.group.rotation.x = -Math.PI / 2; a.h.group.position.set(s.x + Math.sin(s.yaw) * q, s.z + 0.62, -(s.y + Math.cos(s.yaw) * q)); a.liegt = true; } else if (a.liegt) { a.h.group.rotation.x = 0; a.liegt = false; }
     if (a.h.real) return; // Figuren mit Skelett fallen und taumeln ueber eigene Ablaeufe
     // Zu-Boden-Gehen ueber ca. 0,6 s statt sofortigem Umkippen; Taumeln bei stagger
     const tgt = a.f.state === 'downed' ? -Math.PI / 2 : (a.h.hunch ? 0.32 : 0) + (a.f.state === 'stagger' ? -0.25 : 0);
@@ -162,7 +193,7 @@ export class Actors {
     const D = this.D, W = this.W, G = this.g, P = W.player, pf = G.player.f;
     if (now >= this.nextScan) { this.nextScan = now + 0.5; this.scan(now); }
     const playerTarget = pf;
-    let meleeOnPlayer = 0;
+    let meleeOnPlayer = 0; const w0 = G.world.stadt.wohnungen;
     for (const a of this.live.values()) {
       const f = a.f;
       updFighter(D, f, dt, now, {
@@ -201,10 +232,10 @@ export class Actors {
         if (a.intent === 'engage' && threat && threat.isPlayer) a.engagedPlayer = true;
       }
       // 06: 00-06 Schlaf - Zivilisten sind im Haus (unsichtbar, nicht ansprechbar), Wachen bleiben im Dienst
-      const asleep = a.intent === 'routine:sleep' && ['civilian', 'merchant', 'worker'].includes(a.p.ai_role) && !a.e.following && !a.e.mandatory;
+      const asleep = a.intent === 'routine:sleep' && ['civilian', 'merchant', 'worker'].includes(a.p.ai_role) && !a.e.following && !a.e.mandatory && !a.haus && !a.e.passant;
       a.h.group.visible = !asleep;
       if (asleep) { a.moving = false; continue; }
-      a.h.group.visible = true;
+      { const Q = a.haus && w0.aktiv.get(a.haus); a.h.group.visible = !Q || Q.inhalt.visible || !w0.innen(a.haus, f.x, f.y); }
       this.act(a, dt, now, () => meleeOnPlayer++ < 3);
       this.place(a);
       this.anim(a, dt);
@@ -218,12 +249,12 @@ export class Actors {
     const v = dt > 0 && a.lx !== undefined ? Math.min(9, Math.hypot(f.x - a.lx, f.y - a.ly) / dt) : 0; const gw = v > 0.2 ? Math.atan2(f.x - a.lx, f.y - a.ly) : 0; a.lx = f.x; a.ly = f.y; a.v = (a.v || 0) + (v - (a.v || 0)) * Math.min(1, dt * 10);
     const c = this.g.camera.position, G = this.g, st = this.stS || (this.stS = {});
     st.v = a.v; st.kampf = a.intent === 'engage' && !!a.target; st.crouch = false; { const wi = (x) => x - Math.round(x / 6.2831853) * 6.2831853; st.rel = v > 0.2 ? wi(gw - a.kyaw) : 0; const alt = a.ky0 ?? a.kyaw; a.ky0 = a.kyaw; a.kurve = (a.kurve || 0) + ((dt > 0 ? wi(a.kyaw - alt) / dt : 0) - (a.kurve || 0)) * Math.min(1, dt * 6); st.kurve = a.kurve; const p = this.g.player.f, d = Math.hypot(p.x - f.x, p.y - f.y); st.blickX = 0; st.blickY = 0; if (d < 6 && d > 0.4 && f.state !== 'downed') { const b = wi(Math.atan2(p.x - f.x, p.y - f.y) - a.kyaw); if (Math.abs(b) < 1.5) st.blickX = -b; } }
-    st.routine = G.dialogOpen && G.dialogWith === a.e.id ? 'reden' : this.pose(a);
+    st.routine = a.sitzt ? (G.dialogOpen && G.dialogWith === a.e.id && a.sitzt.art === 'stuhl' ? 'sitzreden' : a.sitzt.pose) : G.dialogOpen && G.dialogWith === a.e.id ? 'reden' : this.pose(a); if (a.liegt) st.blickX = 0;
     bewege(h, f, st, dt, Math.hypot(c.x - f.x, c.z + f.y));
   }
   /** Verfolgung in Haeuser hinein, hinaus und ueber Treppen; Menschen stossen geschlossene Tueren auf */
   durchsHaus(a, t, go) {
-    const w = this.g.world, H = w.stadt.wohnungen; if (!w.raum || !w.raum.haus) return false; const p = H.weg(a.f, w.fuss(a.f), t.x, t.y, w.fuss(t)); if (!p) return false;
+    const w = this.g.world, H = w.stadt.wohnungen; if (!a.haus && (!w.raum || !w.raum.haus)) return false; const p = H.weg(a.f, w.fuss(a.f), t.x, t.y, w.fuss(t)); if (!p) return false;
     if (!p.h.offen && Math.hypot(p.x - a.f.x, p.y - a.f.y) < 2.6) { a.tuerZeit = (a.tuerZeit || 0) + (this.g._dt || 0.016); if (a.tuerZeit < 1.1) { a.moving = false; return true; } a.tuerZeit = 0; H.tuer(p.h, true); this.g.klang.spiel('tuer', p, 1); }
     go(p.x, p.y, a.run, 0.12); return true;
   }
@@ -244,7 +275,7 @@ export class Actors {
       const s = Math.min(d - stop, speed * mf * (f.effects.bind ? 0.35 : 1) * dt);
       f.x += dx / d * s; f.y += dy / d * s; f.yaw = Math.atan2(dx, dy);
       const pos = { x: f.x, y: f.y };
-      G.world.collide(pos, 0.35, G.world.fuss(f), true);
+      G.world.collide(pos, 0.35, G.world.fuss(f), a.haus || true);
       f.x = pos.x; f.y = pos.y; a.moving = true;
       return d;
     };
@@ -255,6 +286,7 @@ export class Actors {
       if (d > 30) { f.x = pf.x - Math.sin(pf.yaw) * 3; f.y = pf.y - Math.cos(pf.yaw) * 3; } // Geleit bleibt zusammen (Abstraktion)
       if (a.intent !== 'engage' || !a.target || a.target.isPlayer) { go(pf.x, pf.y, d > 6 ? a.run : a.speed, 2.5); return; }
     }
+    if ((a.intent === 'engage' || a.intent === 'flee') && a.sitzt) { a.sitzt = null; a.los = now; }
     if (a.intent === 'engage' && a.target) {
       const t = a.target.f;
       const w = weaponOf(this.D, f);
@@ -279,8 +311,12 @@ export class Actors {
       }
       if (f.state === 'block' && now > (a.blockUntil || 0)) stopBlock(f);
     } else if (a.intent === 'flee' && a.target) {
-      const t = a.target.f; const dx = f.x - t.x, dy = f.y - t.y, d = Math.hypot(dx, dy) || 1;
+      const t = a.target.f; const dx = f.x - t.x, dy = f.y - t.y, d = Math.hypot(dx, dy) || 1; if (a.haus && G.world.stadt.wohnungen.innen(a.haus, f.x, f.y) && d < 14) { const [q, p] = G.world.stadt.wohnungen.fluchtpunkt(a.haus, f); if (this.durchsHaus(a, { x: q, y: p }, go)) return; }
       go(f.x + dx / d * 10, f.y + dy / d * 10, a.run, 0);
+    } else if (a.haus) { this.daheim(a, now, go);
+    } else if (a.strasse) {
+      const s = a.strasse, t = (f.x - s.A.x_m) * s.ux + (f.y - s.A.y_m) * s.uy, z = t + s.ri * 5; if (z < 12 || z > s.l - 12) { s.ri = -s.ri; s.sp = -s.sp; }
+      const vx = f.x, vy = f.y; go(s.A.x_m + s.ux * z + s.uy * s.sp, s.A.y_m + s.uy * z - s.ux * s.sp, a.speed * 0.62, 0.3); if (Math.hypot(f.x - vx, f.y - vy) < dt * 0.2) { s.fest = (s.fest || 0) + dt; if (s.fest > 1.5) { s.fest = 0; s.sp = -s.sp; } } else s.fest = 0;
     } else {
       // Routine nach 06-Tagesplan: Arbeit am Platz, 18-22 Uhr Treffpunkt am Ortszentrum (Taverne/Feuer),
       // Ruhe/Vorbereitung langsam am Heim, Soldaten patrouillieren zwischen zwei Punkten.
@@ -397,7 +433,7 @@ export class Actors {
   nearestTalkable(px, py, maxD = 3, yaw = null) {
     let best = null, bd = Infinity;
     for (const a of this.live.values()) {
-      if (a.f.state === 'downed' || UNDEAD.test(a.e.role) || a.intent === 'engage' || !a.h.group.visible) continue;
+      if (a.f.state === 'downed' || UNDEAD.test(a.e.role) || a.intent === 'engage' || !a.h.group.visible || a.liegt || (a.haus && this.g.world.segmentBlocked(px, py, this.g.player.z + 1.5, a.f.x, a.f.y, this.g.world.fuss(a.f) + 1.4))) continue;
       const d = Math.hypot(a.f.x - px, a.f.y - py);
       if (d >= maxD) continue;
       const w = yaw === null ? d : d + 1.2 * (1 - Math.cos(Math.atan2(a.f.x - px, a.f.y - py) - yaw));

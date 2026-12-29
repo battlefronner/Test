@@ -148,6 +148,33 @@ export function besucher(D, W, loc, max, weite = 2500) {
   return out;
 }
 
+// Bewohner und Passanten: namenlose Zivilpersonen des naechsten bewohnten Ortes. Wer entsteht, wird dort abgezogen; wer unveraendert
+// ausser Sicht geraet, kehrt in die Bevoelkerung zurueck (sonst wuechse der Spielstand mit jedem Haus).
+const UNPASSEND = /Zombie|Skelett|Ghul|Untot|childträger|Belager|Schinder|Litanei|Ausbilder|Sturm|Verborgen/i;
+function zivilQuelle(D, W, x, y, zahl, weite) {
+  const orte = Object.keys(W.population).map((id) => { const q = D.locationById.get(id); return { id, d: q ? Math.hypot(q.x_m - x, q.y_m - y) : 1e9 }; }).filter((q) => q.d < weite).sort((a, b) => a.d - b.d || (a.id < b.id ? -1 : 1));
+  for (const o of orte) {
+    const l = Object.keys(W.population[o.id]).sort().filter((pid) => { const p = D.profileById.get(pid); return W.population[o.id][pid] > 0 && p && ZIVIL.has(p.ai_role) && p.body_kind !== 'construct' && p.faction_id !== 19 && !UNPASSEND.test(p.name); });
+    if (!l.length) continue; const einfach = l.filter((pid) => /^(Bürger|Bauer)/.test(D.profileById.get(pid).name)); return { ort: o.id, pid: einfach.length && zahl % 10 < 6 ? einfach[zahl % einfach.length] : l[zahl % l.length] };
+  } return null;
+}
+function anwesend(D, W, id, zahl, x, y, weite, extra) {
+  const q = zivilQuelle(D, W, x, y, zahl, weite); if (!q) return null; W.population[q.ort][q.pid]--;
+  return (W.entities[id] = Object.assign(makeEntity(D, W, id, D.profileById.get(q.pid), q.ort, false), { location: null, home: q.ort, pos: { x, y } }, extra));
+}
+/** Lebende Bewohner eines Hauses (fest je Haus); gut jedes vierte Haus steht leer */
+export function hausBewohner(D, W, h, weite = 4000) {
+  const out = [], n = h.seed % 11 < 3 ? 0 : h.seed % 3 === 0 ? 2 : 1;
+  for (let i = 0; i < n; i++) { const id = 'haus:' + h.id + ':' + i, e = W.entities[id] || anwesend(D, W, id, h.seed + i * 7, h.x, h.y, weite, { haus: h.id }); if (e && e.alive && e.status === 'active') out.push(e); }
+  return out;
+}
+export function passant(D, W, x, y, weite = 3500) { W.passNr = (W.passNr || 0) + 1; return anwesend(D, W, 'pass:' + W.passNr, Math.floor(rand(W, 'pass') * 1e6), x, y, weite, { passant: true }); }
+/** Unveraenderte Person zurueck in die Bevoelkerung; true = aufgeloest */
+export function heimkehr(D, W, e) {
+  const p = D.profileById.get(e.profile); if (!e.alive || e.status !== 'active' || e.hostile || e.met || e.rel || e.fame || e.fear || e.following || e.battle || e.hp !== p.hp || e.cash !== (p.starting_cash_copper || 0) || !W.population[e.home]) return false;
+  W.population[e.home][e.profile] = (W.population[e.home][e.profile] || 0) + 1; delete W.entities[e.id]; return true;
+}
+
 // ---------------------------------------------------------------- Ereignisse & Wissen
 export function addEvent(W, ev) {
   const key = ev.key || null;
