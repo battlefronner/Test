@@ -57,7 +57,7 @@ export class Klang {
     let q = this.z.get(f); if (!q) this.z.set(f, q = { w: 0, st: f.state, r: Math.random() * 9, tr: h ? h.tritte : 0, n: 0, wa: f.weaponId }); const o = spieler ? null : f; let tritt;
     if (h && h.real && !h.maschine && !h.isFern) { tritt = (h.tritte || 0) !== (q.tr || 0); q.tr = h.tritte; } else { q.w += v * dt; tritt = q.w > (v > 4 ? 1.55 : 0.78); if (tritt) q.w = 0; }
     if (tritt && v > 0.4) { const l = (leise ? 0.13 : v > 5.4 ? 0.72 : v > 2.2 ? 0.56 : 0.36) * (spieler ? 0.8 : 0.75); q.n++; this.spiel(this.grund(f.x, f.y), o, l, spieler ? 1 : 0.94); if (schwer && !leise) this.spiel('ruestung', o, v > 2.2 ? 0.42 : 0.26); else if (spieler && !leise && q.n % 3 === 0) this.spiel('leder', o, 0.12); }
-    if (f.weaponId !== q.wa) { if (spieler) { if (f.weaponId === 'fists') this.spiel('stecken', o, 0.5); else this.spiel(BOGEN.test(f.weaponId) ? 'leder' : 'ziehen', o, 0.6); } q.wa = f.weaponId; }
+    if (f.weaponId !== q.wa) { if (spieler) { if (f.weaponId === 'fists') this.spiel('stecken', o, 0.5); else this.spiel(BOGEN.test(f.weaponId) ? 'leder' : 'ziehen', o, 0.6); } q.wa = f.weaponId; } if (h && h.platz && !spieler && h.gezogen !== undefined) { if (q.gez === false && h.gezogen) this.spiel('ziehen', o, 0.5); q.gez = h.gezogen; }
     if (f.state !== q.st) {
       const wa = f.weaponId || '', fern = ((this.g.D.weaponById.get(wa) || {}).kind) === 'ranged', P = SCHWER.test(wa), mensch = !untot && !(h && h.eisen) && !(h && h.form === 'f');
       if (f.state === 'windup' && !fern && mensch && f.attack && Math.random() < (f.attack.heavy ? 0.9 : 0.3)) this.spiel('ruf_m', o, f.attack.heavy ? 0.55 : 0.32, spieler ? 1 : 0.86 + ((f.x * 7) % 1) * 0.2);

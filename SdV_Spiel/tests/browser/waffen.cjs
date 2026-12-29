@@ -1,0 +1,21 @@
+// Getragene Waffen: im Frieden weggesteckt, im Kampf in der Hand. Aufruf: node tests/browser/waffen.cjs [url] [Bild]
+const { chromium } = require('playwright');
+(async () => {
+  const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] }), p = await b.newPage({ viewport: { width: 640, height: 400 } }), errs = []; let schlecht = 0;
+  const ok = (c, t) => { console.log((c === true ? 'PASS ' : 'FAIL ') + t + (c === true ? '' : ' → ' + JSON.stringify(c))); if (c !== true) schlecht++; };
+  p.on('pageerror', (e) => errs.push(e.message));
+  await p.goto(process.argv[2] || 'http://127.0.0.1:8765/'); await p.waitForFunction(() => window.__sdv, null, { timeout: 60000 });
+  await p.evaluate(() => { const g = __sdv, e = g.frame.bind(g), z = g.zeichne.bind(g); window.Z = z; g.zeichne = () => {}; g.frame = () => {}; window.F = (n) => { for (let i = 0; i < n; i++) e(1 / 30); }; g.newGame(); });
+  await p.waitForFunction(() => __sdv.bereit, null, { timeout: 90000 });
+  await p.evaluate(() => { const g = __sdv; g.hintQueue = []; g.ui.close(); g.setPaused(false); g.W.time = 12 * 3600; });
+  const zu = (waffe) => p.evaluate((waffe) => { const g = __sdv, f = g.player.f, W = g.world, e = Object.values(g.W.entities).find((x) => x.weapon === waffe && x.alive && !/Skelett/.test(x.role)); f.hp = f.hpMax; f.x = e.pos.x + 4; f.y = e.pos.y; g.player.z = -1e9; for (let i = 0; i < 12; i++) W.updateChunks(f.x, f.y); F(40); const a = window.A = g.actors.live.get(e.id); f.x = a.f.x + 4; f.y = a.f.y; F(5); a.h.takt = 0; return a.intent; }, waffe);
+  const ort = () => p.evaluate(() => ({ platz: A.h.weapon.parent === A.h.platz, hand: A.h.weapon.parent === A.h.bones.hr }));
+  await zu('sword'); let o = await ort(); ok(o.platz || o, 'Schwert steckt im Frieden an der Hüfte');
+  o = await p.evaluate(() => { const g = __sdv; A.intent = 'engage'; A.target = { f: g.player.f, isPlayer: true }; g.player.f.hp = g.player.f.hpMax; F(4); return { hand: A.h.weapon.parent === A.h.bones.hr, intent: A.intent }; }); ok(o.hand || o, 'Im Kampf ist das Schwert in der Hand');
+  if (process.argv[3]) { await p.evaluate(() => { F(8); const c = __sdv.camera, q = A.h.group.position, w = A.h.group.rotation.y + 0.8; c.position.set(q.x + Math.sin(w) * 2.6, q.y + 1.4, q.z + Math.cos(w) * 2.6); c.lookAt(q.x, q.y + 1, q.z); c.updateMatrixWorld(true); Z(); Z(); }); await p.screenshot({ path: process.argv[3] }); }
+  o = await p.evaluate(() => { A.intent = 'routine'; A.target = null; A.e.hostile = false; const s = A.stS; void s; let n = 0; for (; n < 150 && A.h.weapon.parent !== A.h.platz; n++) { A.intent = 'routine'; A.target = null; __sdv.player.f.hp = __sdv.player.f.hpMax; F(1); } return n / 30; }); ok((o > 1 && o < 4.9) || o, 'Danach steckt es wieder (nach ' + o.toFixed(1) + ' s)');
+  await zu('spear'); o = await p.evaluate(() => { F(30); const w = A.h.weapon, m = w.matrixWorld; A.h.group.updateMatrixWorld(true); const e = m.elements, l = Math.hypot(e[4], e[5], e[6]); return { hoch: e[5] / l, unten: e[13] - 0.32 * 2.2 * e[5] - A.h.group.position.y }; }); ok((o.hoch > 0.97 && o.unten > -0.12) || o, 'Speer steht im Frieden aufrecht über dem Boden');
+  const ich = await p.evaluate(() => { const g = __sdv, P = g.W.player, pl = g.player, aus = {}; g.actors.scan = () => {}; g.actors.clear(); for (const id of ['sword', 'greatsword', 'halberd', 'bow', 'musket']) { P.inventory[id] = 1; P.weapon = id; P.drawn = false; pl.f.state = 'idle'; pl.setWeapon('fists'); F(3); const weg = pl.h.weapon && pl.h.weapon.parent === pl.h.platz && pl.h.weaponId === 'fists'; pl.toggleDraw(); F(3); const da = pl.h.weapon && pl.h.weapon.parent !== pl.h.platz && pl.f.weaponId === id; if (!weg || !da) aus[id] = [weg, da]; } P.weapon = 'fists'; P.drawn = false; pl.setWeapon('fists'); F(2); if (pl.h.weapon) aus.fists = 'Waffe ohne Ausrüstung'; return aus; });
+  ok(!Object.keys(ich).length || ich, 'Eigene Waffe: weggesteckt sichtbar, gezogen in der Hand (fünf Waffenarten)');
+  ok(!errs.length || errs.slice(0, 3), 'Keine Fehler'); console.log(schlecht ? schlecht + ' FAIL' : 'ALLE PASS'); await b.close(); process.exit(schlecht ? 1 : 0);
+})().catch((e) => { console.log('FAIL', e.message.slice(0, 500)); process.exit(1); });

@@ -32,6 +32,7 @@ const steel = () => (M.s = M.s || new THREE.MeshStandardMaterial({ color: 0x4648
 const iron = () => (M.i = M.i || new THREE.MeshStandardMaterial({ color: 0x26262a, roughness: 0.6, metalness: 0.8 }));
 const wood = () => (M.w = M.w || new THREE.MeshStandardMaterial({ color: 0x22160d, roughness: 0.85 }));
 const leather = () => (M.l = M.l || new THREE.MeshStandardMaterial({ color: 0x150e09, roughness: 0.9 }));
+const dunkelleder = () => (M.d = M.d || new THREE.MeshStandardMaterial({ color: 0x060403, roughness: 0.6 }));
 const mesh = (geo, m, p, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; p.add(o); return o; };
 const G = {};
 function shape(name, pts, depth, bevel) { if (!G[name]) { const s = new THREE.Shape(); pts.forEach(([x, y], i) => (i ? s.lineTo(x, y) : s.moveTo(x, y))); G[name] = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 1 }); G[name].translate(0, 0, -depth / 2); } return G[name]; }
@@ -195,6 +196,21 @@ export function makeFigure(o) {
   play(h, o.hunch ? 'ztstehen' : 'stehen', { t: Math.random() * 2, fade: 0 }); h.mixer.update(0.01);
   return h;
 }
+// Getragene Waffe: [Knochen, Ort, Klingenrichtung, Flachseite] im Koerperrahmen (x links, y hoch, z vorn)
+const HUEFTE = ['pelvis', [0.2, 1.0, 0.1], [0.1, -0.86, -0.5], [1, 0, 0.1]], RUECKEN = ['spine_03', [-0.2, 1.5, -0.2], [0.3, -0.95, 0], [0, 0, 1]];
+export const TRAGART = { sword: HUEFTE, sabre: HUEFTE, rapier: HUEFTE, knife: HUEFTE, club: HUEFTE, axe: HUEFTE, hammer: RUECKEN, greatsword: RUECKEN, flamberge: RUECKEN }, SCHAFT = { spear: 2.2, pike: 3.6, halberd: 2.2, glaive: 2.2, staff: 1.8 };
+const SCHEIDE = { sword: [0.84, 0.056, 0.1], greatsword: [1.2, 0.072, 0.21], flamberge: [1.2, 0.072, 0.21], rapier: [0.86, 0.045, 0.1], knife: [0.24, 0.05, 0.08] };
+/** Legt den Trageplatz der Waffe an; true, wenn sie sich wegstecken laesst */
+export function tragePlatz(h, alles = false) {
+  const w = h.weapon; if (!w || h.platz) return !!h.platz; const T = TRAGART[w.userData.kind] || (alles ? RUECKEN : null); if (!T) return false;
+  const R = FIG.rigs[h.form], i = R.names.indexOf(T[0]), Y = new THREE.Vector3(...T[2]).normalize(), N = new THREE.Vector3(...T[3]), X = new THREE.Vector3().crossVectors(Y, N).normalize(); N.crossVectors(X, Y);
+  const ort = new THREE.Vector3(...T[1]); if (SCHAFT[w.userData.kind]) ort.addScaledVector(Y, 0.55); const m = new THREE.Matrix4().makeBasis(X, Y, N).setPosition(ort).premultiply(h.body.skeleton.boneInverses[i]);
+  const p = h.platz = new THREE.Group(); m.decompose(p.position, p.quaternion, p.scale); h.body.skeleton.bones[i].add(p); h.hand = [w.parent, w.position.clone(), w.quaternion.clone()];
+  const S = SCHEIDE[w.userData.kind]; if (S) { const k = 'sd' + S[0]; h.scheide = mesh(shape(k, [[-S[1] / 2, 0], [-S[1] * 0.36, S[0] * 0.9], [-S[1] * 0.12, S[0] + 0.02], [S[1] * 0.12, S[0] + 0.02], [S[1] * 0.36, S[0] * 0.9], [S[1] / 2, 0]], 0.01, 0.006), dunkelleder(), p, 0, S[2], 0); h.scheide.castShadow = false; }
+  return true;
+}
+/** Waffe in die Hand (true) oder an den Trageplatz */
+export function ziehe(h, an) { if (!h.platz || h.gezogen === an) return; h.gezogen = an; const w = h.weapon; if (an) { h.hand[0].add(w); w.position.copy(h.hand[1]); w.quaternion.copy(h.hand[2]); } else { h.platz.add(w); w.position.set(0, 0, 0); w.quaternion.identity(); } }
 export const SHIELD = { rot: [0, Math.PI, 0], z: 0.05, y: 0 };
 
 // Zeitpunkt des linken Fersenaufsatzes je Gangart (Anteil am Zyklus), an den Fussbahnen der Ablaeufe gemessen
@@ -212,7 +228,7 @@ export function play(h, name, { fade = 0.18, once = false, dauer = 0, t = 0, neu
 }
 export function setBlut(h, v) { if (h.mat) h.mat.userData.u.uBlut.value = v; }
 /** Entfernung zur Kamera: Detailstufe, Schatten, Animationstakt */
-export function setNaehe(h, d) { const f = d > 26; if (h.isFern !== f) { h.isFern = f; h.body.geometry = f ? h.fern : h.nah; if (!h.wurf) { h.wurf = []; h.group.traverse((o) => { if (o.isMesh && o !== h.body && o.castShadow) h.wurf.push(o); }); } for (const o of h.wurf) o.castShadow = !f; } /* Kleinteile werfen nur nah Schatten */ h.takt = d > 90 ? 0.12 : d > 45 ? 0.06 : 0; h.body.castShadow = d < 60; }
+export function setNaehe(h, d) { const f = d > 26; if (h.isFern !== f) { h.isFern = f; h.body.geometry = f ? h.fern : h.nah; if (!h.wurf) { h.wurf = []; h.group.traverse((o) => { if (o.isMesh && o !== h.body && o.castShadow) h.wurf.push(o); }); } for (const o of h.wurf) o.castShadow = !f; } /* Kleinteile werfen nur nah Schatten */ h.takt = d > 90 ? 0.12 : d > 45 ? 0.06 : 0; h.body.castShadow = d < 60; if (h.scheide) h.scheide.visible = !f; }
 export function tick(h, dt) {
   h.acc += dt; if (h.acc < (h.takt || 0)) return; const d = h.acc; h.acc = 0;
   // Der Mischer schreibt nur geaenderte Werte: vor ihm die unveraenderte Haltung zuruecklegen

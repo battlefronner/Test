@@ -453,7 +453,7 @@ export class WorldScene {
       }
       case 'shadow': { // Ruinenhof, versteckte Kammern, Blutbecken
         for (let i = 0; i < 9; i++) this.ruine(g, x - 24 + (i % 3) * 22, y - 20 + Math.floor(i / 3) * 18, 6 + (i % 3), 1.4, 1.5 + (i % 4) * 1.4, 0x3a3634, i);
-        this.disc(g, x, y + 4, 5.5, 0x3a0606, 0.08); this.disc(g, x, y + 4, 6.4, 0x2a2624, 0.04);
+        this.disc(g, x, y + 4, 5.5, 0x0b0101, 0.08); this.disc(g, x, y + 4, 6.4, 0x0b0a09, 0.04);
         this.house(g, x + 20, y + 18, 12, 10, 1, 0x3a3634, { door: 'w', roofColor: 0x1a1414 });
         return true;
       }

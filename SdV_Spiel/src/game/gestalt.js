@@ -1,7 +1,7 @@
 // Uebersetzt Profile (Fraktion, Rolle, Ruestung, Waffe, Koerperart) in Figuren und Kampfzustaende in Bewegungen.
 // Farben/Silhouetten sind Umsetzungsentscheidungen (10_ART), keine Canon-Aussagen; keine Wappen, keine neuen Wesen.
 import { starr, kriegsmaschine } from './gebein.js';
-import { FIG, makeFigure, geometry, play, setBlut, setNaehe, tick } from './figuren.js';
+import { FIG, makeFigure, geometry, play, setBlut, setNaehe, tick, tragePlatz, ziehe, SCHAFT } from './figuren.js';
 const THREE = window.THREE;
 const hash = (s) => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0) / 4294967296; };
 const SKIN = [0xffffff, 0xf2dccb, 0xe0c0a8, 0xc79a7c, 0xa87c60], HAIR = [0x1c1512, 0x3a2a1c, 0x5c4028, 0x7a5a36, 0x8a8078, 0x2a2220];
@@ -45,7 +45,7 @@ export function maschine(p) {
 export function starrArt(e, p) { const r = e.role || p.name || ''; if (/Skelett/.test(r)) return 'knochen'; if (p.body_kind !== 'construct') return null; if (/Inkasso-Golem/.test(r)) return 'inkasso'; if (/Golem/.test(r)) return /Torwächter/.test(r) ? 'tor' : 'stein'; return /Titan|Mech/.test(r) ? 'titan' : 'blech'; }
 export function makePerson(e, p, look) {
   if (['ballista', 'ram'].includes(p.weapon_id)) return maschine(p, look);
-  const o = optionen(e, p, look), art = starrArt(e, p), h = makeFigure(art ? { ...o, glut: null, hunch: false } : o); if (art) { starr(h, art, art === 'knochen' ? 0x9ad0a0 : o.glut); h.grundblut = 0; return h; } h.grundblut = o.blut; setBlut(h, o.blut); return h;
+  const o = optionen(e, p, look), art = starrArt(e, p), h = makeFigure(art ? { ...o, glut: null, hunch: false } : o); if (art) { starr(h, art, art === 'knochen' ? 0x9ad0a0 : o.glut); h.grundblut = 0; return h; } h.grundblut = o.blut; setBlut(h, o.blut); if (!o.hunch) tragePlatz(h); return h;
 }
 
 const FERN = new Set(['bow', 'crossbow', 'arquebus', 'musket', 'shieldmusket', 'sling', 'ballista']), STANGE = new Set(['spear', 'pike', 'halberd', 'glaive', 'staff']), ZWEI = new Set(['greatsword', 'flamberge', 'hammer']);
@@ -104,9 +104,12 @@ export function bewege(h, f, s, dt, dist) {
   else if (st === 'cast') { if (neu) ober('zauber', { once: true, neu: true, fade: 0.1, dauer: Math.max(0.4, (f.cast && f.cast.spell.cast_s) || 0.6) }); }
   else { akt = false; if (FERN.has(w) && s.kampf && !h.hunch) ober('zielen', { fade: 0.2 }); else if (s.kampf && !geht && !h.hunch) ober(w === 'fists' ? 'kampf' : h.schild ? 'schild' : 'kampf', { fade: 0.28 }); else if (s.kampf && h.schild) ober('schild', { fade: 0.25 }); else ober(bein[0], { rate: bein[1], fade: 0.2 }); }
   h.st0 = st;
+  // Klingen stecken im Frieden an Huefte oder Ruecken, Stangenwaffen stehen aufrecht
+  { const blank = s.kampf || (st !== 'idle' && st !== 'stagger') || s.routine === 'hacken'; h.blank = blank ? 2.5 : Math.max(0, (h.blank || 0) - dt); if (h.platz && !h.steckt) ziehe(h, h.blank > 0); }
   // Schusswaffen im Anschlag nach vorn, sonst getragen
   if (h.weapon && FERN.has(w) && w !== 'bow' && w !== 'sling') { const z = s.kampf && st !== 'reload' ? 1 : 0; h.ziel = (h.ziel || 0) + (z - (h.ziel || 0)) * Math.min(1, dt * 8); if (!h.q0) h.q0 = h.weapon.quaternion.clone(); h.weapon.quaternion.copy(h.q0).multiply(Q.setFromAxisAngle(Z, -h.ziel * Math.PI / 2)); }
   tick(h, dt);
+  if (h.weapon && !h.steckt && !h.isFern && SCHAFT[w] && !h.hunch) schaft(h, h.blank > 0 ? 0 : 1, dt, SCHAFT[w]);
   if (h.schild) trage(h, s.kampf || st === 'block' || st === 'parry' || st === 'windup' || st === 'active' || st === 'recovery' ? 0 : 1, dt);
 }
 const TQ = new THREE.Quaternion(), TG = new THREE.Quaternion(), TS = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 2 - 0.25, 0)), TV = new THREE.Vector3();
@@ -116,6 +119,12 @@ function trage(h, ziel, dt) {
   if (h.trag < 0.01) { S.quaternion.copy(S.userData.q); S.position.copy(S.userData.p); return; }
   h.bones.hl.getWorldQuaternion(TQ).invert(); h.group.getWorldQuaternion(TG); TQ.multiply(TG); TV.set(0.09, 0.13, 0.02).applyQuaternion(TQ); S.position.copy(S.userData.p).lerp(TV, h.trag); S.quaternion.copy(S.userData.q).slerp(TQ.multiply(TS), h.trag);
 }
+/** Stangenwaffe im Frieden: senkrecht neben dem Koerper, unteres Ende ueber dem Boden */
+function schaft(h, ziel, dt, L) {
+  const W = h.weapon; if (!W.userData.q) { W.userData.q = W.quaternion.clone(); W.userData.p = W.position.clone(); h.auf1 = ziel; } h.auf1 += (ziel - h.auf1) * Math.min(1, dt * 7);
+  if (h.auf1 < 0.01) { W.quaternion.copy(W.userData.q); W.position.copy(W.userData.p); return; }
+  h.bones.hr.getWorldQuaternion(TQ).invert(); h.group.getWorldQuaternion(TG); TQ.multiply(TG); TV.set(-0.03, Math.max(0, L * 0.32 - 0.72), 0.02).applyQuaternion(TQ).add(W.userData.p); W.position.copy(W.userData.p).lerp(TV, h.auf1); W.quaternion.copy(W.userData.q).slerp(TQ, h.auf1);
+}
 const Q = new THREE.Quaternion(), Z = new THREE.Vector3(0, 0, 1);
 export const fertig = () => FIG.ready;
 
@@ -124,9 +133,9 @@ export function spielerTeile(armor, ohneKopf) {
   const t = [armor === 'cloth' ? 'm_bauer' : 'm_jaeger']; if (!ohneKopf) t.push('m_kopf', 'm_scheitel', 'm_bart');
   if (['light', 'medium', 'heavy', 'elite', 'shieldheavy', 'berserker_form'].includes(armor)) t.push('m_schulter'); if (['medium', 'heavy', 'elite', 'shieldheavy'].includes(armor)) t.push('m_brust'); if (['heavy', 'elite', 'shieldheavy'].includes(armor)) t.push('m_platte'); return t;
 }
-export function makeSpieler({ armor = 'cloth', weapon, shield, berserk }) {
+export function makeSpieler({ armor = 'cloth', weapon, shield, berserk, steckt }) {
   const h = makeFigure({ form: 'm', teile: spielerTeile(armor), stoff: berserk ? 0x3a0a0a : 0x5a5048, zweit: berserk ? 0x6a0a0a : 0x6a4a34, haut: berserk ? 0xc08a78 : 0xf2dccb, haar: 0x2a1e16, weapon, shield, scale: berserk ? 1.3 : 1, dreck: 0.55, helm: berserk ? null : ['heavy', 'elite', 'shieldheavy'].includes(armor) ? 'huthelm' : null, glut: berserk ? 0xff3a20 : null });
-  h.ohneKopf = geometry(spielerTeile(armor, true), false); h.grundblut = berserk ? 0.5 : 0; return h;
+  h.ohneKopf = geometry(spielerTeile(armor, true), false); h.grundblut = berserk ? 0.5 : 0; if (steckt && tragePlatz(h, true)) { h.steckt = true; h.weaponId = 'fists'; ziehe(h, false); } return h;
 }
 /** Ich-Ansicht: eigener Koerper bleibt sichtbar, nur Kopf und Helm entfallen */
 export function ichAnsicht(h, an) {

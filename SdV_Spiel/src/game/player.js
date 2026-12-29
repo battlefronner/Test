@@ -37,7 +37,7 @@ export class Player {
 
   figur(weapon) {
     const P = this.W.player, berserk = P.transformed === 'blood_berserker';
-    if (FIG.ready) return makeSpieler({ armor: berserk ? 'light' : P.armor, weapon, shield: P.shield, berserk });
+    if (FIG.ready) return makeSpieler({ armor: berserk ? 'light' : P.armor, weapon: weapon === 'fists' && !berserk ? P.weapon : weapon, shield: P.shield, berserk, steckt: weapon === 'fists' && P.weapon !== 'fists' && !berserk });
     return makeHumanoid({ cloth: berserk ? 0x3a0a0a : 0x5a5048, accent: berserk ? 0x6a0a0a : 0x7a5a3a, weapon, shield: P.shield, scale: berserk ? 1.3 : 1 });
   }
 
