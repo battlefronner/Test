@@ -29,7 +29,7 @@ const TUCH = new Map(); const tuch = (c) => { if (!TUCH.has(c)) TUCH.set(c, plan
 const SAMMEL = new Map();
 function sammel(mat) {
   const k = mat && mat.userData && mat.userData.sammel; if (!k) return mat; if (SAMMEL.has(k)) return SAMMEL.get(k);
-  const m = mat.clone(); m.onBeforeCompile = mat.onBeforeCompile; m.color.setRGB(1, 1, 1); m.vertexColors = true; m.userData = { ...mat.userData, sammel: null }; SAMMEL.set(k, m); return m;
+  const m = mat.clone(); m.onBeforeCompile = mat.onBeforeCompile; m.customProgramCacheKey = mat.customProgramCacheKey; /* clone() laesst den Schluessel weg, sonst teilen sich Holz und Mauer einen Shader */ m.color.setRGB(1, 1, 1); m.vertexColors = true; m.userData = { ...mat.userData, sammel: null }; SAMMEL.set(k, m); return m;
 }
 export class Satz {
   constructor() { this.m = new Map(); this.o = new THREE.Object3D(); this.versatz = 0; }
@@ -114,7 +114,7 @@ export function hausDeko(s, o) {
     }
   }
   const f = satteldach(s, w + 0.5, d + 0.5, h, dach, wm);
-  if (R() < 0.8 || o.innen) { const quer = d > w, a = (R() < 0.5 ? -1 : 1) * Math.max(w, d) * 0.28, b = Math.min(w, d) * 0.16; s.box(st, 0.95, f + 1.4, 0.95, quer ? b : a, h + f * 0.55 + 0.6, quer ? a : b); s.box(st, 1.15, 0.2, 1.15, quer ? b : a, h + f * 1.05 + 1.25, quer ? a : b); }
+  if (R() < 0.8 || o.innen) { const quer = d > w, a = (R() < 0.5 ? -1 : 1) * Math.max(w, d) * 0.28, b = Math.min(w, d) * 0.16; o.schlot = [quer ? b : a, h + f * 1.05 + 1.45, quer ? a : b]; s.box(st, 0.95, f + 1.4, 0.95, quer ? b : a, h + f * 0.55 + 0.6, quer ? a : b); s.box(st, 1.15, 0.2, 1.15, quer ? b : a, h + f * 1.05 + 1.25, quer ? a : b); }
   if (offen && !o.stadt) { // Innenraum: Boden, Deckenbalken, Unterzuege
     s.box(pbr(set === 'mauer' || set === 'bruch' ? 'platten' : 'dielen', 0x6a5a48), w - 0.5, 0.1, d - 0.5, 0, 0.03, 0);
     const n = Math.max(2, Math.round(Math.max(w, d) / 3.2)); for (let i = 1; i < n; i++) { const a = -Math.max(w, d) / 2 + i * Math.max(w, d) / n; if (w >= d) s.box(bh, 0.22, 0.26, d - 0.5, a, Math.min(h, 6) - 0.2, 0); else s.box(bh, w - 0.5, 0.26, 0.22, 0, Math.min(h, 6) - 0.2, a); }

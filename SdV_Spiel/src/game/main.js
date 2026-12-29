@@ -774,6 +774,7 @@ class Game {
     ZEIT.value = this.now; this.sky.visible = !ug; this.sky.position.copy(this.camera.position); const dunkel = el < 0.22 || ug || truebe >= 1; this.flammen.update(this.now, px, py, dunkel); this.lampen.update(dt, this.now, px, py, dunkel, w.raum); this.teilchen.update(dt, this.renderer.domElement.height, Math.min(1, hell + 0.12));
     if (this.started && !this.paused && (this.rauchT = (this.rauchT || 0) - dt) < 0) { // Rauch an nahen Feuern, Staub unter schnellen Fuessen
       this.rauchT = 0.22; for (const q of w.flammen) if (!q[4] && (q[3] || 1) > 0.8 && Math.abs(q[0] - px) < 40 && Math.abs(q[2] - py) < 40) this.teilchen.rauch(q[0], q[1] + 0.9, -q[2]);
+      if (!ug) { let n = 0; for (const z of w.stadt.zellen.values()) if (z.nah && z.nah.visible) for (const h of z.list) if (h.schlot && n < 9 && Math.random() < 0.4 && Math.abs(h.x - px) < 90 && Math.abs(h.y - py) < 90) { this.teilchen.schlot(h.schlot[0], h.schlot[1], -h.schlot[2]); n++; } } /* Rauch aus den Schornsteinen */
       const pl = this.player; if (wetter !== 'rain' && !ug && !w.raum && (pl.v || 0) > 4.5 && pl.z - pl.groundAt(px, py) < 0.05) this.teilchen.staub(px, pl.z, -py, pl.mounted ? 4 : 2, pl.mounted ? 1.7 : 1);
     }
     void hourOf;

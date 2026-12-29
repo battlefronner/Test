@@ -48,24 +48,28 @@ export function bodenMaterial() {
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 erde; varying vec2 vErde; varying vec3 vW; varying float vHang;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvErde=erde; vW=position; vHang=1.0-normal.y;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tS,tP,tF,tL,nS,nP; uniform float uNass; varying vec2 vErde; varying vec3 vW; varying float vHang; vec4 gG; float gN;\n' + NOISE)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tS,tP,tF,tL,nS,nP; uniform float uNass; varying vec2 vErde; varying vec3 vW; varying float vHang; vec4 gG; float gN, gD, pf;\n' + NOISE)
       .replace('#include <map_fragment>', `
         vec2 w = vW.xz; float a = n2(w*0.045), b = n2(w*0.21+9.0), c = n2(w*0.9);
         float stadt = smoothstep(0.35,0.65,vErde.x + (b-0.5)*0.5);
         float wald = smoothstep(0.52,0.68, a*0.75 + b*0.25) * (1.0-stadt);
         float fels = smoothstep(0.16,0.30, vHang + (b-0.5)*0.10);
         float matsch = clamp(smoothstep(0.55,0.72, n2(w*0.075+31.0)*0.7 + b*0.3), 0.0, 1.0);
-        float pfl = stadt * smoothstep(0.22,0.42, n2(w*0.06+5.0)*0.6+b*0.4); matsch = max(matsch, stadt*(1.0-pfl));
+        float pfl = stadt * smoothstep(0.40,0.56, n2(w*0.041+5.0)*0.55+b*0.33+c*0.12); float dreh = smoothstep(0.47,0.53, n2(w*0.024+17.0)+(b-0.5)*0.06); gD = dreh; // Pflaster liegt in Feldern mit wechselnder Richtung, dazwischen festgetretener Lehm
+        float lehm = stadt*(1.0-pfl); matsch = max(matsch, stadt*(1.0-pfl));
         vec4 g = mix(texture2D(map, w/3.1), texture2D(map, w.yx/11.3), 0.4); g.rgb *= mix(vec3(0.21,0.27,0.13), vec3(0.42,0.38,0.22), a)*(1.0 - vErde.y*vec3(-0.15,0.06,0.3));
         g = mix(g, texture2D(tL, w/3.4)*0.9, wald*0.85);
         g = mix(g, mix(texture2D(tS, w/3.2), texture2D(tS, w.yx/9.0), 0.35)*1.15, matsch*0.92);
-        g = mix(g, texture2D(tP, w/1.9)*mix(0.34,0.54,b)*vec4(mix(vec3(0.86,0.9,1.0),vec3(1.0,0.95,0.88),n2(w*0.031+3.0)),1.0), pfl);
+        { float kraut = smoothstep(0.60,0.76, n2(w*0.33+40.0)*0.6+c*0.4)*lehm; vec3 er = texture2D(tS, w/2.3).rgb*mix(vec3(0.86,0.74,0.60),vec3(1.05,0.96,0.84),b); g.rgb = mix(g.rgb, er*(0.62+0.34*a), lehm*0.85); g.rgb = mix(g.rgb, texture2D(map, w/2.1).rgb*vec3(0.24,0.29,0.13), kraut*0.8); }
+        pf = stadt*smoothstep(0.80,0.84, n2(w*0.31+60.0)*0.8+b*0.12+c*0.08)*(1.0-fels);
+        g = mix(g, mix(texture2D(tP, w/1.9), texture2D(tP, w.yx/2.05), dreh)*mix(0.30,0.52,b)*mix(1.0,0.62,smoothstep(0.55,0.8,n2(w*0.11+77.0)))*vec4(mix(vec3(0.86,0.9,1.0),vec3(1.0,0.95,0.88),n2(w*0.031+3.0)),1.0), pfl);
         g = mix(g, mix(texture2D(tF, w/6.0), texture2D(tF, vec2(w.x+w.y, vW.y*1.5)/7.0), 0.5)*0.8, fels);
-        g.rgb *= 0.82 + 0.36*n2(w*0.013); gG = vec4(matsch,pfl,fels,wald); gN = c; g.rgb *= 1.0 - 0.32*uNass; diffuseColor *= g;`)
+        g.rgb *= 0.82 + 0.36*n2(w*0.013); g.rgb *= 1.0-0.55*pf; gG = vec4(matsch,pfl,fels,wald); gN = c; g.rgb *= 1.0 - 0.32*uNass; diffuseColor *= g;`)
       .replace('#include <normal_fragment_maps>', `
-        vec3 mN = mix(texture2D(normalMap, vW.xz/3.1).xyz, texture2D(nS, vW.xz/3.2).xyz, gG.x); mN = mix(mN, texture2D(nP, vW.xz/1.9).xyz, gG.y); mN = mN*2.0-1.0; mN.xy *= 1.25;
+        vec3 mN = mix(texture2D(normalMap, vW.xz/3.1).xyz, texture2D(nS, vW.xz/3.2).xyz, gG.x); mN = mix(mN, mix(texture2D(nP, vW.xz/1.9).xyz, texture2D(nP, vW.zx/2.05).yxz, gD), gG.y); mN = mN*2.0-1.0; mN.xy *= 1.25*(1.0-0.94*pf);
         normal = perturbNormal2Arb(-vViewPosition, normal, mN, faceDirection);`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.97, 0.86, gG.y); roughnessFactor = mix(roughnessFactor, mix(0.35,0.12,smoothstep(0.45,0.7,gN)*max(gG.x,gG.y)), uNass*max(gG.x,gG.y*0.8));');
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.97, 0.86, gG.y); roughnessFactor = mix(roughnessFactor, mix(0.35,0.12,smoothstep(0.45,0.7,gN)*max(gG.x,gG.y)), uNass*max(gG.x,gG.y*0.8)); roughnessFactor = mix(roughnessFactor, 0.09, pf);')
+      .replace('#include <output_fragment>', '#ifdef USE_FOG\n{ float fr = 0.08+0.92*pow(1.0-clamp(dot(normalize(vViewPosition),normal),0.0,1.0),3.0); outgoingLight = mix(outgoingLight, fogColor*vec3(0.98,0.93,0.86), pf*fr*0.8); }\n#endif\n#include <output_fragment>'); // Pfuetzen spiegeln den Himmel
     s.fragmentShader = s.fragmentShader.replace('perturbNormal2Arb(-vViewPosition, normal, mN, faceDirection)', 'bodenN(-vViewPosition, normal, mN, vW.xz)').replace('void main() {', `vec3 bodenN(vec3 p, vec3 n, vec3 m, vec2 uv){ vec3 q0=dFdx(p),q1=dFdy(p); vec2 s0=dFdx(uv),s1=dFdy(uv); vec3 q1p=cross(q1,n),q0p=cross(n,q0); vec3 T=q1p*s0.x+q0p*s1.x, B=q1p*s0.y+q0p*s1.y; float d=max(dot(T,T),dot(B,B)); float k = d==0.0?0.0:inversesqrt(d); return normalize(T*(m.x*k)+B*(m.y*k)+n*m.z); }\nvoid main() {`);
   };
   return m;
