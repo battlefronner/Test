@@ -3,7 +3,8 @@
 // vereinfachter Aufbau fuer alle uebrigen Orte. Oberflaechen und Einrichtung: CC0-Quellen, siehe assets/QUELLEN.md.
 const THREE = window.THREE;
 import { tuchOrt, torhaus, turm, STIL, wahrzeichen } from './wahrzeichen.js';
-import { plaetze } from './platz.js';
+import { plaetze, TEIL } from './platz.js';
+import { wegrand } from './wegrand.js';
 import { hallen } from './hallen.js';
 import { pbr, setFor } from './material.js';
 import { Satz, Einrichtung, hausDeko, zinnen, marktstand, zelt, FENSTER, FENSTER_INNEN, wehr, ruinenwand, kessel, amboss, esse, zelle, grabstein, fels } from './bau.js';
@@ -37,7 +38,7 @@ export function mat(color, rough = 0.92, role = null) {
 }
 
 // Einrichtung der begehbaren Haeuser je Ort, in Baureihenfolge; ohne Eintrag: Wohnhaus
-const NUTZUNG = { west_gate: ['wache'], miliz_hq: ['lager', 'kaserne', 'schmiede', 'lager', 'lazarett', 'rat'], merc_hq: ['schank'], prison: ['wache'], harbor: ['lager', 'lager', 'lager'], conclave: ['rat'], castle: ['kaserne', 'thron'], order: ['kirche', 'lazarett'], court: ['rat'], guard: ['kaserne', 'kaserne'], arkaneum: ['bibliothek'], aetherdom: ['kirche'], library: ['bibliothek'], machine: ['schmiede'], graf: ['thron', 'wache'], durnach: ['schank'], forge: ['schmiede'], crypt: ['gruft'] };
+const NUTZUNG = { west_gate: ['wache'], miliz_hq: ['lager', 'kaserne', 'schmiede', 'lager', 'lazarett', 'rat'], merc_hq: ['schank'], prison: ['wache'], harbor: ['lager', 'lager', 'lager'], conclave: ['rat'], castle: ['kaserne', 'thron'], order: ['kirche', 'lazarett'], court: ['rat'], guard: ['kaserne', 'kaserne'], arkaneum: ['bibliothek'], aetherdom: ['kirche'], library: ['bibliothek'], machine: ['schmiede'], graf: ['thron', 'wache'], west_farm: ['wohn', 'lager'], durnach: ['schank'], forge: ['schmiede'], crypt: ['gruft'] };
 
 export class WorldScene {
   constructor(D, terrain, renderer) {
@@ -181,6 +182,7 @@ export class WorldScene {
     this.wild = (x, y, pad = 0) => { if (!this.T.inside(x, y) || inC(x, y)) return false; for (const l of D.locations) if (Math.hypot(l.x_m - x, l.y_m - y) < 75 + pad) return false;
       for (const [a, b] of roads) { const dx = b.x_m - a.x_m, dy = b.y_m - a.y_m, t = Math.max(0, Math.min(1, ((x - a.x_m) * dx + (y - a.y_m) * dy) / (dx * dx + dy * dy))); if (Math.hypot(x - a.x_m - t * dx, y - a.y_m - t * dy) < 7 + pad) return false; } return true; };
     this.innenstadt = inC;
+    { const frei = this.wild, S = this.wegstellen = wegrand(this, D, frei); this.wild = (x, y, pad = 0) => frei(x, y, pad) && !S.some((s) => Math.abs(s[0] - x) < s[2] && Math.abs(s[1] - y) < s[2]); }
     // Gras auch an Orten ausserhalb der Stadt, aber nicht auf Hoefen, Wegen oder in Haeusern
     this.grasOrt = (x, y) => { if (!this.T.inside(x, y) || inC(x, y)) return false; for (const l of D.locations) if (/village|hq|farm|camp/.test(l.type) && Math.abs(l.x_m - x) < 48 && Math.abs(l.y_m - y) < 48) return false; for (const [a, b] of roads) { const dx = b.x_m - a.x_m, dy = b.y_m - a.y_m, t = Math.max(0, Math.min(1, ((x - a.x_m) * dx + (y - a.y_m) * dy) / (dx * dx + dy * dy))); if (Math.hypot(x - a.x_m - t * dx, y - a.y_m - t * dy) < 4) return false; } for (const c of this.cells(x, x, y, y)) if (x > c.minX - 0.2 && x < c.maxX + 0.2 && y > c.minY - 0.2 && y < c.maxY + 0.2) return false; return true; };
     const wood = D.locationById.get('wood'), trees = [], rocks = [];
@@ -256,12 +258,12 @@ export class WorldScene {
       case 'west_farm': {
         for (let i = 0; i < 6; i++) this.addBox(g, x - 30 + i * 12, y - 25, 10, 30, 0.25, [0x6b6030, 0x4f5a2a, 0x5a4a30][i % 3], { solid: false, role: 'field' });
         this.house(g, x - 20, y + 18, 12, 9, 1, 0x7a6a55, { door: 's' });
-        this.addBox(g, x + 25, y + 15, 14, 10, 4, wood);
+        this.house(g, x + 14, y + 27, 14, 10, 1, 0x5a4028, { door: 's' }); // Scheune
         const fx = this.D.fixtureById.get('q01_supply_crate');
         const cx = x + fx.position_offset_m[0], cy = y + fx.position_offset_m[1];
         this.fixtures.q01_supply_crate = { x: cx, y: cy };
-        this.addBox(g, cx, cy, 1.4, 1.0, 0.9, 0x7a5530, { solid: false });
-        this.addBox(g, cx + 1.6, cy - 0.5, 1.2, 1.6, 0.5, 0x4a3420, { solid: false }); // umgestuerzter Karren
+        /* Umgestuerzter Karren neben der Lieferung */
+        this.form(g, cx + 2.4, cy + 0.6, 0, 0, 0, (z) => { const s = new Satz(); TEIL.karren[2](s, () => {}, () => 0.9); const K = new THREE.Matrix4().makeRotationZ(1.75).setPosition(0.1, 0.62, 0); for (const [m, l] of [...s.m].slice(0, -1)) for (const [q, a] of l) z.roh(q, m, a.premultiply(K)); }); /* ohne Ladung (letztes Material) */
         this.interactables.push({ id: 'q01_supply_crate', kind: 'fixture', x: cx, y: cy, h: this.T.height(cx, cy) + 0.6, label: 'Lieferung untersuchen', data: { object: 'q01_supply_crate', location: 'west_farm' } });
         break;
       }

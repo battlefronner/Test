@@ -106,7 +106,6 @@ export function dialogueOptions(D, W, npc, ctx) {
   }
   for (const o of reportable(W, npc, loc)) opts.push({ kind: 'sysreport', order: o.id, label: 'Berichten: ' + o.title });
   const sys = offerSystemic(D, W, npc, loc);
-  if (sys) opts.push({ kind: 'sysoffer', order: sys.id, title: sys.title, label: 'Arbeit: ' + sys.title + ' (' + sys.copper + ' Kupfer)', text: sys.text });
   // 2) Aktive Schritte: Abgabedialoge und Entscheidungen
   for (const q of D.quests) {
     const step = currentStep(D, W, q.id);
@@ -140,6 +139,7 @@ export function dialogueOptions(D, W, npc, ctx) {
   if (W.quests.Q01 && W.quests.Q01.status === ST.ACTIVE && (W.quests.Q01.data.crateInspected) && !W.flags.q01_recovery_requested && ['Milizsoldat', 'Miliz-Hauptmann'].includes(npc.role)) {
     opts.push({ kind: 'q01_recovery', label: 'Vor den Toren: Bergungstrupp zum Westhof anfordern' });
   }
+  if (sys) opts.push({ kind: 'sysoffer', order: sys.id, title: sys.title, label: 'Arbeit: ' + sys.title + ' (' + sys.copper + ' Kupfer)', text: sys.text });
   // 3) Wissen (Fakten nur, wenn ein zugehoeriger Auftrag aktiv ist; Quelle/Ort/Zeit werden festgehalten)
   for (const f of D.raw.dialogue_facts.facts) {
     if (f.role !== npc.role || f.location !== loc || knows(W, f.id)) continue;
@@ -225,6 +225,9 @@ const COND_TEXT = {
 function choiceLabel(cid, o) { return (CHOICE_LABELS[cid] || {})[o.id] || o.id; }
 function conditionText(cid, o) { return (COND_TEXT[cid] || {})[o.id] || o.condition || 'Voraussetzung fehlt'; }
 
+/** Antwort auf einen Gespraechsschritt: der Auftragstext selbst, wenn das Gespraech ihn erst eroeffnet (Q01 ist von Anfang an aktiv) */
+const antwort = (D, W, q, vor) => (vor && /_offer$/.test(vor.args.node || '') && q.offer_dialogue) || 'Verstanden.';
+const naechster = (D, W, q) => { const s = currentStep(D, W, q.id); return s ? s.objective : null; };
 // Fuehrt eine Dialogoption aus. Gibt { text, close, open } zurueck.
 export function chooseDialogue(D, W, npc, opt, ctx) {
   npc = speakAs(W, npc);
@@ -241,15 +244,16 @@ export function chooseDialogue(D, W, npc, opt, ctx) {
       return { text: ok ? (q.completion_dialogue || 'Gut gemacht.') : 'Schon erledigt.' };
     }
     case 'report': {
+      const vor = currentStep(D, W, opt.quest);
       const ok = questEvent(D, W, { type: 'dialogue_complete', role: npc.role, node: opt.node, location: loc, id: 'dlg:' + opt.node + ':' + (W.flags.invasion_count || 0) });
       const q = D.questById.get(opt.quest);
-      return { text: ok ? (W.quests[q.id].status === ST.DONE && q.completion_dialogue ? q.completion_dialogue : 'Verstanden.') : 'Dazu gibt es nichts zu berichten.' };
+      return { text: ok ? (W.quests[q.id].status === ST.DONE && q.completion_dialogue ? q.completion_dialogue : antwort(D, W, q, vor)) : 'Dazu gibt es nichts zu berichten.', weiter: ok ? naechster(D, W, q) : null };
     }
     case 'choice': {
       if (opt.disabled) return { text: opt.reason };
       const ok = questEvent(D, W, { type: 'choice', choice: opt.choice, option: opt.option, location: loc, id: 'choice:' + opt.choice });
       const q = D.questById.get(opt.quest);
-      return { text: ok ? (W.quests[q.id].status === ST.DONE && q.completion_dialogue ? q.completion_dialogue : 'Entschieden.') : 'Das geht jetzt nicht.' };
+      return { text: ok ? (W.quests[q.id].status === ST.DONE && q.completion_dialogue ? q.completion_dialogue : 'Entschieden.') : 'Das geht jetzt nicht.', weiter: ok ? naechster(D, W, q) : null };
     }
     case 'fact': {
       const f = D.factById.get(opt.fact);

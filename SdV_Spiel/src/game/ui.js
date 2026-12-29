@@ -66,7 +66,7 @@ export class UI {
     const spell = this.g.player.zauber().length ? D.spellById.get(this.g.player.zauber()[this.g.player.spellIndex % this.g.player.zauber().length]).name : '–';
     $('#info').innerHTML = (this.g.battle ? '<span class="bad">Schlacht: ' + ['att', 'b'].map((s) => Object.values(this.g.battle[s].roster).reduce((x, y) => x + y, 0) + (this.g.battle.local ? this.g.battle.local[s].length : 0)).join(' gegen ') + '</span><br>' : '') + (this.g.player.lock ? 'Ziel: ' + esc(this.g.player.lock.e.role) + ' ' + Math.round(this.g.player.lock.f.hp) + '<br>' : '') + (P.disguise ? 'Verkleidet: ' + esc((D.factionById.get(P.disguise) || {}).name) + '<br>' : '') + (hasMount(W) ? 'Reittier (' + this.t('KeyG') + ')<br>' : '') + esc(w.name) + (f.durability < 60 ? ' <span class="bad">(Zustand ' + Math.round(f.durability) + ' %)</span>' : '') + (w.kind === 'ranged' ? (f.loaded ? ' (geladen)' : ' (leer – ' + this.t('KeyR') + ')') + ' · Munition ' + (P.inventory[w.ammo_id] || 0) : '') +
       '<br>Zauber: ' + esc(spell) + ' · ' + money(P.cash) + ' · Stufe ' + P.level + (P.learnPoints ? ' · ' + P.learnPoints + ' LP' : '') +
-      (P.injuries.length ? '<br><span class="bad">Verletzt</span>' : '') + (P.escort ? '<br>Geleit aktiv' : '') + ((this.g.detect || 0) > 1 || this.g.player.crouch ? '<br>' + ((this.g.detect || 0) >= 100 ? '<span class="bad">Entdeckt</span>' : 'Entdeckung ' + Math.round(this.g.detect || 0) + ' %') : '') + (this.g.siegeInfo ? '<br><span class="bad">Eroberung – ' + this.g.siegeInfo + '</span>' : '') + (P.faction ? '<br>' + esc((this.D.factionById.get(P.faction) || {}).name) + ' · ' + ['', 'Anwärter', 'Mitglied', 'Veteran', 'Offizier', 'Oberhaupt'][P.rank || 0] : '') + (() => { const L = W.locations[P.location]; const b = L ? bounty(W, L.controller) : 0; return b ? '<br><span class="bad">Gesucht: ' + b + ' K Bußgeld</span>' : ''; })();
+      (P.injuries.length ? '<br><span class="bad">Verletzt</span>' : '') + (P.escort ? '<br>Geleit aktiv' : '') + (this.g.player.crouch || (this.g.heimlich && (this.g.detect || 0) > 1) ? '<br>' + ((this.g.detect || 0) >= 100 ? '<span class="bad">Entdeckt</span>' : 'Entdeckung ' + Math.round(this.g.detect || 0) + ' %') : '') + (this.g.siegeInfo ? '<br><span class="bad">Eroberung – ' + this.g.siegeInfo + '</span>' : '') + (P.faction ? '<br>' + esc((this.D.factionById.get(P.faction) || {}).name) + ' · ' + ['', 'Anwärter', 'Mitglied', 'Veteran', 'Offizier', 'Oberhaupt'][P.rank || 0] : '') + (() => { const L = W.locations[P.location]; const b = L ? bounty(W, L.controller) : 0; return b ? '<br><span class="bad">Gesucht: ' + b + ' K Bußgeld</span>' : ''; })();
     { const t = this.g.questTarget(); if (t) { const d = Math.hypot(t.x - f.x, t.y - f.y); $('#objective').innerHTML += '<div class="weit">◆ ' + (d < 1000 ? Math.round(d / 5) * 5 + ' m' : (d / 1000).toFixed(1).replace('.', ',') + ' km') + (t.ort ? ' · ' + esc(t.ort) : '') + '</div>'; } this.marke(t); }
     this.vorrat(); this.gefahr();
     this.compass();
@@ -151,11 +151,11 @@ export class UI {
     const ctx = { location: W.player.location };
     this.g.dialogOpen = true; this.g.dialogWith = e.id;
     const fac = (D.factionById.get(e.faction) || {}).name || '';
-    const render = (speech) => {
+    const render = (speech, weiter) => {
       const opts = dialogueOptions(D, W, npc, ctx);
       this.opts = opts;
       this.rede(actor, '<h2>' + esc(e.role) + '</h2><div class="dim">' + esc(fac) + (e.unique ? ' · einzigartige Figur' : '') + '</div>' +
-        '<div class="speech">' + esc(speech || D.raw.dialogue_facts.generic_dialogue.greeting) + '</div><div class="opts">' +
+        '<div class="speech">' + esc(speech || D.raw.dialogue_facts.generic_dialogue.greeting) + '</div>' + (weiter ? '<div class="dim">◆ ' + esc(weiter) + '</div>' : '') + '<div class="opts">' +
         opts.map((o, i) => '<button data-a="' + i + '"' + (o.disabled ? ' title="' + esc(o.reason) + '"' : '') + '>' + (i + 1) + '. ' + esc(o.label) + (o.disabled ? ' <span class="dim">– ' + esc(o.reason) + '</span>' : '') + '</button>').join('') + '</div>',
         (a) => pick(Number(a)));
       this.g.dialogOpen = true;
@@ -182,7 +182,7 @@ export class UI {
       if (r.open === 'teach') return this.teach(actor);
       if (r.open === 'property') return this.property(actor);
       if (r.close) { this.close(); if (r.text) this.notify(r.text); return; }
-      render(r.text);
+      render(r.text, r.weiter);
     };
     this.dialogueKey = (n) => { if (this.opts && this.g.dialogOpen) pick(n - 1); };
     render(intro);
