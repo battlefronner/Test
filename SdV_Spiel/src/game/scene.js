@@ -101,7 +101,7 @@ export class WorldScene {
     const u = group.userData, art = (NUTZUNG[u.id] || [])[u.n || 0] || 'wohn', saat = Math.round(x * 3 + y * 7); u.n = (u.n || 0) + 1;
     this.satz(group, x, y, (s, px, pz) => { const z = new Satz(); hausDeko(z, { w, d, floors, wand: color, dach: roofColor, tuer: door, offen: open, seed: saat, innen: true, kirche, walm: !kirche && saat % 3 === 0 ? 0.6 : 1, blind: art === 'gruft' }); s.uebernehme(z, px, g0, pz); });
     this.raeume.push({ minX: x - w / 2, maxX: x + w / 2, minY: y - d / 2, maxY: y + d / 2, bottom: g0 - 1, top: g0 + h + 3, x, y, w, d, h, g0, art, door, saat, ort: u.id });
-    moebliere(this, group, { x, y, w, d, h, g0, art, door, saat });
+    moebliere(this, group, { x, y, w, d, h, g0, art, door, saat, ort: u.id });
     // Lampe neben der Tuer
     const [nx, ny] = { n: [0, 1], s: [0, -1], e: [1, 0], w: [-1, 0] }[door], lx = x + nx * (w / 2 + 0.55) + ny * 1.3, ly = y + ny * (d / 2 + 0.55) + nx * 1.3;
     this.fackel(group, lx, ly, g0 + 2.1);
