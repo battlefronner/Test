@@ -8,7 +8,7 @@ import { wegrand } from './wegrand.js';
 import { hallen } from './hallen.js';
 import { pbr, setFor } from './material.js';
 import { Satz, Einrichtung, hausDeko, zinnen, marktstand, zelt, FENSTER, FENSTER_INNEN, wehr, ruinenwand, kessel, amboss, esse, zelle, grabstein, fels } from './bau.js';
-import { hoehenfeld, gelaende, weg, wegMaterial, wasser, tanne, tannenkarten, kahl, nadelMaterial, rindenMaterial, grasMaterial, grasBueschel } from './natur.js';
+import { hoehenfeld, gelaende, weg, wegMaterial, wasser, tanne, tannenkarten, kahl, nadelMaterial, rindenMaterial, grasMaterial, grasBueschel, laub, laubMaterial, krautMaterial, krautKarten, acker } from './natur.js';
 import { Stadt, schiff } from './stadt.js';
 import { gruende, hausKoerper, trittHoehe } from './wohnung.js';
 import { MASSE, moebliere } from './moebel.js';
@@ -44,7 +44,7 @@ export class WorldScene {
   constructor(D, terrain, renderer) {
     this.D = D; this.T = terrain;
     this.scene = new THREE.Scene();
-    this.colliders = [];      // {minX,maxX,minY,maxY,top,bottom} in Weltkoordinaten
+    this.colliders = []; this.felder = [];      // {minX,maxX,minY,maxY,top,bottom} in Weltkoordinaten
     this.groups = [];          // {group, x, y, r}
     this.interactables = [];   // {id, kind, x, y, h, label, data}
     this.stations = [];        // Q02-Stationen im Miliz-HQ
@@ -184,7 +184,20 @@ export class WorldScene {
     this.innenstadt = inC;
     { const frei = this.wild, S = this.wegstellen = wegrand(this, D, frei); this.wild = (x, y, pad = 0) => frei(x, y, pad) && !S.some((s) => Math.abs(s[0] - x) < s[2] && Math.abs(s[1] - y) < s[2]); }
     // Gras auch an Orten ausserhalb der Stadt, aber nicht auf Hoefen, Wegen oder in Haeusern
-    this.grasOrt = (x, y) => { if (!this.T.inside(x, y) || inC(x, y)) return false; for (const l of D.locations) if (/village|hq|farm|camp/.test(l.type) && Math.abs(l.x_m - x) < 48 && Math.abs(l.y_m - y) < 48) return false; for (const [a, b] of roads) { const dx = b.x_m - a.x_m, dy = b.y_m - a.y_m, t = Math.max(0, Math.min(1, ((x - a.x_m) * dx + (y - a.y_m) * dy) / (dx * dx + dy * dy))); if (Math.hypot(x - a.x_m - t * dx, y - a.y_m - t * dy) < 4) return false; } for (const c of this.cells(x, x, y, y)) if (x > c.minX - 0.2 && x < c.maxX + 0.2 && y > c.minY - 0.2 && y < c.maxY + 0.2) return false; return true; };
+    // Je Kachel von 16 m nur die Orte, Wege und Felder pruefen, die sie beruehren koennen
+    const kachel = new Map(), K = 16, nahe = (x, y) => {
+      const i = Math.floor(x / K), j = Math.floor(y / K), k = i * 4096 + j; let q = kachel.get(k); if (q) return q; const mx = (i + 0.5) * K, my = (j + 0.5) * K, r = K * 0.71;
+      q = { l: D.locations.filter((l) => /village|hq|farm|camp/.test(l.type) && Math.hypot(l.x_m - mx, l.y_m - my) < 58 + r), f: this.felder.filter((f) => Math.abs(f[0] - mx) < f[2] + K && Math.abs(f[1] - my) < f[3] + K), w: [] };
+      for (const [a, b] of roads) { const dx = b.x_m - a.x_m, dy = b.y_m - a.y_m, n = dx * dx + dy * dy, t = Math.max(0, Math.min(1, ((mx - a.x_m) * dx + (my - a.y_m) * dy) / n)); if (Math.hypot(mx - a.x_m - t * dx, my - a.y_m - t * dy) < 5 + r) q.w.push([a.x_m, a.y_m, dx, dy, n]); }
+      kachel.set(k, q); return q;
+    };
+    this.grasOrt = (x, y) => {
+      const q = nahe(x, y); if (!this.T.inside(x, y) || inC(x, y)) return false;
+      for (const f of q.f) if (Math.abs(f[0] - x) < f[2] && Math.abs(f[1] - y) < f[3]) return false;
+      for (const l of q.l) if (Math.hypot(l.x_m - x, l.y_m - y) < 50 + 7 * Math.sin(x * 0.13 + y * 0.09)) return false;
+      if (q.w.length) { const rand = 3.4 + 0.75 * (Math.sin(x * 0.9 + y * 0.4) + Math.sin(y * 1.3 - x * 0.6)); for (const [ax, ay, dx, dy, n] of q.w) { const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / n)); if (Math.hypot(x - ax - t * dx, y - ay - t * dy) < rand) return false; } }
+      for (const c of this.cells(x, x, y, y)) if (x > c.minX - 0.2 && x < c.maxX + 0.2 && y > c.minY - 0.2 && y < c.maxY + 0.2) return false; return true;
+    };
     const wood = D.locationById.get('wood'), trees = [], rocks = [];
     for (let i = 0; i < 9000 && trees.length < 2600; i++) { const near = i % 3 === 0, x = near ? wood.x_m + (R() - 0.5) * 900 : R() * 8000, y = near ? wood.y_m + (R() - 0.5) * 900 : R() * 8000; if (this.wild(x, y, 3) && (y > 2000 || R() < 0.25)) trees.push([x, y, 0.7 + R() * 0.8, R() * 6]); }
     for (let i = 0; i < 1500 && rocks.length < 500; i++) { const x = R() * 8000, y = R() * 8000; if (this.wild(x, y, 0)) rocks.push([x, y, 0.4 + R() * 1.4, R() * 6]); }
@@ -205,18 +218,21 @@ export class WorldScene {
     // Gras folgt dem Spieler rasterweise: nah dichte Bueschel, dahinter ein Ring aus wenigen breiten Halmen
     const M = grasMaterial(), mk = (g, n) => { const o = new THREE.InstancedMesh(g, M, n); o.setColorAt(0, new THREE.Color(1, 1, 1)); o.frustumCulled = false; o.receiveShadow = true; o.count = 0; this.scene.add(o); return o; };
     this.grass = mk(grasBueschel(3, 0.78, 0.46), 16000); this.grasFern = mk(grasBueschel(2, 1.5, 0.52), 8000);
+    this.kraeuter = [[0, 0.55, 0.66], [1, 0.5, 0.55], [2, 0.9, 0.95], [3, 0.9, 0.55]].map(([a, b, h]) => { const o = new THREE.InstancedMesh(krautKarten(a, b, h), krautMaterial(), 1500); o.setColorAt(0, new THREE.Color(1, 1, 1)); o.frustumCulled = false; o.receiveShadow = true; o.count = 0; this.scene.add(o); return o; });
   }
   /** Baeume in drei Feinheiten: Zellen von 125 m (nah voll, dann ausgeduennt), jenseits davon Bloecke von 500 m mit Karten statt Zweigen */
   baumfeld(place) {
-    const o = new THREE.Object3D(), v3 = new THREE.Vector3(), rinde = rindenMaterial(), nadel = nadelMaterial(), karten = tannenkarten(), formen = [0, 1, 2].map((v) => ({ T: tanne(v + 2), M: tanne(v + 2, true), K: kahl(v + 5), L: kahl(v + 5, 4), F: kahl(v + 5, 3) }));
+    const o = new THREE.Object3D(), v3 = new THREE.Vector3(), rinde = rindenMaterial(), nadel = nadelMaterial(), karten = tannenkarten(), formen = [0, 1, 2].map((v) => ({ T: tanne(v + 2), M: tanne(v + 2, true), K: kahl(v + 5), L: kahl(v + 5, 4), F: kahl(v + 5, 3), B: [laub(v + 5, 0), laub(v + 5, 1), laub(v + 5, 2)] }));
     const teile = (geo, kugel) => { const g = new THREE.BufferGeometry(); g.setIndex(geo.index); for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]); g.boundingSphere = kugel; return g; }; // gleiche Puffer, eigene Huellkugel
     const netz = (geos, m, l, hoch = null) => { const box = new THREE.Box3(), kugel = new THREE.Sphere(), im = new THREE.InstancedMesh(geos[0], m, l.length); l.forEach((e, i) => { place(o, e); if (hoch) o.scale.multiplyScalar(hoch(e)); o.updateMatrix(); im.setMatrixAt(i, o.matrix); box.expandByPoint(v3.copy(o.position)); }); box.getBoundingSphere(kugel); kugel.radius += 16; const G = geos.map((g) => teile(g, kugel)); im.geometry = G[0]; im.userData.stufen = G; im.castShadow = im.receiveShadow = true; im.visible = false; this.scene.add(im); return im; };
     const fach = (l, w) => { const M = new Map(); for (const e of l) { const k = Math.floor(e[0] / w) * 4096 + Math.floor(e[1] / w); if (!M.has(k)) M.set(k, []); M.get(k).push(e); } return M; };
     const kugelVon = (N) => { const s = new THREE.Sphere().copy(N[0].geometry.boundingSphere); for (const n of N) s.union(n.geometry.boundingSphere); return s; };
-    this.baeume.forEach((t, i) => { t[5] = i % 3; }); this.forst = [];
+    // Laubbaeume in eigenen Bestaenden (gleiche Standorte und Hindernisse wie bisher); 0 Tanne, 1 kahl, 2 Laub
+    const HERBST = [[1.05, 1.0, 0.62], [1.25, 0.92, 0.42], [1.2, 0.66, 0.34], [0.82, 0.98, 0.62], [0.95, 0.8, 0.5]]; this.baeume.forEach((t, i) => { t[5] = i % 3; if (!t[4] && Math.sin(t[0] * 0.0071 + 1.3) + Math.sin(t[1] * 0.0083 + t[0] * 0.003) + ((i * 7) % 10) * 0.09 > 0.62) t[4] = 2; }); this.forst = [];
+    const blatt = laubMaterial(), toen = (im, l) => { l.forEach((t) => { const q = Math.abs(Math.round(t[0] * 13 + t[1] * 7)), f = HERBST[q % 5], k = 0.8 + (q % 11) * 0.035; im.setColorAt(im.userData.n = (im.userData.n === undefined ? 0 : im.userData.n + 1), farbe.setRGB(f[0] * k, f[1] * k, f[2] * k)); }); return im; }, farbe = new THREE.Color();
     for (const B of fach(this.baeume, 500).values()) {
-      const zellen = []; for (const l of fach(B, 125).values()) { const N = []; for (let v = 0; v < 3; v++) { const F = formen[v], n = l.filter((t) => t[5] === v && !t[4]), b = l.filter((t) => t[5] === v && t[4]); if (n.length) N.push(netz([F.T.krone, F.M.krone], nadel, n), netz([F.T.stamm, F.M.stamm], rinde, n)); if (b.length) N.push(netz([F.K, F.L], rinde, b)); } zellen.push({ N, k: kugelVon(N) }); }
-      const fern = [], n = B.filter((t) => !t[4]); if (n.length) fern.push(netz([karten], nadelMaterial(true), n, (e) => formen[e[5]].T.H)); for (let v = 0; v < 3; v++) { const b = B.filter((t) => t[4] && t[5] === v); if (b.length) fern.push(netz([formen[v].F], rinde, b)); } for (const f of fern) f.castShadow = false; // Schatten reichen 70 m
+      const zellen = []; for (const l of fach(B, 125).values()) { const N = []; for (let v = 0; v < 3; v++) { const F = formen[v], n = l.filter((t) => t[5] === v && !t[4]), b = l.filter((t) => t[5] === v && t[4]), c = b.filter((t) => t[4] === 2); if (c.length) N.push(toen(netz([F.B[0], F.B[1]], blatt, c), c)); if (n.length) N.push(netz([F.T.krone, F.M.krone], nadel, n), netz([F.T.stamm, F.M.stamm], rinde, n)); if (b.length) N.push(netz([F.K, F.L], rinde, b)); } zellen.push({ N, k: kugelVon(N) }); }
+      const fern = [], n = B.filter((t) => !t[4]); if (n.length) fern.push(netz([karten], nadelMaterial(true), n, (e) => formen[e[5]].T.H)); for (let v = 0; v < 3; v++) { const b = B.filter((t) => t[4] && t[5] === v); if (b.length) fern.push(netz([formen[v].F], rinde, b)); const c = b.filter((t) => t[4] === 2); if (c.length) fern.push(toen(netz([formen[v].B[2]], blatt, c), c)); } for (const f of fern) f.castShadow = false; // Schatten reichen 70 m
       this.forst.push({ zellen, fern, k: kugelVon(fern) });
     }
   }
@@ -232,11 +248,34 @@ export class WorldScene {
     const lage = (M, st, von, bis, gr, ein) => { let n = 0; const max = M.instanceMatrix.count;
       for (let i = Math.floor((px - bis) / st); i <= (px + bis) / st && n < max; i++) for (let j = Math.floor((py - bis) / st); j <= (py + bis) / st && n < max; j++) {
         const h = Math.abs(Math.sin(i * 127.1 + j * 311.7) * 43758.5453) % 1; if (h > 0.9) continue; const x = i * st + h * st, y = j * st + (h * 7.3 % 1) * st, d = Math.hypot(x - px, y - py), w = Math.sin(x * 0.11) + Math.sin(y * 0.13 + x * 0.05);
-        if (d > bis || d < von || w + h * 1.6 < -0.75 || !this.grasOrt(x, y)) continue; const k = Math.min(1, (bis - d) / ein) * (von ? Math.min(1, (d - von) / 5 + 0.25) : 1), hoch = 0.75 + 0.35 * Math.max(-0.6, Math.min(1, w * 0.6));
+        if (d > bis || d < von || w + h * 1.6 < -0.75 || !this.grasOrt(x, y)) continue; const k = Math.min(1, (bis - d) / ein) * (von ? Math.min(1, (d - von) / 5 + 0.25) : 1), hoch = (0.75 + 0.35 * Math.max(-0.6, Math.min(1, w * 0.6))) * Math.min(1, 0.35 + (w + h * 1.6 + 0.75) * 0.8); /* zum Rand der Flaeche hin niedriger */
         o.position.copy(toV(x, y, this.T.height(x, y) - 0.03)); o.rotation.set(0, h * 40, 0); o.scale.set((0.8 + h * 0.5) * gr, (0.6 + h * 0.7) * hoch * k * (von ? 1.05 : 1), (0.8 + h * 0.5) * gr); o.updateMatrix(); M.setMatrixAt(n, o.matrix);
         const t = 0.5 + 0.5 * Math.sin(x * 0.045 + 2) * Math.sin(y * 0.052); F.setRGB(0.85 + t * 0.55, 0.9 + t * 0.25, 0.85 + t * 0.2); M.setColorAt(n++, F);
       } M.count = n; M.instanceMatrix.needsUpdate = true; M.instanceColor.needsUpdate = true; };
+    // Kraeuter in Gruppen: jede Art waechst in eigenen Flecken
+    const kr = this.kraeuter, st = 1.05, bis = R * 1.7; for (const m of kr) m.count = 0;
+    for (let i = Math.floor((px - bis) / st); i <= (px + bis) / st; i++) for (let j = Math.floor((py - bis) / st); j <= (py + bis) / st; j++) {
+      const h = Math.abs(Math.sin(i * 269.5 + j * 183.3) * 43758.5453) % 1, x = i * st + h * st, y = j * st + (h * 9.7 % 1) * st, art = Math.floor(h * 97) % 4, w = Math.sin(x * (0.07 + art * 0.013) + art * 2.1) + Math.sin(y * (0.083 - art * 0.009) + art * 4.3 + x * 0.02), M = kr[art]; if (w < [1.25, 1.2, 1.0, 1.1][art] - (h * 5.3 % 1) * 0.7 || M.count >= M.instanceMatrix.count) continue; const d = Math.hypot(x - px, y - py); if (d > bis || !this.grasOrt(x, y)) continue;
+      const k = Math.min(1, (bis - d) / 10) * (0.7 + (h * 3.1 % 1) * 0.6); o.position.copy(toV(x, y, this.T.height(x, y) - 0.03)); o.rotation.set(0, h * 40, 0); o.scale.set(k, k, k); o.updateMatrix(); M.setMatrixAt(M.count, o.matrix); F.setScalar((art ? 0.62 : 0.4) + (h * 13.7 % 1) * 0.3); M.setColorAt(M.count++, F);
+    }
+    for (const m of kr) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
     lage(this.grass, 0.42, 0, R, 0.85, 7); lage(this.grasFern, 1.15, R - 8, R * 2.6, 1.3, 18);
+  }
+
+  /** Bestelltes Feld b x l: art 0 reifes Korn, 1 Blattgemuese, 2 gepfluegt mit Unkraut. Begehbar */
+  feld(g, x, y, b, l, art) {
+    this.felder.push([x, y, b / 2, l / 2]);
+    const h0 = this.T.height(x, y), m = new THREE.Mesh(acker(b, l, (dx, dz) => this.T.height(x + dx, y - dz) - h0), pbr('acker', 0x33271c)); m.position.set(x - g.userData.x, h0, g.userData.y - y); m.receiveShadow = true; g.add(m);
+    let s = 7 + Math.round(x * 3 + y); const R = () => ((s = (s * 16807) % 2147483647) / 2147483647), o = new THREE.Object3D(), F = new THREE.Color(), L = [];
+    const reihen = Math.floor((b - 1) / 0.76), dicht = [0.42, 0.62, 2.6][art]; for (let i = 0; i <= reihen; i++) for (let z = -l / 2 + 0.8; z < l / 2 - 0.8; z += dicht) { if (R() < [0.06, 0.14, 0.45][art]) continue; L.push([(i - reihen / 2) * 0.76 + (R() - 0.5) * 0.16, z + (R() - 0.5) * 0.2]); }
+    const im = new THREE.InstancedMesh(krautKarten(art === 1 ? 3 : 2, art === 1 ? 0.62 : 0.95, art === 0 ? 1.05 : 0.5), krautMaterial(), L.length); L.forEach(([dx, dz], i) => { const k = 0.8 + R() * 0.4; o.position.copy(toV(x + dx, y - dz, this.T.height(x + dx, y - dz) + 0.08)); o.rotation.set(0, R() * 6.28, 0); o.scale.set(k, k, k); o.updateMatrix(); im.setMatrixAt(i, o.matrix); const t = 0.85 + R() * 0.3; if (art === 0) F.setRGB(t * 0.86, t * 0.84, t * 0.8); else F.setRGB(t * 0.8, t * 0.78, t * 0.7); im.setColorAt(i, F); });
+    im.geometry.boundingSphere = new THREE.Sphere(toV(x, y, h0), Math.hypot(b, l) / 2 + 2); im.receiveShadow = true; im.position.set(-g.userData.x, 0, g.userData.y); g.add(im); // Gruppen werden nach dem Bau an ihren Ort gesetzt
+  }
+
+  /** Bis zu fuenf Felder am Dorfrand, wo weder Weg noch Hindernis liegt */
+  dorffelder(g, l, x, y) {
+    const wege = this.D.edges.filter((e) => e.type !== 'tunnel' && (e.a === l.id || e.b === l.id)).map((e) => { const o = this.D.locationById.get(e.a === l.id ? e.b : e.a); return Math.atan2(o.x_m - x, o.y_m - y); });
+    for (let i = 0, n = 0; i < 12 && n < 5; i++) { const a = i * 0.5236 + 0.26, fx = x + Math.sin(a) * 68, fy = y + Math.cos(a) * 68; if (wege.some((w) => Math.abs(Math.atan2(Math.sin(a - w), Math.cos(a - w))) < 0.42) || !this.T.inside(fx, fy)) continue; if (this.colliders.some((c) => c.minX < fx + 6 && c.maxX > fx - 6 && c.minY < fy + 11 && c.maxY > fy - 11)) continue; if (this.felder.some((f) => Math.abs(f[0] - fx) < 11.5 && Math.abs(f[1] - fy) < 21)) continue; this.feld(g, fx, fy, 10, 20, n++ % 3); }
   }
 
   feuer(x, y) { const h = this.T.height(x, y); this.einrichtung.stell('feuerstelle', x, h, -y, x, 1); for (const [a, b, k] of [[0, 0, 1.25], [0.2, 0.15, 0.9], [-0.18, 0.12, 0.8]]) this.flammen.push([x + a, h + 0.05, y + b, k, false]); this.lampe(x, y, h + 1, 0xff7a2a, 2.2, 22); }
@@ -256,7 +295,7 @@ export class WorldScene {
         break;
       }
       case 'west_farm': {
-        for (let i = 0; i < 6; i++) this.addBox(g, x - 30 + i * 12, y - 25, 10, 30, 0.25, [0x6b6030, 0x4f5a2a, 0x5a4a30][i % 3], { solid: false, role: 'field' });
+        for (let i = 0; i < 6; i++) this.feld(g, x - 30 + i * 12, y - 25, 10, 30, i % 3);
         this.house(g, x - 20, y + 18, 12, 9, 1, 0x7a6a55, { door: 's' });
         this.house(g, x + 14, y + 27, 14, 10, 1, 0x5a4028, { door: 's' }); // Scheune
         const fx = this.D.fixtureById.get('q01_supply_crate');
@@ -477,7 +516,7 @@ export class WorldScene {
       case 'village_w': case 'village_n': case 'village_s': case 'village_e': {
         for (let i = 0; i < 14; i++) { const a = i * 2.4, r = 18 + (i % 5) * 8, hx = x + Math.sin(a) * r, hy = y + Math.cos(a) * r; if (i % 2 === 0) this.house(g, hx, hy, 8, 7, 1, 0x8a7a62, { door: 's' }); else this.facade(g, hx, hy, 7, 6, 1, 0x7a6a55); }
         this.tower(g, x, y, 1.2, 1.1, 0x5a5650, 0x4a3420); // Brunnen
-        this.trees(g, x, y, 10, 90, l.id.length);
+        this.trees(g, x, y, 10, 90, l.id.length); this.dorffelder(g, l, x, y);
         return true;
       }
       case 'wood': case 'marsh': case 'north_pass': case 'south_hills': {

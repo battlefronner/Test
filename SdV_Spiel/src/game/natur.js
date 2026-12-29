@@ -130,10 +130,31 @@ export function tannenkarten() {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); return g;
 }
 /** Kahler Laubbaum: rekursiv verzweigt. tiefe < 5 laesst die feinsten Zweige weg, die Form bleibt gleich */
-export function kahl(seed, tiefe = 5) {
+export function kahl(seed, tiefe = 5, enden = null) {
   let r = seed * 6271 + 3; const R = () => ((r = (r * 16807) % 2147483647) / 2147483647); for (let i = 0; i < 4; i++) R(); const s = new Satz(), m = {}; const q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
-  const ast = (p, d, l, w, t) => { const e = p.clone().addScaledVector(d, l); if (t <= tiefe) { const dick = tiefe < 5 && t === tiefe ? 1.5 : 1, g = new THREE.CylinderGeometry(w * 0.62 * dick, w * dick, l * 1.04, tiefe < 5 ? 3 : t < 2 ? 6 : 4, 1, true); { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (t < 2 ? 1 : 0.4), uv.getY(i) * l / 2.4); } s.roh(g, m, new THREE.Matrix4().compose(p.clone().addScaledVector(d, l / 2), q.setFromUnitVectors(up, d), new THREE.Vector3(1, 1, 1))); } if (t >= 5) return; const n = t === 0 ? 3 : 2 + (R() < 0.35 ? 1 : 0); for (let i = 0; i < n; i++) { const a = R() * 6.28, k = 0.45 + R() * 0.55, v = d.clone().add(new THREE.Vector3(Math.cos(a) * k, 0.12 + R() * 0.15, Math.sin(a) * k)).normalize(); ast(e, v, l * (0.62 + R() * 0.24), w * 0.6, t + 1); } };
+  const ast = (p, d, l, w, t) => { const e = p.clone().addScaledVector(d, l); if (t <= tiefe) { const dick = tiefe < 5 && t === tiefe ? 1.5 : 1, g = new THREE.CylinderGeometry(w * 0.62 * dick, w * dick, l * 1.04, tiefe < 5 ? 3 : t < 2 ? 6 : 4, 1, true); { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (t < 2 ? 1 : 0.4), uv.getY(i) * l / 2.4); } s.roh(g, m, new THREE.Matrix4().compose(p.clone().addScaledVector(d, l / 2), q.setFromUnitVectors(up, d), new THREE.Vector3(1, 1, 1))); } if (enden && t >= 3) enden.push([e.x, e.y, e.z, t]); if (t >= 5) return; const n = t === 0 ? 3 : 2 + (R() < 0.35 ? 1 : 0); for (let i = 0; i < n; i++) { const a = R() * 6.28, k = 0.45 + R() * 0.55, v = d.clone().add(new THREE.Vector3(Math.cos(a) * k, 0.12 + R() * 0.15, Math.sin(a) * k)).normalize(); ast(e, v, l * (0.62 + R() * 0.24), w * 0.6, t + 1); } };
   ast(new THREE.Vector3(0, -0.3, 0), new THREE.Vector3((R() - 0.5) * 0.2, 1, (R() - 0.5) * 0.2).normalize(), 2.6 + R(), 0.3, 0); return s.bauen()[0][1];
+}
+/** Blattwerk als gemalte Karte: Zweig mit rund 90 Blaettern, Raender ausgefranst */
+function laubBild() {
+  const W = 256, c = document.createElement('canvas'); c.width = c.height = W; const g = c.getContext('2d'); let r = 90001; const R = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+  g.strokeStyle = '#3a2c1c'; g.lineCap = 'round'; for (let i = 0; i < 9; i++) { const a = -Math.PI / 2 + (i - 4) * 0.3; g.lineWidth = 3 - Math.abs(i - 4) * 0.35; g.beginPath(); g.moveTo(W / 2, W * 0.92); g.quadraticCurveTo(W / 2 + Math.cos(a) * 45, W * 0.6, W / 2 + Math.cos(a) * 104, W * 0.52 + Math.sin(a) * 96); g.stroke(); }
+  for (let i = 0; i < 150; i++) { const a = R() * 6.283, d = Math.pow(R(), 0.6) * 108, x = W / 2 + Math.cos(a) * d, y = W * 0.49 + Math.sin(a) * d * 0.98, l = 9 + R() * 8, h = 0.55 + 0.45 * (i / 150) * (0.75 + R() * 0.5); g.save(); g.translate(x, y); g.rotate(R() * 6.283); g.fillStyle = `rgb(${150 * h | 0},${160 * h | 0},${92 * h | 0})`; g.beginPath(); g.moveTo(-l, 0); g.quadraticCurveTo(-l * 0.1, -l * 0.62, l, 0); g.quadraticCurveTo(-l * 0.1, l * 0.62, -l, 0); g.fill(); g.strokeStyle = `rgba(40,38,20,${0.35 * h})`; g.lineWidth = 1; g.beginPath(); g.moveTo(-l, 0); g.lineTo(l, 0); g.stroke(); g.restore(); }
+  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; return t;
+}
+let laubM = null;
+export function laubMaterial() { if (laubM) return laubM; laubM = wind(new THREE.MeshStandardMaterial({ map: laubBild(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.9, color: 0x7c7c70 }), 0.008); laubM.shadowSide = THREE.DoubleSide; return laubM; }
+/** Krone eines Laubbaums: Blattkarten an den Zweigenden von kahl(seed). stufe 0 nah, 1 mittel, 2 fern: weniger, dafuer groessere Karten */
+export function laub(seed, stufe = 0) {
+  const E = []; kahl(seed, 0, E); let r = seed * 3331 + 7; const R = () => ((r = (r * 16807) % 2147483647) / 2147483647); for (let i = 0; i < 4; i++) R();
+  const L = E.filter((e, i) => stufe === 0 ? e[3] >= 3 : stufe === 1 ? e[3] === 4 || e[3] === 3 : e[3] === 3), g0 = [2.1, 2.9, 4.6][stufe], M = [0, 0, 0], P = [], Nn = [], U = [], I = []; for (const e of L) for (let k = 0; k < 3; k++) M[k] += e[k] / L.length;
+  // Krone voller und runder als das Geruest: nach aussen gestreckt, die unteren Zweige haengen
+  for (const e of L) { const rund = 1.28; e[0] = M[0] + (e[0] - M[0]) * rund; e[2] = M[2] + (e[2] - M[2]) * rund; const d = Math.hypot(e[0] - M[0], e[2] - M[2]); e[1] = M[1] + (e[1] - M[1]) * 1.25 - d * d * 0.09 - (e[3] === 3 ? 0.9 : 0); }
+  for (const e of L) for (let j = 0; j < 2; j++) {
+    const a = R() * 3.1416 + j * 1.57, n = (R() - 0.5) * 1.5, b = g0 * (0.8 + R() * 0.45) / 2, c = Math.cos(a), s = Math.sin(a), cn = Math.cos(n), sn = Math.sin(n), v = P.length / 3;
+    for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const px = e[0] + (c * x - s * sn * y) * b, py = e[1] + cn * y * b, pz = e[2] + (s * x + c * sn * y) * b; P.push(px, py, pz); const q = new THREE.Vector3(px - M[0], (py - M[1]) * 1.1 + 1.2, pz - M[2]).normalize(); Nn.push(q.x, q.y, q.z); U.push((x + 1) / 2, (y + 1) / 2); } I.push(v, v + 1, v + 2, v + 1, v + 3, v + 2);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(Nn, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); return g;
 }
 export function rindenMaterial() { return pbr('rinde', 0x808080); }
 
@@ -157,4 +178,27 @@ export function grasBueschel(karten = 3, breite = 0.95, hoehe = 0.5) {
   const P = [], U = [], N = [], I = [];
   for (let k = 0; k < karten; k++) { const a = k / karten * Math.PI + 0.3, c = Math.cos(a), s = Math.sin(a), nx = -s * 0.16, nz = c * 0.16, v = P.length / 3, w = breite / 2, o = (k - (karten - 1) / 2) * 0.24; for (const [x, y] of [[-1, 0], [1, 0], [-1, 1], [1, 1]]) { P.push(c * x * w - s * o + nx * y, y * hoehe, s * x * w + c * o + nz * y); U.push(x < 0 ? 0 : 1, y); N.push(0, 1, 0); } I.push(v, v + 1, v + 2, v + 1, v + 3, v + 2); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); return g;
+}
+/** Wildkraeuter, vier Bilder nebeneinander: Dolden, blaue Glocken, trockene hohe Halme, breite Blattstaude */
+function krautBild() {
+  const Z = 256, c = document.createElement('canvas'); c.width = Z * 4; c.height = Z; const g = c.getContext('2d'); let r = 31337; const R = () => ((r = (r * 16807) % 2147483647) / 2147483647); g.lineCap = 'round';
+  const stiel = (x0, x1, h, w, f) => { g.strokeStyle = f; g.lineWidth = w; g.beginPath(); g.moveTo(x0, Z); g.quadraticCurveTo(x0, Z - h * 0.6, x1, Z - h); g.stroke(); };
+  const blatt = (x, y, l, a, f, b = 0.25) => { g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = f; g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(l * 0.5, -l * b, l, 0); g.quadraticCurveTo(l * 0.5, l * b, 0, 0); g.fill(); g.restore(); };
+  for (let i = 0; i < 11; i++) { const x0 = 100 + R() * 56, x1 = 30 + R() * 196, h = 120 + R() * 115; stiel(x0, x1, h, 2.2, '#5c6836'); for (let k = 0; k < 4; k++) { const t = 0.15 + k * 0.17; blatt(x0 + (x1 - x0) * t * t, Z - h * t, 26 - k * 3, (R() < 0.5 ? 0 : 3.14) + (R() - 0.5), '#55632f', 0.16); } for (let k = 0; k < 26; k++) { const a = R() * 6.283, d = Math.sqrt(R()) * 17; g.fillStyle = `rgba(${205 + R() * 30 | 0},${200 + R() * 28 | 0},${178 + R() * 24 | 0},1)`; g.beginPath(); g.arc(x1 + Math.cos(a) * d, Z - h + Math.sin(a) * d * 0.4, 2, 0, 7); g.fill(); } }
+  for (let i = 0; i < 15; i++) { const x0 = Z + 90 + R() * 76, x1 = Z + 26 + R() * 204, h = 90 + R() * 125; stiel(x0, x1, h, 2, '#4e5e34'); blatt(x0, Z - 8, 40 + R() * 24, -1.57 + (R() - 0.5) * 2.2, '#4a5a30', 0.13); for (let k = 0; k < 8; k++) { const t = 0.62 + k * 0.052; g.fillStyle = k % 2 ? '#5b5f96' : '#6c6aa6'; g.beginPath(); g.ellipse(x0 + (x1 - x0) * t * t + (k % 2 ? 4 : -4), Z - h * t, 3.6, 5.2, k % 2 ? 0.5 : -0.5, 0, 7); g.fill(); } }
+  for (let i = 0; i < 34; i++) { const x0 = Z * 2 + 80 + R() * 96, x1 = Z * 2 + 18 + R() * 220, h = 130 + R() * 112, l = 0.7 + R() * 0.35, f = `rgb(${176 * l | 0},${152 * l | 0},${98 * l | 0})`; stiel(x0, x1, h, 1.8, f); blatt(x1, Z - h + 4, 34, -1.57 + (x1 - x0) * 0.006, f, 0.14); }
+  for (let i = 0; i < 22; i++) { const a = -1.57 + (R() - 0.5) * 2.5, l = 70 + R() * 95, h = 0.6 + R() * 0.5; blatt(Z * 3.5 + (R() - 0.5) * 30, Z - 4, l, a, `rgb(${84 * h | 0},${104 * h | 0},${52 * h | 0})`, 0.2); }
+  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 8; return t;
+}
+let krautM = null; export function krautMaterial() { return krautM || (krautM = wind(new THREE.MeshStandardMaterial({ map: krautBild(), alphaTest: 0.35, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 1, color: 0xa8aca0 }), 0.09)); }
+/** Zwei gekreuzte Karten mit Bild art (0 bis 3) der Krauttextur */
+export function krautKarten(art, breite = 0.8, hoehe = 0.85) {
+  const g = grasBueschel(2, breite, hoehe), u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setX(i, (art + 0.01 + u.getX(i) * 0.98) / 4); return g;
+}
+/** Acker: gewoelbte Furchen laengs z auf unebenem Boden; hoehe(x, z) liefert die Bodenhoehe relativ zur Mitte */
+export function acker(b, l, hoehe) {
+  const nx = Math.round(b / 0.19), nz = Math.round(l / 1.5), P = [], U = [], I = [];
+  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const x = (i / nx - 0.5) * b, z = (j / nz - 0.5) * l, rand = Math.min(1, (b / 2 - Math.abs(x)) / 0.5, (l / 2 - Math.abs(z)) / 0.8), v = vnoise(x * 1.7 + 50, z * 1.3 + 50); P.push(x + (v - 0.5) * 0.1, hoehe(x, z) - 0.06 + rand * (0.1 + 0.1 * Math.cos(x / 0.76 * 6.283) + (v - 0.5) * 0.07), z + (rand <= 0 ? (vnoise(x * 0.8, z * 0.8) - 0.5) * 0.9 : 0)); U.push(x / 2.4, z / 2.4); }
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i, c = a + nx + 1; I.push(a, c, a + 1, c, c + 1, a + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); g.computeVertexNormals(); return g;
 }
