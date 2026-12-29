@@ -1,6 +1,8 @@
 // Oberflaechen aus fotografierten Texturen (assets/tex, CC0 Poly Haven, gebaut mit tools/assets/textures.mjs).
 // Texturen laden im Hintergrund; bis dahin zeigt das Material die reine Farbe.
 const THREE = window.THREE;
+// Gegenlicht: raue Flaechen (Erde, Nadeln, Putz) verschatten ihren Glanz selbst; ohne das leuchten sie bei tiefer Sonne weiss. Nasses und Glattes bleibt unberuehrt.
+for (const k of ['standard', 'physical']) { const L = THREE.ShaderLib[k], a = '#include <lights_fragment_end>'; if (!L.fragmentShader.includes('matt_gegenlicht')) L.fragmentShader = L.fragmentShader.replace(a, a + '\n  reflectedLight.directSpecular *= 1.0 - 0.88 * smoothstep( 0.5, 0.92, material.roughness ); // matt_gegenlicht'); }
 const BASE = new URL('../../assets/', import.meta.url).href;
 const loader = new THREE.TextureLoader(), cache = new Map();
 export const LADEN = { offen: 0, fertig: 0 };

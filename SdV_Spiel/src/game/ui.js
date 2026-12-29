@@ -15,6 +15,7 @@ import { joinRequirements, joinFaction, leaveFaction, nextRank, promote, RANK_NA
 import { practice } from '../core/world.js';
 import { trainingCost } from '../core/rules.js';
 import { ACTIONS } from './keys.js';
+import { Karte, symbol, figurBild } from './menue.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -156,7 +157,7 @@ export class UI {
     const items = [...new Set([...Object.keys(L.stocks), ...Object.keys(W.player.inventory)])].filter((k) => D.itemPrice(k) > 0).sort();
     const draw = (msg) => this.open('<h2>Handel – ' + esc(D.locationById.get(loc).name) + '</h2><div class="dim">Dein Geld: ' + money(W.player.cash) + ' · Kasse des Händlers: ' + money(L.marketCash) + '</div>' +
       (msg ? '<div class="speech">' + esc(msg) + '</div>' : '') +
-      items.map((k) => '<div class="row"><span>' + esc(D.itemName(k)) + ' <span class="dim">(Markt ' + (L.stocks[k] || 0) + ' · du ' + (W.player.inventory[k] || 0) + ')</span></span><span>' +
+      items.map((k) => '<div class="row"><span class="ware">' + symbol(k) + '<span>' + esc(D.itemName(k)) + ' <span class="dim">(Markt ' + (L.stocks[k] || 0) + ' · du ' + (W.player.inventory[k] || 0) + ')</span></span></span><span>' +
         '<button data-a="buy:' + k + '"' + ((L.stocks[k] || 0) < 1 ? ' disabled' : '') + '>Kaufen ' + tradeQuote(D, W, loc, k, 'buy') + ' K</button> ' +
         '<button data-a="sell:' + k + '"' + ((W.player.inventory[k] || 0) < 1 ? ' disabled' : '') + '>Verkaufen ' + tradeQuote(D, W, loc, k, 'sell') + ' K</button></span></div>').join('') +
       '<div class="opts"><button data-a="back">Zurück</button></div>', (a) => {
@@ -383,51 +384,55 @@ export class UI {
   }
 
   map() {
-    const D = this.D, W = this.W, P = W.player;
-    const px = (x) => (35.05 + 0.085 * x) / 1240 * 100, py = (y) => (755 - 0.085 * y) / 850 * 100;
-    const pins = D.locations.filter((l) => W.knownLocations[l.id] && l.type !== 'interior').map((l) => '<span class="pin" style="left:' + px(l.x_m) + '%;top:' + py(l.y_m) + '%">• ' + esc(l.name) + '</span>').join('');
-    const t = this.g.questTarget();
-    const tp = t ? '<span class="pin q" style="left:' + px(t.x) + '%;top:' + py(t.y) + '%">◆</span>' : '';
-    const me = '<span class="pin me" style="left:' + px(P.pos.x) + '%;top:' + py(P.pos.y) + '%">▲</span>';
-    const here = W.player.location || null;
+    const D = this.D, W = this.W, P = W.player, G = this.g, f = G.player.f, t = G.questTarget(), here = P.location || null;
     const trips = D.locations.filter((l) => W.knownLocations[l.id] && l.id !== here && l.type !== 'interior' && l.id !== 'schinder').map((l) => ({ l, plan: here ? travelPlan(D, W, here, l.id) : { ok: false, why: 'Erst einen Ort erreichen' } }))
       .sort((a, b) => (a.plan.hours || 99) - (b.plan.hours || 99));
-    this.open('<h2>Karte</h2><div class="dim">Bekannte Orte (' + Object.keys(W.knownLocations).length + '/' + D.locations.length + ') · ◆ Ziel des verfolgten Auftrags · ▲ du</div><div id="mapwrap"><img src="data/world_map.svg" alt="Weltkarte">' + pins + tp + me + '</div>' +
+    const o = this.open('<h2>Karte</h2><div class="dim">Entdeckte Orte ' + Object.keys(W.knownLocations).length + ' von ' + D.locations.length + ' · Ziehen verschiebt, Mausrad vergrößert</div><canvas id="karte" aria-label="Karte der entdeckten Gebiete"></canvas>' +
+      '<div class="tabs"><button data-a="zm:1.4">Vergrößern</button><button data-a="zm:0.71">Verkleinern</button><button data-a="ich">▲ Zu mir</button>' + (t ? '<button data-a="ziel">◆ Zum Auftragsziel</button>' : '') + '</div>' +
       '<h3>Reisen</h3><div class="dim">Zu Fuß über bekannte Wege. Die Zeit läuft weiter; auf unsicheren Wegen droht ein Überfall.</div>' +
-      trips.map(({ l, plan }) => '<div class="row"><span>' + esc(l.name) + ' <span class="dim">' + (plan.ok ? plan.hours.toFixed(1) + ' h · Überfallrisiko ' + Math.round(plan.risk * 100) + ' %' : esc(plan.why)) + '</span></span><button data-a="go:' + l.id + '"' + (plan.ok ? '' : ' disabled') + '>Reisen</button></div>').join('') +
-      '<div class="opts"><button data-a="close">Schließen (M)</button></div>', (a) => { if (a.startsWith('go:')) return this.g.fastTravel(a.slice(3)); this.close(); });
+      trips.map(({ l, plan }) => '<div class="row" data-ort="' + l.id + '"><span>' + esc(l.name) + ' <span class="dim">' + (plan.ok ? plan.hours.toFixed(1) + ' h · Überfallrisiko ' + Math.round(plan.risk * 100) + ' %' : esc(plan.why)) + '</span></span><button data-a="go:' + l.id + '"' + (plan.ok ? '' : ' disabled') + '>Reisen</button></div>').join('') +
+      '<div class="opts"><button data-a="close">Schließen (M)</button></div>', (a) => {
+        if (a.startsWith('go:')) return this.g.fastTravel(a.slice(3)); if (a.startsWith('zm:')) return K.zoom(Number(a.slice(3))); if (a === 'ich') return K.mitte(); if (a === 'ziel') return K.mitte(t.x, t.y); this.close(); });
+    o.querySelector('.panel').classList.add('breit');
+    const ich = { x: f.x, y: f.y, yaw: G.player.yaw }, K = this.karte = new Karte(o.querySelector('#karte'), { D, W, world: G.world, ich, ziel: t }, { x: ich.x, y: ich.y, s: this.karte ? this.karte.v.s : 0.3 });
+    K.gewaehlt = (l) => { for (const r of o.querySelectorAll('[data-ort]')) { const an = !!l && r.dataset.ort === l.id; r.classList.toggle('an', an); if (an) r.scrollIntoView({ block: 'nearest' }); } };
     this.kind = 'map';
   }
 
   inventory() {
-    const D = this.D, W = this.W, P = W.player;
-    const inv = Object.entries(P.inventory).sort();
-    const load = this.g.carryLoad();
-    const line = ([k, n]) => {
-      const w = D.weaponById.get(k), a = D.armorById.get(k), s = D.shieldById.get(k);
-      let act = '';
-      if (w) act = P.weapon === k ? '<span class="good">ausgerüstet</span>' : '<button data-a="eqw:' + k + '">Ausrüsten</button>';
-      else if (a) act = P.armor === k ? '<span class="good">getragen</span>' : '<button data-a="eqa:' + k + '">Anziehen</button>';
-      else if (s) act = P.shield === k ? '<span class="good">getragen</span>' : '<button data-a="eqs:' + k + '">Anlegen</button>';
-      else if (['food', 'fish', 'fruit', 'meat', 'water', 'bandage'].includes(k)) act = '<button data-a="use:' + k + '">Benutzen</button>';
-      return '<div class="row"><span>' + esc(D.itemName(k)) + ' ×' + n + ' <span class="dim">' + (D.itemMass(k) * n).toFixed(1) + ' kg</span></span><span>' + act + ' <button data-a="drop:' + k + '">Ablegen</button></span></div>';
-    };
-    const qi = Object.keys(P.questItems);
-    this.open('<h2>Inventar</h2><div class="dim">Last ' + (load * D.combat.inventory_capacity_kg).toFixed(1) + ' / ' + D.combat.inventory_capacity_kg + ' kg · ' + money(P.cash) + '</div>' +
-      '<div class="row"><span>Waffe: ' + esc(D.weaponById.get(P.weapon).name) + ' · Rüstung: ' + esc(D.armorById.get(P.armor).name) + ' · Schild: ' + esc(D.shieldById.get(P.shield).name) + '</span>' + (P.weapon !== 'fists' ? '<button data-a="eqw:fists">Waffe ablegen</button>' : '') + (P.shield !== 'none' ? ' <button data-a="eqs:none">Schild ablegen</button>' : '') + '</div>' +
-      inv.map(line).join('') + (Object.keys(P.outfits || {}).length ? '<h3>Verkleidung</h3>' + Object.keys(P.outfits).map((f) => '<div class="row"><span>Kleidung: ' + esc((D.factionById.get(Number(f)) || {}).name || 'ohne Zeichen') + '</span><button data-a="dis:' + f + '">' + (P.disguise === Number(f) ? 'Ablegen' : 'Anlegen') + '</button></div>').join('') : '') + (qi.length ? '<h3>Questgegenstände</h3>' + qi.map((k) => '<div class="row"><span>' + esc(((W.systemic || {}).list || []).find((o) => o.id === k)?.title || k.replace(/_/g, ' ')) + '</span></div>').join('') : '') +
+    const D = this.D, W = this.W, P = W.player, w0 = D.weaponById.get(P.weapon), a0 = D.armorById.get(P.armor), s0 = D.shieldById.get(P.shield);
+    const art = (k) => D.weaponById.has(k) ? 'waffen' : D.armorById.has(k) || D.shieldById.has(k) ? 'schutz' : ['food', 'fish', 'fruit', 'meat', 'water', 'bandage', 'herbs'].includes(k) ? 'vorrat' : 'material';
+    const TAB = { alles: 'Alles', waffen: 'Waffen', schutz: 'Rüstung', vorrat: 'Vorräte', material: 'Material' }, tab = this.invTab || 'alles', load = this.g.carryLoad(), kap = D.combat.inventory_capacity_kg;
+    const inv = Object.entries(P.inventory).filter(([, n]) => n > 0).sort((a, b) => Object.keys(TAB).indexOf(art(a[0])) - Object.keys(TAB).indexOf(art(b[0])) || D.itemName(a[0]).localeCompare(D.itemName(b[0]), 'de')), zeig = inv.filter(([k]) => tab === 'alles' || art(k) === tab);
+    const an = (k) => P.weapon === k || P.armor === k || P.shield === k; if (!P.inventory[this.invWahl] || !zeig.some(([k]) => k === this.invWahl)) this.invWahl = zeig.length ? zeig[0][0] : null; const k = this.invWahl;
+    const wert = (n, v, alt, e = '', gut = 1) => { const d = alt === undefined || alt === null ? 0 : v - alt; return '<div class="row"><span>' + n + '</span><span>' + zahl(v) + e + (Math.abs(d) > 1e-6 ? ' <span class="' + (d * gut > 0 ? 'good' : 'bad') + '">(' + (d > 0 ? '+' : '−') + zahl(Math.abs(d)) + ')</span>' : '') + '</span></div>'; }, zahl = (v) => String(Math.round(v * 100) / 100).replace('.', ',');
+    const platz = (n, id, name, ab) => '<div class="platz">' + (id && id !== 'none' && id !== 'fists' ? symbol(id) : '<span class="leer"></span>') + '<span><span class="dim">' + n + '</span><br>' + esc(name) + '</span>' + (ab ? '<button data-a="' + ab + '" title="' + n + ' ablegen">✕</button>' : '') + '</div>';
+    let det = '<div class="dim">Hier ist nichts.</div>';
+    if (k) { const w = D.weaponById.get(k), a = D.armorById.get(k), s = D.shieldById.get(k), n = P.inventory[k]; let act = '';
+      if (w) act = P.weapon === k ? '<span class="good">ausgerüstet</span>' : '<button data-a="eqw:' + k + '">Ausrüsten</button>'; else if (a) act = P.armor === k ? '<span class="good">getragen</span>' : '<button data-a="eqa:' + k + '">Anziehen</button>'; else if (s) act = P.shield === k ? '<span class="good">getragen</span>' : '<button data-a="eqs:' + k + '">Anlegen</button>'; else if (['food', 'fish', 'fruit', 'meat', 'water', 'bandage'].includes(k)) act = '<button data-a="use:' + k + '">Benutzen</button>';
+      det = '<div class="kopf">' + symbol(k) + '<span><b>' + esc(D.itemName(k)) + '</b><br><span class="dim">' + n + ' Stück · ' + zahl(D.itemMass(k) * n) + ' kg' + (D.itemPrice(k) ? ' · Grundwert ' + money(D.itemPrice(k)) : '') + '</span></span></div>' +
+        (w ? wert('Schaden', w.damage, w0.damage) + wert('Durchschlag', w.armor_penetration, w0.armor_penetration) + wert('Reichweite', w.range_m, w0.range_m, ' m') + wert('Ausholen', w.windup_s, w0.windup_s, ' s', -1) + wert('Ausdauer je Hieb', w.stamina, w0.stamina, '', -1) : '') + (a ? wert('Rüstwert', a.armor, a0.armor) + wert('Behinderung', a.mobility_penalty * 100, a0.mobility_penalty * 100, ' %', -1) + wert('Gewicht', a.mass_kg, a0.mass_kg, ' kg', -1) : '') + (s ? wert('Blockwirkung', s.block_pct * 100, s0.block_pct * 100, ' %') + wert('Standfestigkeit', s.stability, s0.stability) : '') +
+        '<div class="tabs" style="margin-top:10px">' + act + ' <button data-a="drop:' + k + '">Ablegen</button>' + (n > 1 ? ' <button data-a="dropall:' + k + '">Alle ablegen</button>' : '') + '</div>'; }
+    const qi = Object.keys(P.questItems), alt = this.kind === 'inventory' && this.panel ? this.panel.querySelector('.panel').scrollTop : 0;
+    const o = this.open('<h2>Inventar</h2><div class="tasche"><div class="ich"><canvas id="figur" aria-label="Deine Figur"></canvas>' + platz('Waffe', P.weapon, w0.name, P.weapon !== 'fists' && 'eqw:fists') + platz('Rüstung', P.armor, a0.name) + platz('Schild', P.shield, s0.name, P.shield !== 'none' && 'eqs:none') +
+      '<div class="row"><span>Geld</span><span>' + money(P.cash) + '</span></div><div class="row"><span>Last</span><span class="' + (load > 1 ? 'bad' : '') + '">' + (load * kap).toFixed(1).replace('.', ',') + ' / ' + kap + ' kg</span></div><div class="last"><i style="width:' + Math.min(100, load * 100) + '%"' + (load > 1 ? ' class="voll"' : '') + '></i></div></div>' +
+      '<div><div class="tabs">' + Object.entries(TAB).map(([q, n]) => '<button data-a="tab:' + q + '"' + (q === tab ? ' class="on"' : '') + '>' + n + '</button>').join('') + '</div><div class="gitter">' + zeig.map(([q, n]) => '<button class="ding' + (q === k ? ' on' : '') + (an(q) ? ' an' : '') + '" data-a="sel:' + q + '" title="' + esc(D.itemName(q)) + '" aria-label="' + esc(D.itemName(q)) + ', ' + n + ' Stück">' + symbol(q) + '<span class="zahl">' + (n > 1 ? n : '') + '</span></button>').join('') + '<span class="ding"></span>'.repeat(Math.max(0, 12 - zeig.length)) + '</div><div class="detail">' + det + '</div>' +
+      (Object.keys(P.outfits || {}).length ? '<h3>Verkleidung</h3>' + Object.keys(P.outfits).map((q) => '<div class="row"><span>Kleidung: ' + esc((D.factionById.get(Number(q)) || {}).name || 'ohne Zeichen') + '</span><button data-a="dis:' + q + '">' + (P.disguise === Number(q) ? 'Ablegen' : 'Anlegen') + '</button></div>').join('') : '') + (qi.length ? '<h3>Questgegenstände</h3>' + qi.map((q) => '<div class="row"><span>' + esc(((W.systemic || {}).list || []).find((x) => x.id === q)?.title || q.replace(/_/g, ' ')) + '</span></div>').join('') : '') + '</div></div>' +
       '<div class="opts"><button data-a="close">Schließen (I)</button></div>', (a) => {
         if (a === 'close') return this.close();
-        const [c, k] = a.split(':');
-        if (c === 'eqw') { P.weapon = k; P.drawn = k !== 'fists'; this.g.player.setWeapon(P.drawn ? k : 'fists'); }
-        if (c === 'eqa') { P.armor = k; this.g.player.setWeapon(this.g.player.f.weaponId); }
-        if (c === 'eqs') { P.shield = k; this.g.player.setWeapon(this.g.player.f.weaponId); }
-        if (c === 'dis') wearDisguise(W, P.disguise === Number(k) ? null : Number(k));
-        if (c === 'use') this.notify(this.g.useItem(k));
-        if (c === 'drop') { removeItem(W, k, 1); if (P.weapon === k && !P.inventory[k]) { P.weapon = 'fists'; this.g.player.setWeapon('fists'); } }
-        this.inventory();
+        const [c, q] = a.split(':');
+        if (c === 'tab') this.invTab = q;
+        if (c === 'sel') this.invWahl = q;
+        if (c === 'eqw') { P.weapon = q; P.drawn = q !== 'fists'; this.g.player.setWeapon(P.drawn ? q : 'fists'); }
+        if (c === 'eqa') { P.armor = q; this.g.player.setWeapon(this.g.player.f.weaponId); }
+        if (c === 'eqs') { P.shield = q; this.g.player.setWeapon(this.g.player.f.weaponId); }
+        if (c === 'dis') wearDisguise(W, P.disguise === Number(q) ? null : Number(q));
+        if (c === 'use') this.notify(this.g.useItem(q));
+        if (c === 'drop' || c === 'dropall') { removeItem(W, q, c === 'drop' ? 1 : P.inventory[q]); if (P.weapon === q && !P.inventory[q]) { P.weapon = 'fists'; this.g.player.setWeapon('fists'); } }
+        this.inventory(); const b = [...this.panel.querySelectorAll('[data-a]')].find((x) => x.dataset.a === a); if (b) b.focus({ preventScroll: true });
       });
-    this.kind = 'inventory';
+    o.querySelector('.panel').classList.add('breit'); o.querySelector('.panel').scrollTop = alt; this.kind = 'inventory';
+    try { figurBild(this.g.renderer, this.g.player.h.group, o.querySelector('#figur')); } catch (e) { console.warn('Figurbild', e); }
   }
 
   saveLoad(mode) {

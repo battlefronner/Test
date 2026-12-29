@@ -688,7 +688,7 @@ class Game {
     const dz = (v) => (Math.abs(v || 0) < 0.2 ? 0 : v), lx = dz(gp.axes[0]), ly = dz(gp.axes[1]), rx = dz(gp.axes[2]), ry = dz(gp.axes[3]);
     const phys = (a) => (this.settings.keys && this.settings.keys[a]) || a, key = (a) => dispatchEvent(new KeyboardEvent('keydown', { code: phys(a) })), keyUp = (a) => dispatchEvent(new KeyboardEvent('keyup', { code: phys(a) })), tipp = (a) => { key(a); keyUp(a); };
     if (this.player) { if (up(7)) this.player.lmb(false, this.now); if (up(6)) this.player.rmb(false, this.now); } if (up(2)) keyUp('KeyE');
-    if (this.ui.panel || !this.started) { this.padLos(); this.padMenu(b, edge, lx, ly, dt); return; }
+    if (this.ui.panel || !this.started) { this.padLos(); this.padMenu(b, edge, lx, ly, dt, rx, ry); return; }
     if (this.paused) { this.padLos(); if (edge(9) || edge(0)) this.setPaused(false); return; }
     if (lx || ly || this._gpMove) { const I = this.input; I.KeyW = ly < -0.3; I.KeyS = ly > 0.3; I.KeyA = lx < -0.3; I.KeyD = lx > 0.3; I.ShiftLeft = !!b[10] || (I.ShiftLeft && Math.hypot(lx, ly) > 0.7 && this._gpMove); this._gpMove = !!(lx || ly); }
     if (rx || ry) this.player.onMouse(rx * 900 * dt, ry * 600 * dt);
@@ -699,8 +699,9 @@ class Game {
   }
   padLos() { if (this._gpMove || this._gpDuck) { for (const k of ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ShiftLeft', 'KeyC']) this.input[k] = false; this._gpMove = this._gpDuck = false; } }
   /** Menues mit dem Gamepad: Steuerkreuz/Stick waehlt, A bestaetigt, B zurueck, links/rechts verstellt Regler und Auswahl */
-  padMenu(b, edge, lx, ly, dt) {
+  padMenu(b, edge, lx, ly, dt, rx, ry) {
     const L = [...document.querySelectorAll('.overlay')].filter((o) => o.id !== 'boot').pop(); if (!L) return; const E = [...L.querySelectorAll('button,input,select')].filter((e) => !e.disabled && e.type !== 'search' && e.offsetParent); if (!E.length) { if (edge(1)) dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' })); return; }
+    if (this.ui.kind === 'map' && this.ui.karte) { if (rx || ry) { const K = this.ui.karte, w = 700 * dt / K.v.s; K.mitte(K.v.x + rx * w, K.v.y - ry * w); } }
     let i = E.indexOf(document.activeElement); const richt = b[12] || ly < -0.5 ? 'o' : b[13] || ly > 0.5 ? 'u' : b[14] || lx < -0.5 ? 'l' : b[15] || lx > 0.5 ? 'r' : null;
     this._padT = richt && richt === this._padR ? (this._padT || 0) - dt : 0; const los = richt && this._padT <= 0; if (los) this._padT = richt === this._padR ? 0.11 : 0.38; this._padR = richt;
     if (i < 0) { E[0].focus({ focusVisible: true }); i = 0; if (los) return; }

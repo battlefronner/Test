@@ -95,7 +95,7 @@ export function weg(T, a, b, strasse, zu = () => false) {
   for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) { const v = i * 5 + k; I.push(v, v + 5, v + 1, v + 1, v + 5, v + 6); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 4)); g.setIndex(I); g.computeVertexNormals(); if (g.attributes.normal.getY(0) < 0) { const x = g.index.array; for (let i = 0; i < x.length; i += 3) [x[i], x[i + 1]] = [x[i + 1], x[i]]; g.computeVertexNormals(); } return g;
 }
-export function wegMaterial(strasse) { const m = pbr(strasse ? 'pflaster' : 'weg', 0x808080).clone(); m.onBeforeCompile = pbr(strasse ? 'pflaster' : 'weg', 0x808080).onBeforeCompile; m.vertexColors = true; m.transparent = true; m.depthWrite = false; m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -2; m.color.setScalar(strasse ? 0.62 : 0.8); return m; }
+export function wegMaterial(strasse) { const m = pbr(strasse ? 'pflaster' : 'weg', 0x808080).clone(); m.onBeforeCompile = pbr(strasse ? 'pflaster' : 'weg', 0x808080).onBeforeCompile; m.vertexColors = true; m.transparent = true; m.depthWrite = false; m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -2; m.color.setScalar(strasse ? 0.62 : 0.8); if (!strasse) { m.roughnessMap = null; m.roughness = 0.97; } /* trockener Weg glaenzt nicht */ return m; }
 
 export function wasser(scene) {
   const m = new THREE.MeshStandardMaterial({ color: 0x0a1416, roughness: 0.14, envMapIntensity: 0.55, metalness: 0.0, normalMap: tex('tex/wiese_n.jpg') });

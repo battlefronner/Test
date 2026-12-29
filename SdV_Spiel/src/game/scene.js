@@ -189,6 +189,8 @@ export class WorldScene {
       for (let i = 0, n = 0; i < 1400 && n < 260; i++) { const [cx, cy] = am(18, 130); if (!this.wild(cx, cy, 10)) continue; n++; const m = 4 + Math.floor(Z() * 9), r = 6 + Z() * 16; for (let k = 0; k < m; k++) { const a = Z() * 6.283, d = Math.sqrt(Z()) * r, x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d; if (this.wild(x, y, 5)) trees.push([x, y, 0.55 + Z() * 0.95, Z() * 6]); } }
       for (let i = 0; i < 900; i++) { const [x, y] = am(5, 60); if (!this.wild(x, y, 0.5)) continue; const v = Z(); this.einrichtung.stell(v < 0.45 ? 'strauch2' : v < 0.75 ? 'farn' : v < 0.95 ? 'felsen#' + (i % 6) : 'stumpf', x, this.T.height(x, y) - 0.05, -y, Z() * 6.28, v < 0.75 ? 1.1 + Z() * 1.3 : v < 0.95 ? 0.25 + Z() * 0.45 : 1); }
     }
+    // Westwald: dichter Bestand um die Lichtung, eigener Zufall, damit die uebrige Welt gleich bleibt
+    { let z = 90217; const Z = () => (z = (z * 16807) % 2147483647) / 2147483647; for (let i = 0, n = 0; i < 4000 && n < 900; i++) { const a = Z() * 6.283, d = 75 + Math.pow(Z(), 0.7) * 330, x = wood.x_m + Math.sin(a) * d, y = wood.y_m + Math.cos(a) * d, k = 0.75 + Z() * 0.8, w = Z() * 6.28; if (this.wild(x, y, 4)) { n++; trees.push([x, y, k, w]); } } }
     // Waldtannen und kahle Laubbaeume, je drei Formen
     for (const t of trees) this.baeume.push([...t, R() < 0.16 ? 1 : 0]);
     const place = (o, [x, y, k, r]) => { o.position.copy(toV(x, y, this.T.height(x, y) - 0.1)); o.rotation.set(0, r, 0); o.scale.setScalar(k * 0.95); };
