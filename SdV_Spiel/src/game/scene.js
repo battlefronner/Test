@@ -6,7 +6,7 @@ import { tuchOrt, torhaus, turm, STIL, wahrzeichen } from './wahrzeichen.js';
 import { plaetze } from './platz.js';
 import { pbr, setFor } from './material.js';
 import { Satz, Einrichtung, hausDeko, zinnen, marktstand, zelt, FENSTER, FENSTER_INNEN, wehr, ruinenwand, kessel, amboss, esse, zelle, grabstein, fels } from './bau.js';
-import { hoehenfeld, gelaende, weg, wegMaterial, wasser, tanne, kahl, nadelMaterial, rindenMaterial, grasMaterial, grasBueschel } from './natur.js';
+import { hoehenfeld, gelaende, weg, wegMaterial, wasser, tanne, tannenkarten, kahl, nadelMaterial, rindenMaterial, grasMaterial, grasBueschel } from './natur.js';
 import { Stadt, schiff } from './stadt.js';
 import { gruende, hausKoerper, trittHoehe } from './wohnung.js';
 import { MASSE, moebliere } from './moebel.js';
@@ -197,13 +197,32 @@ export class WorldScene {
     // Waldtannen und kahle Laubbaeume, je drei Formen
     for (const t of trees) this.baeume.push([...t, R() < 0.16 ? 1 : 0]);
     const place = (o, [x, y, k, r]) => { o.position.copy(toV(x, y, this.T.height(x, y) - 0.1)); o.rotation.set(0, r, 0); o.scale.setScalar(k * 0.95); };
-    for (let v = 0; v < 3; v++) { const n = this.baeume.filter((t, i) => i % 3 === v && !t[4]), b = this.baeume.filter((t, i) => i % 3 === v && t[4]), T = tanne(v + 2); this.chunked(T.krone, nadelMaterial(), n, place); this.chunked(T.stamm, rindenMaterial(), n, place); if (b.length) this.chunked(kahl(v + 5), rindenMaterial(), b, place); }
+    this.baumfeld(place);
     for (const [x, y, k] of this.baeume) { const h = this.T.height(x, y); this.colliders.push({ minX: x - 0.28 * k, maxX: x + 0.28 * k, minY: y - 0.28 * k, maxY: y + 0.28 * k, bottom: h, top: h + 4 }); }
     // Gras folgt dem Spieler rasterweise: nah dichte Bueschel, dahinter ein Ring aus wenigen breiten Halmen
     const M = grasMaterial(), mk = (g, n) => { const o = new THREE.InstancedMesh(g, M, n); o.setColorAt(0, new THREE.Color(1, 1, 1)); o.frustumCulled = false; o.receiveShadow = true; o.count = 0; this.scene.add(o); return o; };
     this.grass = mk(grasBueschel(3, 0.78, 0.46), 16000); this.grasFern = mk(grasBueschel(2, 1.5, 0.52), 8000);
   }
-  updateChunks(px, py) { for (const c of this.chunks) { const b = c.geometry.boundingSphere; c.visible = Math.hypot(b.center.x - px, -b.center.z - py) < (this.sichtweite || 1200) + b.radius; } }
+  /** Baeume in drei Feinheiten: Zellen von 125 m (nah voll, dann ausgeduennt), jenseits davon Bloecke von 500 m mit Karten statt Zweigen */
+  baumfeld(place) {
+    const o = new THREE.Object3D(), v3 = new THREE.Vector3(), rinde = rindenMaterial(), nadel = nadelMaterial(), karten = tannenkarten(), formen = [0, 1, 2].map((v) => ({ T: tanne(v + 2), M: tanne(v + 2, true), K: kahl(v + 5), L: kahl(v + 5, 4), F: kahl(v + 5, 3) }));
+    const teile = (geo, kugel) => { const g = new THREE.BufferGeometry(); g.setIndex(geo.index); for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]); g.boundingSphere = kugel; return g; }; // gleiche Puffer, eigene Huellkugel
+    const netz = (geos, m, l, hoch = null) => { const box = new THREE.Box3(), kugel = new THREE.Sphere(), im = new THREE.InstancedMesh(geos[0], m, l.length); l.forEach((e, i) => { place(o, e); if (hoch) o.scale.multiplyScalar(hoch(e)); o.updateMatrix(); im.setMatrixAt(i, o.matrix); box.expandByPoint(v3.copy(o.position)); }); box.getBoundingSphere(kugel); kugel.radius += 16; const G = geos.map((g) => teile(g, kugel)); im.geometry = G[0]; im.userData.stufen = G; im.castShadow = im.receiveShadow = true; im.visible = false; this.scene.add(im); return im; };
+    const fach = (l, w) => { const M = new Map(); for (const e of l) { const k = Math.floor(e[0] / w) * 4096 + Math.floor(e[1] / w); if (!M.has(k)) M.set(k, []); M.get(k).push(e); } return M; };
+    const kugelVon = (N) => { const s = new THREE.Sphere().copy(N[0].geometry.boundingSphere); for (const n of N) s.union(n.geometry.boundingSphere); return s; };
+    this.baeume.forEach((t, i) => { t[5] = i % 3; }); this.forst = [];
+    for (const B of fach(this.baeume, 500).values()) {
+      const zellen = []; for (const l of fach(B, 125).values()) { const N = []; for (let v = 0; v < 3; v++) { const F = formen[v], n = l.filter((t) => t[5] === v && !t[4]), b = l.filter((t) => t[5] === v && t[4]); if (n.length) N.push(netz([F.T.krone, F.M.krone], nadel, n), netz([F.T.stamm, F.M.stamm], rinde, n)); if (b.length) N.push(netz([F.K, F.L], rinde, b)); } zellen.push({ N, k: kugelVon(N) }); }
+      const fern = [], n = B.filter((t) => !t[4]); if (n.length) fern.push(netz([karten], nadelMaterial(true), n, (e) => formen[e[5]].T.H)); for (let v = 0; v < 3; v++) { const b = B.filter((t) => t[4] && t[5] === v); if (b.length) fern.push(netz([formen[v].F], rinde, b)); } for (const f of fern) f.castShadow = false; // Schatten reichen 70 m
+      this.forst.push({ zellen, fern, k: kugelVon(fern) });
+    }
+  }
+  /** Feinheit der Baeume nach Abstand zum Rand von Block und Zelle */
+  updateForst(px, py) {
+    const weit = this.sichtweite || 1200; if (this._fw === weit && Math.hypot(px - this._fx, py - this._fy) < 4) return; this._fw = weit; this._fx = px; this._fy = py;
+    for (const b of this.forst) { const d = Math.hypot(b.k.center.x - px, -b.k.center.z - py) - b.k.radius, nah = d < 170; for (const f of b.fern) f.visible = !nah && d < weit; for (const z of b.zellen) { const i = Math.hypot(z.k.center.x - px, -z.k.center.z - py) - z.k.radius < 35 ? 0 : 1; for (const n of z.N) { n.visible = nah; const g = n.userData.stufen[i]; if (nah && n.geometry !== g) n.geometry = g; } } }
+  }
+  updateChunks(px, py) { this.updateForst(px, py); if (this.chunks) for (const c of this.chunks) { const b = c.geometry.boundingSphere; c.visible = Math.hypot(b.center.x - px, -b.center.z - py) < (this.sichtweite || 1200) + b.radius; } }
   updateGrass(px, py) {
     if (this._gx !== undefined && Math.hypot(px - this._gx, py - this._gy) < 7) return; this._gx = px; this._gy = py;
     const o = this._go || (this._go = new THREE.Object3D()), R = this.grasWeite || 34, F = this._gf || (this._gf = new THREE.Color());
