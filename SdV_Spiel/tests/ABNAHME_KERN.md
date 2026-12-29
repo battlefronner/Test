@@ -1,6 +1,6 @@
 # Abnahmetests v17 – Kern-Ebene (Browser-Projekt)
 
-Befehl: `node tests/acceptance.mjs` · Node v22.24.0 · 2026-12-29T17:56:47.709Z
+Befehl: `node tests/acceptance.mjs` · Node v22.24.0 · 2026-12-29T18:31:28.202Z
 
 **48 PASS · 5 PARTIAL · 0 FAIL · 0 NOT_RUN** (von 53)
 
@@ -45,7 +45,7 @@ Kern-Ebene bedeutet: Spiellogik ohne Darstellung. Darstellungsbezogene Teile (z.
 | T035 | M6 | Endgame | PASS | 3 |  |
 | T036 | M6 | Ritual | PASS | 8 |  |
 | T037 | M7 | Performance | PARTIAL | 4 | gemessen nur mit Software-Rendering im Container; Messung auf echter Hardware steht aus |
-| T038 | M7 | Release | PARTIAL | 5 | Browser-Paket statt Win64-Exe (Vorgabe: Browser statt UE5); laeuft ohne fremde Server |
+| T038 | M7 | Release | PARTIAL | 5 | Browser-Paket und Windows-Exe gebaut, laufen ohne fremde Server; Desktop-Fassung nur unter Linux gestartet, Start auf echtem Windows steht aus |
 | T039 | M7 | Regression | PASS | 6 |  |
 | T040 | M7 | Access | PARTIAL | 3 | Gamepad mit simuliertem Geraet geprueft (tests/browser/gamepad.cjs), echtes Geraet steht aus; Schriftgroesse/Untertitel in Einstellungen |
 | T050 | Zusatz | Reisen | PASS | 4 |  |
