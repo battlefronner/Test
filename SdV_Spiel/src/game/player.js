@@ -2,6 +2,7 @@
 // Kampfzustand und dieselben Treffer; die Perspektive ist reine Darstellung.
 import { makeFighter, startAttack, startBlock, stopBlock, startParry, startDodge, startReload, startCast, update as updFighter,
   meleeHit, receiveHit, applySpell, moveFactor, setArmor, weaponOf, outgoingMult } from '../core/combat.js';
+import { winkel } from '../core/kampftaktik.js';
 import { makeHumanoid, animate } from './actors.js';
 import { toV } from './scene.js';
 import { FIG, disposeFigure } from './figuren.js';
@@ -100,6 +101,7 @@ export class Player {
   }
   rmb(down, now) {
     const D = this.D, f = this.f;
+    this.rmbHalt = down;
     if (down) { this.rmbDown = now; startBlock(D, f, now); return; }
     const held = now - this.rmbDown;
     stopBlock(f);
@@ -108,11 +110,21 @@ export class Player {
   attack(heavy, now) {
     if (this.W.player.captive || this.g.tactical) return;
     if (this.mounted) { this.g.ui.notify('Erst absteigen (G)'); return; }
+    if (this.f.state === 'block') stopBlock(this.f); // aus der Deckung zuschlagen
     const r = startAttack(this.D, this.f, heavy, now);
+    if (!r.ok && r.why === 'busy') { this.puffer = heavy; this.pufferBis = now + this.D.combat.melee_attack_buffer_s; } // 03: Eingabepuffer 0,15 s
+    if (r.ok) { this.pufferBis = 0; this.zielA = weaponOf(this.D, this.f).kind === 'ranged' ? null : this.vorne(weaponOf(this.D, this.f).range_m + 1.5, 0.75); }
     if (!r.ok && r.why === 'empty') this.g.ui.notify('Waffe ist nicht geladen (R)');
     if (!r.ok && r.why === 'stamina') this.g.ui.flashStat('stamina');
   }
-  dodge(now) { if (!startDodge(this.D, this.f, now)) this.g.ui.flashStat('stamina'); else this.dodgeDir = { x: Math.sin(this.yaw), y: Math.cos(this.yaw), back: !this.g.input.KeyW }; }
+  dodge(now) { if (!startDodge(this.D, this.f, now)) this.g.ui.flashStat('stamina'); else { /* in Laufrichtung, ohne Eingabe nach hinten */
+    const i = this.g.input, v = (i.KeyW ? 1 : 0) - (i.KeyS ? 1 : 0), q = (i.KeyD ? 1 : 0) - (i.KeyA ? 1 : 0), w = this.yaw + (v || q ? Math.atan2(q, v) : Math.PI); this.dodgeDir = { x: Math.sin(w), y: Math.cos(w), back: false }; } }
+  /** Naechster Feind vor dem Spieler: Reichweite m, halber Winkel w */
+  vorne(m, w) {
+    let b = null, bd = m; const f = this.f;
+    for (const a of this.g.actors.live.values()) { const dx = a.f.x - f.x, dy = a.f.y - f.y, d = Math.hypot(dx, dy); if (d < bd && a.f.state !== 'downed' && a.h.group.visible && Math.abs(winkel(Math.atan2(dx, dy) - this.yaw)) < w && this.g.actors.hostileToPlayer(a)) { b = a; bd = d; } }
+    return b;
+  }
   reload(now) {
     const P = this.W.player, w = weaponOf(this.D, this.f);
     if (w.kind !== 'ranged') return;
@@ -192,12 +204,17 @@ export class Player {
           const hit = meleeHit(D, f);
           hit.base *= outgoingMult(f);
           if (w.kind === 'ranged') G.fireProjectile(f, hit, this.aimPoint());
-          else { const res = G.actors.playerHits(hit, now); if (res.length && G.settings.shake !== false) G.shake = Math.max(G.shake, hit.heavy || f.attack.heavy ? 0.16 : 0.08); if (res.length + G.tiere.hieb(hit)) practice(W, skillFor(w), 'hit'); }
+          else { const res = G.actors.playerHits(hit, now); if (res.length && G.settings.shake !== false) G.shake = Math.max(G.shake, hit.heavy || f.attack.heavy ? 0.16 : 0.08); if (G.settings.zeitlupe !== false && res.some((q) => q.r.downed && !q.a.e.spar) && !G.actors.bedraengt()) G.zeitlupe = 0.5; if (res.length + G.tiere.hieb(hit)) practice(W, skillFor(w), 'hit'); }
         }
       },
       consumeAmmo: () => { const w = weaponOf(D, f); const n = w.ammo_per_attack || 1; if ((P.inventory[w.ammo_id] || 0) < n) return false; P.inventory[w.ammo_id] -= n; if (!P.inventory[w.ammo_id]) delete P.inventory[w.ammo_id]; return true; },
       onCastComplete: (ff, cast) => G.castComplete(ff, cast, now),
     });
+    if (f.state === 'idle' && !G.dialogOpen) {
+      if (this.pufferBis > now) this.attack(this.puffer, now);
+      else if (this.lmbDown && now - this.lmbDown > 0.36 && weaponOf(D, f).kind !== 'ranged') { this.lmbDown = 0; this.attack(true, now); } // gehalten: schwerer Hieb loest von selbst aus
+      else if (this.rmbHalt && now - this.rmbDown > 0.2) startBlock(D, f, now); // gehaltene Deckung steht nach Hieb oder Taumeln wieder
+    }
     if (P.captive) f.x = Math.max(f.x, f.x); // Bewegung im Gewahrsam begrenzt durch Waende
     // Bewegung
     const tactical = G.tactical;
@@ -211,7 +228,7 @@ export class Player {
     this.crouch = !this.mounted && (T ? !!this._ct : !!input.KeyC);
     const wantSprint = (T ? !!this._st : !!input.ShiftLeft) && fwd > 0 && !this.crouch;
     if (this.regen && this.regen.length && f.state !== 'downed') { for (const r of this.regen) { const k = Math.min(dt, r.left); f.hp = Math.min(f.hpMax, f.hp + r.rate * k); r.left -= k; } this.regen = this.regen.filter((r) => r.left > 0); }
-    if (this.lock) { const l = this.lock, d = Math.hypot(l.f.x - f.x, l.f.y - f.y); if (l.f.state === 'downed' || d > 18 || !G.actors.live.has(l.e.id)) this.lock = null; else { const w = Math.atan2(l.f.x - f.x, l.f.y - f.y); this.yaw += Math.atan2(Math.sin(w - this.yaw), Math.cos(w - this.yaw)) * Math.min(1, dt * 10); } }
+    if (this.lock) { const l = this.lock, d = Math.hypot(l.f.x - f.x, l.f.y - f.y); if (l.f.state === 'downed' || d > 18 || !G.actors.live.has(l.e.id)) this.lock = l.f.state === 'downed' ? this.vorne(9, Math.PI) : null; /* naechster Gegner */ else { const w = Math.atan2(l.f.x - f.x, l.f.y - f.y); this.yaw += Math.atan2(Math.sin(w - this.yaw), Math.cos(w - this.yaw)) * Math.min(1, dt * 10); } }
     if (this.mounted && (this.underground || !hasMount(W))) this.mounted = false;
     const load = this.g.carryLoad();
     let speed = this.crouch ? C.crouch_m_s : C.jog_m_s;
@@ -221,6 +238,7 @@ export class Player {
     if (P.injuries.some((i) => i.kind === 'heavy')) speed *= 0.8; else if (wantSprint && P.injuries.length) speed *= 0.9;
     this.sprinting = wantSprint && !!(fwd || side);
     speed *= moveFactor(f, this.D);
+    if (weaponOf(D, f).kind !== 'ranged') speed *= f.state === 'windup' ? 0.8 : f.state === 'active' ? 0.55 : f.state === 'recovery' ? 0.7 : 1; // Gewicht im Hieb
     let mx = 0, my = 0;
     if (fwd || side) {
       const s = Math.sin(this.yaw), c = Math.cos(this.yaw);
@@ -231,6 +249,9 @@ export class Player {
     // Anlaufen und Auslaufen statt schlagartiger Geschwindigkeit (rund 0,12 s)
     { const vx = mx * speed, vy = my * speed, k = f.state === 'dodge' ? 1 : Math.min(1, dt * (this.mounted ? 4 : fwd || side ? 13 : 17)); this.gx = (this.gx || 0) + (vx - (this.gx || 0)) * k; this.gy = (this.gy || 0) + (vy - (this.gy || 0)) * k; if (!vx && !vy && Math.hypot(this.gx, this.gy) < 0.15) this.gx = this.gy = 0; }
     const pos = { x: f.x + this.gx * dt, y: f.y + this.gy * dt };
+    { const z = this.zielA, A = f.attack; // Ausfallschritt zum Gegner im letzten Teil des Ausholens
+      if (z && A && z.f.state !== 'downed' && (f.state === 'active' || (f.state === 'windup' && f.t > A.windup * 0.45))) { const dx = z.f.x - f.x, dy = z.f.y - f.y, d = Math.hypot(dx, dy), soll = Math.max(0.95, weaponOf(D, f).range_m * 0.72); if (d > soll) { const k = Math.min(d - soll, (A.heavy ? 4.4 : 3.2) * dt) / d; pos.x += dx * k; pos.y += dy * k; } }
+      if (f.kx || f.ky) { pos.x += f.kx * dt; pos.y += f.ky * dt; const k = Math.exp(-8 * dt); f.kx *= k; f.ky *= k; if (Math.abs(f.kx) + Math.abs(f.ky) < 0.05) f.kx = f.ky = 0; } }
     if (!this.underground && !this.g.terrain.inside(pos.x, pos.y)) { pos.x = f.x; pos.y = f.y; }
     G.world.collide(pos, 0.35, this.z);
     if (this.underground) this.clampUnderground(pos);

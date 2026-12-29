@@ -6,6 +6,7 @@ import { FIG, disposeFigure } from './figuren.js';
 import { makePerson, bewege } from './gestalt.js';
 import { makeFighter, startAttack, startBlock, stopBlock, startReload, startParry, startCast, applySpell, update as updFighter, meleeHit, receiveHit, weaponOf } from '../core/combat.js';
 import { decide, canSee, reactionTime } from '../core/ai.js';
+import { drehe, drehrate, winkel, imHieb, abwehr, darfSchlagen } from '../core/kampftaktik.js';
 import { materialize, besucher, hourOf, hausBewohner, passant, heimkehr } from '../core/world.js';
 import { UNDEAD } from '../core/sim.js';
 import { wanted } from '../core/politics.js';
@@ -193,6 +194,7 @@ export class Actors {
     const D = this.D, W = this.W, G = this.g, P = W.player, pf = G.player.f;
     if (now >= this.nextScan) { this.nextScan = now + 0.5; this.scan(now); }
     const playerTarget = pf;
+    this.schlagende = 0; for (const a of this.live.values()) if (a.target && a.target.isPlayer && (a.f.state === 'windup' || a.f.state === 'active')) this.schlagende++;
     let meleeOnPlayer = 0; const w0 = G.world.stadt.wohnungen;
     for (const a of this.live.values()) {
       const f = a.f;
@@ -200,6 +202,7 @@ export class Actors {
         onActive: (att) => this.resolveAttack(a, now),
         onCastComplete: (ff, cast) => this.castDone(a, cast, now),
       });
+      if (f.kx || f.ky) this.schub(a, dt);
       if (f.state === 'downed') { this.downed(a); if (a.byPlayer && a.e.alive && a.e.status === 'downed' && !a.e.battle && now - a.downAt > 40) this.recover(a); this.place(a); if (a.h.real) this.anim(a, dt); continue; }
       // Entscheidung mit 5 Hz und Reaktionszeit
       if (now >= a.nextThink) {
@@ -242,6 +245,18 @@ export class Actors {
     }
   }
 
+  /** Rueckstoss nach Treffern, klingt mit 8/s ab */
+  schub(a, dt) { const f = a.f, p = this._sp || (this._sp = {}); p.x = f.x + f.kx * dt; p.y = f.y + f.ky * dt; this.g.world.collide(p, 0.35, this.g.world.fuss(f), a.haus || true); f.x = p.x; f.y = p.y; const k = Math.exp(-8 * dt); f.kx *= k; f.ky *= k; if (Math.abs(f.kx) + Math.abs(f.ky) < 0.05) f.kx = f.ky = 0; }
+  /** Kaempfende stehen nicht ineinander */
+  abstand(a) {
+    const f = a.f, pf = this.g.player.f; let x = f.x, y = f.y, neu = false;
+    for (const o of this.live.values()) { if (o === a || o.f.state === 'downed') continue; const dx = x - o.f.x, dy = y - o.f.y; if (Math.abs(dx) > 0.8 || Math.abs(dy) > 0.8) continue; const d = Math.hypot(dx, dy); if (d < 0.8 && d > 0.001) { const k = (0.8 - d) * 0.5 / d; x += dx * k; y += dy * k; neu = true; } }
+    { const dx = x - pf.x, dy = y - pf.y, d = Math.hypot(dx, dy); if (d < 0.75 && d > 0.001 && !this.g.player.underground) { const k = (0.75 - d) / d; x += dx * k; y += dy * k; neu = true; } }
+    if (neu) { const p = this._sp || (this._sp = {}); p.x = x; p.y = y; this.g.world.collide(p, 0.35, this.g.world.fuss(f), a.haus || true); f.x = p.x; f.y = p.y; }
+  }
+  /** Greift noch jemand den Spieler an? */
+  bedraengt() { for (const a of this.live.values()) if (a.f.state !== 'downed' && a.intent === 'engage' && a.target && a.target.isPlayer) return true; return false; }
+
   anim(a, dt) {
     const f = a.f, h = a.h;
     if (!h.real) { animate(h, a.moving, dt, f.state === 'windup' || f.state === 'active', f.state === 'block'); return; }
@@ -268,7 +283,7 @@ export class Actors {
   act(a, dt, now, slotFree) {
     const f = a.f, G = this.g;
     a.moving = false;
-    const mf = { block: 0.45, reload: 0.45, cast: 0.35, stagger: 0, downed: 0 }[f.state] ?? 1;
+    const mf = { block: 0.45, reload: 0.45, cast: 0.35, stagger: 0, downed: 0, windup: 0.6, active: 0.4, recovery: 0.2 }[f.state] ?? 1;
     const go = (tx, ty, speed, stop) => {
       const dx = tx - f.x, dy = ty - f.y, d = Math.hypot(dx, dy);
       if (d <= stop) return d;
@@ -292,22 +307,33 @@ export class Actors {
       const w = weaponOf(this.D, f);
       const range = w.kind === 'ranged' ? 18 : w.range_m;
       const d = Math.hypot(t.x - f.x, t.y - f.y);
-      const pref = w.kind === 'ranged' ? Math.max(8, a.p.preferred_combat_range_m || 12) : 0;
+      const fern = w.kind === 'ranged', pref = fern ? Math.max(8, a.p.preferred_combat_range_m || 12) : 0, y0 = f.yaw, stufe = a.p.runtime_balance_tier || 1;
+      const dumpf = f.undead || f.construct || a.p.body_kind === 'animal', takt = !dumpf && stufe >= 2 && !fern && w.kind !== 'siege'; // Untote und Konstrukte draengen stur vor
+      const pause = 0.9 + a.reaction + (a.pause || 0), wartet = a.lastAttack && now - a.lastAttack < pause;
+      if (takt) this.reagiere(a, t, d, now, stufe);
+      const imHaus = () => this.durchsHaus(a, t, go), schlag = f.state === 'windup' || f.state === 'active' || f.state === 'recovery';
       if (pref && d < pref * 0.6) { const dx = f.x - t.x, dy = f.y - t.y; go(f.x + dx / d * 6, f.y + dy / d * 6, a.run, 0); } // Fernkaempfer halten Abstand
-      else if (this.durchsHaus(a, t, go)) { /* unterwegs durch Tuer oder ueber die Treppe */ } else if (!a.target.isPlayer || slotFree() || d > 4) go(t.x, t.y, a.e.role.includes('Zombie') ? a.speed * 0.8 : a.run, pref ? pref : Math.max(0.9, range * 0.8));
+      else if (a.zurueck > now && d > 0.01) { const dx = (f.x - t.x) / d, dy = (f.y - t.y) / d; go(f.x + dx * 3, f.y + dy * 3, 5, 0); }
+      else if (imHaus()) { /* unterwegs durch Tuer oder ueber die Treppe */ }
+      else { const platz = !a.target.isPlayer || slotFree();
+        if (!platz && d < 4.6) this.umkreise(a, t, 3.3 + (range > 2 ? 0.7 : 0), now, go); // Reihe besetzt: lauern und umkreisen
+        else if (takt && wartet && !schlag && d < range + 1.6) this.umkreise(a, t, range * 0.8 + 0.75, now, go);
+        else go(t.x, t.y, a.e.role.includes('Zombie') ? a.speed * 0.8 : a.run, pref ? pref : Math.max(0.9, range * 0.8)); }
       // Ghule greifen von der Seite an (06), solange sie nicht in Reichweite sind
       if (/Ghul/.test(a.e.role) && d > 3 && d < 14) { const s = a.flank || (a.flank = Math.random() < 0.5 ? -1 : 1), k = s * a.speed * 0.8 * dt / d; const px = -(t.y - f.y) * k, py = (t.x - f.x) * k, pp = { x: f.x + px, y: f.y + py }; G.world.collide(pp, 0.35, G.world.fuss(f), true); f.x = pp.x; f.y = pp.y; }
-      f.yaw = Math.atan2(t.x - f.x, t.y - f.y);
+      if (!f.construct) this.abstand(a);
+      f.yaw = drehe(y0, Math.atan2(t.x - f.x, t.y - f.y), drehrate(f, fern, dumpf, stufe) * dt);
       // Elite (ab Stufe 8) pariert gelegentlich: Entscheidung einmal je gegnerischem Schlag
-      if (a.p.runtime_balance_tier >= 8 && w.kind === 'melee' && t.state === 'windup' && t.attack && d < 3.2) {
+      if (stufe >= 8 && w.kind === 'melee' && t.state === 'windup' && t.attack && d < 3.2) {
         if (a.parryFor !== t.attack.id) { a.parryFor = t.attack.id; a.willParry = Math.random() < 0.12; }
         if (a.willParry && t.attack.windup - t.t < 0.1) { a.willParry = false; startParry(this.D, f, now); }
       }
-      if (w.kind === 'ranged' && !f.loaded && f.state === 'idle') startReload(this.D, f, () => true, now); // abstrakte NPC-Munition
+      if (fern && !f.loaded && f.state === 'idle') startReload(this.D, f, () => true, now); // abstrakte NPC-Munition
       if (this.tryCast(a, d, now)) return;
-      if (d <= range + 0.2 && f.state === 'idle' && (!a.lastAttack || now - a.lastAttack > 0.9 + a.reaction)) {
-        if (a.p.runtime_balance_tier >= 5 && G.player.f.state === 'windup' && Math.random() < 0.5) { startBlock(this.D, f, now); a.blockUntil = now + 0.6; }
-        else { startAttack(this.D, f, Math.random() < 0.2, now); a.lastAttack = now; }
+      // Ab Stufe 6 werden Luecken bestraft: kuerzere Pause, solange das Ziel sich erholt oder nachlaedt
+      const luecke = stufe >= 6 && !dumpf && (t.state === 'recovery' || t.state === 'reload') && now - (a.lastAttack || -9) > 1;
+      if (d <= range + 0.2 && f.state === 'idle' && (!wartet || luecke) && !(a.zurueck > now) && Math.abs(winkel(Math.atan2(t.x - f.x, t.y - f.y) - f.yaw)) < 0.5 && (!a.target.isPlayer || fern || darfSchlagen(this.schlagende, now - (this.letzterHieb ?? -9)))) {
+        if (startAttack(this.D, f, Math.random() < (t.state === 'block' ? 0.5 : 0.2), now).ok) { a.lastAttack = now; a.pause = Math.random() * 0.7; if (a.target.isPlayer && !fern) { this.letzterHieb = now; this.schlagende++; } }
       }
       if (f.state === 'block' && now > (a.blockUntil || 0)) stopBlock(f);
     } else if (a.intent === 'flee' && a.target) {
@@ -333,6 +359,20 @@ export class Actors {
       a.routine = routine;
       go(a.wander.x, a.wander.y, a.speed * 0.6, 0.5);
     }
+  }
+
+  /** Seitlich um das Ziel gehen, Blick bleibt auf dem Ziel */
+  umkreise(a, t, R, now, go) {
+    if (!(a.seiteBis > now)) { a.seite = Math.random() < 0.5 ? -1 : 1; a.seiteBis = now + 1.2 + Math.random() * 1.8; }
+    const w = Math.atan2(a.f.x - t.x, a.f.y - t.y) + a.seite * 0.6; go(t.x + Math.sin(w) * R, t.y + Math.cos(w) * R, a.speed * 0.8, 0.05);
+  }
+  /** Erkennt einen Hieb des Ziels, entscheidet einmal und handelt erst nach der eigenen Reaktionszeit */
+  reagiere(a, t, d, now, stufe) {
+    const f = a.f, A = t.attack; if (!A || t.state !== 'windup') return; if (d > (weaponOf(this.D, t) || {}).range_m + 0.9) return;
+    if (a.abwehrFuer !== A.id) { a.abwehrFuer = A.id; a.abwehr = abwehr(stufe, Math.random()); a.abwehrAb = now + a.reaction * 0.5; }
+    if (!a.abwehr || now < a.abwehrAb || f.state !== 'idle') return;
+    if (a.abwehr === 'block') { startBlock(this.D, f, now); a.blockUntil = now + Math.max(0, A.windup - t.t) + A.active + 0.12; a.lastAttack = Math.min(a.lastAttack || 0, now - 0.8); /* danach zuegiger Gegenhieb */ } else a.zurueck = now + 0.3;
+    a.abwehr = null;
   }
 
   // NPC-Zauber: nur die dem Profil zugewiesenen (04); 'raise' laeuft ausschliesslich ueber die Plage-Regeln.
@@ -373,6 +413,7 @@ export class Actors {
     const d = Math.hypot(tf.x - f.x, tf.y - f.y);
     const range = w.kind === 'ranged' ? 30 : w.range_m + 0.3;
     if (d > range) return;
+    if (w.kind !== 'ranged' && w.kind !== 'siege' && !imHieb(f, w.id, tf.x, tf.y)) return; // danebengetreten
     if (G.world.segmentBlocked(f.x, f.y, G.world.fuss(f) + 1.4, tf.x, tf.y, G.world.fuss(tf) + 1.2)) return;
     const hit = meleeHit(this.D, f);
     if (t.isPlayer) G.player.receive(hit, a, now);

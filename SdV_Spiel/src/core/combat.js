@@ -73,9 +73,11 @@ export function startParry(D, f, now) {
 }
 
 export function startDodge(D, f, now) {
-  if (busy(f) || (f.cooldowns.dodge || 0) > now) return false;
+  const fenster = f.state === 'recovery' && f.attack && f.t >= f.attack.recovery * 0.6; // 03: Ausweichfenster am Ende der Erholung
+  if ((busy(f) && !fenster) || (f.cooldowns.dodge || 0) > now) return false;
   if (f.stamina < D.combat.dodge_stamina) return false;
   f.stamina -= D.combat.dodge_stamina;
+  f.attack = null;
   f.cooldowns.dodge = now + D.combat.dodge_cd_s;
   f.lastActionAt = now;
   setState(f, 'dodge');
@@ -191,6 +193,7 @@ export function receiveHit(D, tgt, hit, now, attacker = null) {
   tgt.hitBy.add(hit.actionId);
   if (tgt.hitBy.size > 256) tgt.hitBy = new Set([...tgt.hitBy].slice(-128));
   tgt.inCombat = true;
+  tgt.hitFrom = Math.atan2(hit.fromX - tgt.x, hit.fromY - tgt.y); tgt.hitHeavy = !!hit.heavy; // fuer Rueckstoss und Trefferhaltung
   if (dodgeInvulnerable(D, tgt)) return { result: 'dodged', damage: 0 };
   const frontal = angleTo(tgt.yaw, tgt.x, tgt.y, hit.fromX, hit.fromY) <= D.combat.block_arc_deg / 2;
   const armor = D.armorById.get(tgt.armorId);

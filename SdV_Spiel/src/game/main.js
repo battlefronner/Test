@@ -7,6 +7,7 @@ import { ST, currentStep, questEvent } from '../core/quests.js';
 import { resolveDefeat, captivityOptions, leaveCaptivity } from '../core/defeat.js';
 import { writeSlot, readSlot, listSlots, autosaveSlot } from '../core/save.js';
 import { applySpell, receiveHit } from '../core/combat.js';
+import { rueckstoss } from '../core/kampftaktik.js';
 import { loanedSpell, ensureQuestRoles, activeFixtures, useFixture, onEnterLocation, enterSubzone, WORKSHOP_RADIUS_M, stationTick, takeQ02Food, rest } from '../core/interact.js';
 import { UNDEAD } from '../core/sim.js';
 import { commitCrime, travel, travelPlan, siegeTick, mayEnter, leaderDeath } from '../core/politics.js';
@@ -116,6 +117,7 @@ class Game {
   }
 
   setPaused(p) {
+    if (p && this.player) { const q = this.player; q.lmbDown = 0; q.rmbHalt = false; q.pufferBis = 0; if (q.f && q.f.state === 'block') { q.f.state = 'idle'; q.f.t = 0; } } // losgelassene Tasten waehrend der Pause bleiben nicht haengen
     this.paused = p;
     if (p && document.pointerLockElement) { this.expectUnlock = true; document.exitPointerLock(); }
     if (!p && this.started) this.requestLock();
@@ -405,10 +407,11 @@ class Game {
     { const p = toV(f.x, f.y, (isPlayer ? this.player.z : this.world.fuss(f)) + 1.35), fl = r.result === 'hit' || r.result === 'stagger'; if (fl && r.damage > 0) this.teilchen.blut(p.x, p.y, p.z, Math.min(34, 10 + r.damage * 0.6)); else if (r.result === 'blocked' || r.result === 'parried' || r.result === 'guardbreak') this.teilchen.funken(p.x, p.y, p.z, r.result === 'parried' ? 26 : 13); }
     if ((r.result === 'hit' || r.result === 'stagger' || r.result === 'guardbreak') && r.damage > 0) {
       const gp = toV(f.x + (Math.random() - 0.5) * 0.8, f.y + (Math.random() - 0.5) * 0.8, isPlayer ? this.player.z : this.world.fuss(f));
-      this.blood.add(gp, Math.min(2, 0.5 + r.damage / 25)); if (r.downed) this.blood.add(gp, 2.4);
-      this.hitstop = Math.max(this.hitstop, this.D.combat.hitstop_s || 0.05);
+      this.blood.add(gp, Math.min(0.9, 0.28 + r.damage / 80)); if (r.downed) this.blood.add(toV(f.x, f.y, isPlayer ? this.player.z : this.world.fuss(f)), 1.35, true);
+      this.hitstop = Math.max(this.hitstop, (this.D.combat.hitstop_s || 0.05) * (isPlayer ? 1 : r.downed ? 2.4 : f.hitHeavy ? 1.8 : 1));
       if (isPlayer && this.settings.shake !== false) this.shake = Math.min(0.5, this.shake + r.damage / 60);
     }
+    { const k = f.hitFrom === undefined ? 0 : rueckstoss(r, f.hitHeavy, f.construct); if (k) { f.kx = -Math.sin(f.hitFrom) * k; f.ky = -Math.cos(f.hitFrom) * k; } }
     if (r.result === 'parried') this.ui.notify('Parade!');
     if (r.result === 'guardbreak' && isPlayer) this.ui.notify('Deckung gebrochen!');
     { const a = isPlayer ? null : [...this.actors.live.values()].find((x) => x.f === f); this.klang.treffer(f, r, isPlayer, a ? { role: a.e.role, weiblich: a.h.form === 'f' } : null, waffe); }
@@ -606,11 +609,12 @@ class Game {
     if (!this.dialogWith) this.lampen.zurueck();
     if (this._gesW && !this.dialogWith) { this._gesW.visible = true; this._gesW = null; } // Waffe nach dem Gespraech wieder in die Hand
     if (this.hitstop > 0) { this.hitstop -= dt; dt *= 0.15; } // Trefferstopp (combat_rules.hitstop_s)
+    else if (this.zeitlupe > 0) { this.zeitlupe -= dt; dt *= 0.32; }
     if (!this.paused) {
       for (const [uid, type] of tacticalStep(W, this.now, false)) if (uid === 'retinue') { const inv = { move: 'follow', hold: 'hold', attack: 'attack', retreat: 'retreat' }; W.player.retinueOrder = inv[type] || 'follow'; this.ui.notify('Gefolge: ' + ({ follow: 'folgt', hold: 'hält die Stellung', attack: 'greift an', retreat: 'zieht sich zu dir zurück' }[W.player.retinueOrder])); }
       advanceTime(D, W, dt * TIME_SCALE);
       this.player.update(dt, this.now, this.input);
-      this.actors.update(dt, this.now); this.tiere.update(dt, this.now);
+      this.blood.tick(dt); this.actors.update(dt, this.now); this.tiere.update(dt, this.now);
       { const p = this.player.f; this.spur.folge(this.player.h, p, dt); for (const o of this.actors.live.values()) if (o.h.real && !o.h.maschine && Math.abs(o.f.x - p.x) < 18 && Math.abs(o.f.y - p.y) < 18) this.spur.folge(o.h, o.f, dt); this.spur.m.uniforms.hell.value = 0.12 + 0.9 * this.sky.material.uniforms.hell.value; }
       const f = this.player.f;
       W.player.pos = { x: f.x, y: f.y, z: this.player.z };
