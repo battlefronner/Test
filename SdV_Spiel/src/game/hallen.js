@@ -114,6 +114,8 @@ export function hallen(W, D) {
         else for (let a = -B / 2 + 1.2; a <= B / 2 - 1.2; a += S) for (let t = 1.2; t <= T - 1.2; t += S) probe(a, t, wie === 'r' ? PI : name === 'tafel' && R() < 0.5 ? PI / 2 : 0, 0.95);
         if (!best) break; const [a, t, dreh, p, s] = best, um = baue(a, t, dreh, bau); sperre(a - p, a + p, t - s, t + s, hoch, name); zahl++;
         for (const [u, v, haltung, wer] of tun || []) { const [X, Y] = um(u, v), [M, N] = um(0, 0); ((W.arbeit = W.arbeit || {})[id] = W.arbeit[id] || []).push({ x: X, y: Y, yaw: Math.atan2(M - X, N - Y), haltung, wer, raum }); } }
+    // Plaetze, die ein spaeter gesetztes Teil verstellt, entfallen
+    if (W.arbeit && W.arbeit[id]) W.arbeit[id] = W.arbeit[id].filter((s) => s.raum !== raum || !W.colliders.some((k) => k.top > F + 0.3 && k.bottom < F + 1.5 && s.x > k.minX - 0.36 && s.x < k.maxX + 0.36 && s.y > k.minY - 0.36 && s.y < k.maxY + 0.36));
     }
   }
   regalgut(W); return zahl;
