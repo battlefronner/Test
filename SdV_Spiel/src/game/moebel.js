@@ -4,7 +4,7 @@ export const MASSE = { bank: [1.16, 0.5, 0.89], bett: [1.49, 2.04, 0.8], eimer: 
 const PI = Math.PI;
 
 /** Hallen mit eigener Aufteilung (hallen.js) */
-export const EIGEN = new Set(['forge:schmiede', 'machine:schmiede', 'conclave:rat', 'court:rat', 'graf:thron', 'castle:thron', 'durnach:schank', 'merc_hq:schank']);
+export const EIGEN = new Set(['forge:schmiede', 'machine:schmiede', 'conclave:rat', 'court:rat', 'graf:thron', 'castle:thron', 'durnach:schank', 'merc_hq:schank', 'crypt:gruft']);
 export function moebliere(W, group, { x, y, w, d, h, g0, art, door, saat, ort: wo }) {
   if (EIGEN.has(wo + ':' + art)) return;
   const ry = { s: 0, n: PI, e: PI / 2, w: -PI / 2 }[door], quer = door === 'e' || door === 'w', B = (quer ? d : w) - 0.7, T = (quer ? w : d) - 0.7, F = g0 + 0.08, c = Math.cos(ry), s = Math.sin(ry);

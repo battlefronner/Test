@@ -822,7 +822,7 @@ T('T038', (check) => {
   check(brOk('alle Menuepfade vorhanden') && brOk('Einstellungen mit Tastenbelegung'), 'Menuepfade erreichbar');
   check(brOk('Absturzprotokoll leer'), 'Absturzprotokoll vorhanden und leer');
   check(brOk('keine Browserfehler'), 'keine Fehler beim frischen Start');
-  return { partial: 'Browser-Paket statt Win64-Exe (Vorgabe: Browser statt UE5); laeuft ohne fremde Server' };
+  return { partial: 'Browser-Paket und Windows-Exe gebaut, laufen ohne fremde Server; Desktop-Fassung nur unter Linux gestartet, Start auf echtem Windows steht aus' };
 });
 T('T040', (check) => {
   if (!br) return { notRun: 'Browser-Test m7.cjs noch nicht gelaufen' };

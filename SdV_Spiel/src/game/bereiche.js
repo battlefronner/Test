@@ -30,6 +30,7 @@ export const BEREICHE = {
   'aetherdom:kirche': (B, T) => [['arena', -11.6, 8.6], ['waffen', -11.6, 1.2, PI], ['wand', 7.6, 11, R, [8.6]], ['wand', 13.1, 6.6, 0, [6.8]], ['schreibtisch', 11.6, 10.6], ['regalwand', 11.8, T - 0.42], ['schlafplatz', 15.2, 11, -R], ['kartentisch', 12.4, 3.2], ['wandtuch', 0, T - 0.34, 0, [6]], ['luster', -11.6, 8.6], ['luster', 12, 10]],
   // Lehrsaal, Labor
   'arkaneum:bibliothek': (B, T) => [['pult', -7.6, 15.8], ['bankreihe', -7.6, 13.4, PI], ['bankreihe', -7.6, 11.6, PI], ['labortisch', 8, 15.4], ['labortisch', 8, 12.6], ['laeufer', 0, 6, 0, [2.4, 9]]],
-  // Werkstatt, Ritualkammer
-  'crypt:gruft': (B, T) => [['ritual', -6.2, 14.4], ['labortisch', 6.6, 14.8], ['labortisch', 6.6, 17.4]],
+  // Werkstatt, Ritualkammer, Rueckzugsraum
+  'crypt:gruft': (B, T) => [['ritual', 0, 14.8], ...paar('leuchter', 3.4, 16.6), ...[4.4, 7.6, 10.8].flatMap((t) => [...paar('sarkophag', 10.6, t), ...paar('sarkophag', 6.2, t)]), ['regalwand', 0, T - 0.42], ...paar('truhen', 3.6, T - 0.6), ...paar('truemmer', 11.2, 1.6),
+    ['wand', 7, 17.2, R, [5]], ['wand', 11.1, 14.6, 0, [3.4]], ['labortisch', 10.4, 16.6], ['regalwand', 10.2, T - 0.42], ['wand', -7, 17.2, R, [5]], ['wand', -11.1, 14.6, 0, [3.4]], ['schlafplatz', -11.4, 18.2], ['schreibtisch', -9, 18.2]],
 };
