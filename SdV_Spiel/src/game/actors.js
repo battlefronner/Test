@@ -153,8 +153,13 @@ export class Actors {
       armorId: e.armor || p.armor_id || 'cloth', shieldId: e.shield || p.shield_id || 'none', combatSkill: e.skill, poiseBonus: p.poise_bonus || 0, undead, construct: p.body_kind === 'construct', tier: p.runtime_balance_tier || 1, spells: p.spells });
     if ((weaponOf(D, f) || {}).kind === 'ranged') f.loaded = true;
     const a = { e, p, h, f, home: e.heim && e.heim.l === e.location && Math.hypot(e.heim.x - e.pos.x, e.heim.y - e.pos.y) < 60 ? { x: e.heim.x, y: e.heim.y } : { ...e.pos }, target: null, intent: 'routine', nextThink: 0, wander: null, speed: p.walk_m_s || 2.1, run: p.run_m_s || 4.2, reaction: reactionTime(p), farSince: 0 };
-    this.live.set(e.id, a);
+    this.live.set(e.id, a); this.freiRuecken(f, a); this.freiRuecken(a.home, a);
     this.place(a); return a;
+  }
+  /** Steht der Punkt in einem Hindernis (Mobiliar, Pfeiler), rueckt er an die naechste freie Stelle; true, wenn verschoben */
+  freiRuecken(o, a) {
+    const w = this.g.world, h = w.fuss(a.f), p = {}, frei = (x, y) => { p.x = x; p.y = y; w.collide(p, 0.35, h, a.haus || true); return Math.hypot(p.x - x, p.y - y) < 0.02; }; if (frei(o.x, o.y)) return false;
+    for (let r = 0.4; r < 18; r += r < 4 ? 0.4 : 1) for (let i = 0; i < 12; i++) { const x = o.x + Math.sin(i * 0.5236) * r, y = o.y + Math.cos(i * 0.5236) * r; if (frei(x, y)) { o.x = x; o.y = y; return true; } } return false;
   }
 
   despawn(a) { this.flush(a); this.g.world.scene.remove(a.h.group); if (a.h.body) disposeFigure(a.h); this.live.delete(a.e.id); }
@@ -368,7 +373,7 @@ export class Actors {
     const w = this.g.world, P = (w.arbeit || {})[a.e.location], e = a.e; if (!P || e.mandatory || e.following || e.hostile || UNDEAD.test(e.role) || /Golem|Maschine/.test(e.role) || Math.random() < 0.2) return null; const abend = routine === 'social', arbeit = routine === 'work' || routine === 'patrol' || routine === 'duty'; if (!abend && !arbeit) return null;
     const h = w.T.height(a.f.x, a.f.y) + 1;
     for (let i = 0, k = Math.floor(Math.random() * P.length), v = 0; i < P.length && v < 6; i++, k = (k + 7) % P.length) { // hoechstens sechs Sichtpruefungen je Entscheidung
-      const s = P[k]; if (abend ? s.wer !== 'm' : s.wer !== (civ ? 'z' : 'k') && s.wer !== 'a' && !(s.wer === 'm' && !civ)) continue; const o = s.von && this.live.get(s.von); if ((o && o !== a && o.werk === s) || Math.hypot(s.x - a.home.x, s.y - a.home.y) > 48) continue;
+      const s = P[k]; if (s.raum && !(a.f.x > s.raum.minX && a.f.x < s.raum.maxX && a.f.y > s.raum.minY && a.f.y < s.raum.maxY)) continue; if (abend ? s.wer !== 'm' : s.wer !== (civ ? 'z' : 'k') && s.wer !== 'a' && !(s.wer === 'm' && !civ)) continue; const o = s.von && this.live.get(s.von); if ((o && o !== a && o.werk === s) || Math.hypot(s.x - a.home.x, s.y - a.home.y) > 48) continue;
       v++; if (!w.segmentBlocked(a.f.x, a.f.y, h, s.x, s.y, w.T.height(s.x, s.y) + 1)) { s.von = e.id; return s; }
     }
     return null;

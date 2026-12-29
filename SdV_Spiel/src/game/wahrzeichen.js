@@ -11,7 +11,10 @@ const FM = new Map(), farbton = (c, z) => z.set(c).convertSRGBToLinear().multipl
 /** Ort, dessen Tuecher als naechstes gebaut werden */
 export const tuchOrt = (id) => { ORT = id; };
 /** Alle Tuecher eines Ortes nehmen die Farben des neuen Herrschers an (Teilung bleibt) */
-export function umflaggen(ort, fr) { const F = TUCHFARBEN[fr] || TUCHFARBEN[18]; for (const i of [0, 1]) { const m = FM.get(ort + i); if (m) farbton(F[i], m.color); } }
+export function umflaggen(ort, fr) { const F = TUCHFARBEN[fr] || TUCHFARBEN[18]; for (const i of [0, 1]) { const m = FM.get(ort + i), b = BM.get(ort + i); if (m) farbton(F[i], m.color); if (b) farbton(F[i], b.color).multiplyScalar(0.7); } }
+const BM = new Map(), behangstoff = (ort, i, c) => { const k = ort + i; if (!BM.has(k)) BM.set(k, new THREE.MeshStandardMaterial({ color: farbton(c, new THREE.Color()).multiplyScalar(0.7), roughness: 1 })); return BM.get(k); };
+/** Schmaler Behang im Innenraum in den Farben des Herrschers, ohne Zeichen; haengt von y nach unten, Vorderseite +z */
+export function behang(s, ort, fr, b, h, x, y, z) { const F = TUCHFARBEN[fr] || TUCHFARBEN[18], g = behangstoff(ort, 0, F[0]), k = behangstoff(ort, 1, F[1]); s.box(dunkel(), b + 0.2, 0.06, 0.06, x, y, z); s.box(g, b, h, 0.02, x, y - h / 2, z); for (const e of [-1, 1]) s.box(k, 0.05, h, 0.026, x + e * (b / 2 - 0.05), y - h / 2, z); s.box(k, b, 0.14, 0.026, x, y - h + 0.16, z); for (let i = 0; i < 3; i++) s.box(g, b / 3 - 0.06, 0.18, 0.02, x + (i - 1) * b / 3, y - h - 0.06, z); }
 function fahnenstoff(c, i = 0) {
   const k = ORT + i; if (FM.has(k)) return FM.get(k); const m = new THREE.MeshStandardMaterial({ color: farbton(c, new THREE.Color()), roughness: 0.95, side: THREE.DoubleSide });
   m.onBeforeCompile = (s) => { s.uniforms.uT = ZEIT;

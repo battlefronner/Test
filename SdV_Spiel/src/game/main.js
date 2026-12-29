@@ -809,7 +809,7 @@ class Game {
     const innen = this.innen += ((w.raum && !ug ? 1 : 0) - this.innen) * Math.min(1, dt * 3);
     w.sun.color.copy(F.w).lerp(F.a, abend * 0.8); if (mond) w.sun.color.copy(F.n);
     w.sun.intensity = ug ? 0 : mond ? 0.75 * (1 - truebe * 0.7) * gl(-0.03, -0.17, el) : 4.6 * gl(-0.03, 0.3, el) * (1 - truebe * 0.8);
-    w.hemi.color.copy(F.h).multiplyScalar(1 / Math.max(0.02, F.h.r * 0.3 + F.h.g * 0.6 + F.h.b * 0.1)); w.hemi.groundColor.setRGB(0.36, 0.3, 0.24); w.hemi.intensity = (ug ? 0.05 : 0.09 + 0.78 * hell) * (1 - innen * 0.75); w.amb.intensity = ug ? 0.05 : 0.035 + 0.04 * innen * hell;
+    w.hemi.color.copy(F.h).multiplyScalar(1 / Math.max(0.02, F.h.r * 0.3 + F.h.g * 0.6 + F.h.b * 0.1)); w.hemi.groundColor.setRGB(0.36, 0.3, 0.24); w.hemi.intensity = (ug ? 0.05 : 0.09 + 0.78 * hell) * (1 - innen * 0.6); w.amb.intensity = ug ? 0.05 : 0.035 + 0.075 * innen * hell;
     this.umgebung.update(S, ug ? 'unten' : [A.uuid, Math.round(hell * 24), truebe, Math.round(abend * 6)].join(), this.now, LADEN.fertig >= LADEN.offen ? 1 : 0, ug);
     if (S.environment) S.userData.umg = hell;
     // Schattenbereich folgt dem Spieler in ganzen Bildpunkten (kein Flimmern)
