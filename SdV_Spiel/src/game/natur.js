@@ -68,8 +68,9 @@ export function bodenMaterial() {
       .replace('#include <normal_fragment_maps>', `
         vec3 mN = mix(texture2D(normalMap, vW.xz/3.1).xyz, texture2D(nS, vW.xz/3.2).xyz, gG.x); mN = mix(mN, mix(texture2D(nP, vW.xz/1.9).xyz, texture2D(nP, vW.zx/2.05).yxz, gD), gG.y); mN = mN*2.0-1.0; mN.xy *= 1.25*(1.0-0.94*pf);
         normal = perturbNormal2Arb(-vViewPosition, normal, mN, faceDirection);`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.97, 0.86, gG.y); roughnessFactor = mix(roughnessFactor, mix(0.35,0.12,smoothstep(0.45,0.7,gN)*max(gG.x,gG.y)), uNass*max(gG.x,gG.y*0.8)); roughnessFactor = mix(roughnessFactor, 0.09, pf);')
-      .replace('#include <output_fragment>', '#ifdef USE_FOG\n{ float fr = 0.08+0.92*pow(1.0-clamp(dot(normalize(vViewPosition),normal),0.0,1.0),3.0); outgoingLight = mix(outgoingLight, fogColor*vec3(0.98,0.93,0.86), pf*fr*0.8); }\n#endif\n#include <output_fragment>'); // Pfuetzen spiegeln den Himmel
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.97, 0.86, gG.y); roughnessFactor = mix(roughnessFactor, mix(0.42,0.24,smoothstep(0.45,0.7,gN)*max(gG.x,gG.y)), uNass*max(gG.x,gG.y*0.8)); roughnessFactor = mix(roughnessFactor, 0.16, pf);')
+      .replace('#include <output_fragment>', '#ifdef USE_FOG\n{ float fr = 0.08+0.92*pow(1.0-clamp(dot(normalize(vViewPosition),normal),0.0,1.0),3.0); outgoingLight = mix(outgoingLight, fogColor*vec3(0.98,0.93,0.86), pf*fr*0.8); }\n#endif\n#include <output_fragment>')
+      .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n gl_FragColor.a = 1.0 - pf*0.9;'); // Pfuetzen spiegeln den Himmel; der Alphakanal meldet sie der Nachbearbeitung
     s.fragmentShader = s.fragmentShader.replace('perturbNormal2Arb(-vViewPosition, normal, mN, faceDirection)', 'bodenN(-vViewPosition, normal, mN, vW.xz)').replace('void main() {', `vec3 bodenN(vec3 p, vec3 n, vec3 m, vec2 uv){ vec3 q0=dFdx(p),q1=dFdy(p); vec2 s0=dFdx(uv),s1=dFdy(uv); vec3 q1p=cross(q1,n),q0p=cross(n,q0); vec3 T=q1p*s0.x+q0p*s1.x, B=q1p*s0.y+q0p*s1.y; float d=max(dot(T,T),dot(B,B)); float k = d==0.0?0.0:inversesqrt(d); return normalize(T*(m.x*k)+B*(m.y*k)+n*m.z); }\nvoid main() {`);
   };
   return m;
@@ -108,7 +109,12 @@ export function wasser(scene) {
 
 // ---------------------------------------------------------------- Baeume
 // Blattwerk: Normalen beidseitig gleich (keine schwarzen Rueckseiten), etwas Gegenlicht
-const wind = (m, k) => { const alt = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { if (alt) alt(s, r); s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 geometryNormal = normal;'); s.uniforms.uT = ZEIT; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <begin_vertex>', `#include <begin_vertex>\n#ifdef USE_INSTANCING\n vec3 ip=instanceMatrix[3].xyz; float wk=${k.toFixed(3)}*max(0.0,position.y); transformed.x+=sin(uT*1.3+ip.x*0.15+position.y*0.4)*wk; transformed.z+=cos(uT*1.05+ip.z*0.17+position.x*0.5)*wk*0.7;\n#endif`); }; return m; };
+/* Blaetter und Halme leuchten im Gegenlicht: directLight traegt nach dem Einbinden die Sonne samt Schatten */
+const DURCHLICHT = `#include <lights_fragment_begin>
+#if NUM_DIR_LIGHTS > 0
+ { float ge = max(0.0, dot(-geometry.viewDir, directLight.direction)); reflectedLight.directDiffuse += directLight.color*diffuseColor.rgb*vec3(1.0,0.95,0.55)*(0.05 + 0.34*ge*ge*ge); }
+#endif`;
+const wind = (m, k) => { const alt = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { if (alt) alt(s, r); s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 geometryNormal = normal;').replace('#include <lights_fragment_begin>', DURCHLICHT); s.uniforms.uT = ZEIT; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <begin_vertex>', `#include <begin_vertex>\n#ifdef USE_INSTANCING\n vec3 ip=instanceMatrix[3].xyz; float wk=${k.toFixed(3)}*max(0.0,position.y); transformed.x+=sin(uT*1.3+ip.x*0.15+position.y*0.4)*wk; transformed.z+=cos(uT*1.05+ip.z*0.17+position.x*0.5)*wk*0.7;\n#endif`); }; return m; };
 const nadel = [null, null];
 /** Blattwerk; fern: Kartenbild, das dunkler gemalt ist als die Zweige und darum heller getoent wird */
 export function nadelMaterial(fern = false) { const i = fern ? 1 : 0; if (nadel[i]) return nadel[i]; const m = nadel[i] = wind(new THREE.MeshStandardMaterial({ map: tex('tex/tanne.webp', true, false), alphaTest: fern ? 0.3 : 0.42, side: THREE.DoubleSide, roughness: 0.95, color: fern ? 0x8c9a78 : 0x5f6b52 }), 0.006); m.map.anisotropy = 4; m.shadowSide = THREE.DoubleSide; return m; }
