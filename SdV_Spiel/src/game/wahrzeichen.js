@@ -7,13 +7,17 @@ const THREE = window.THREE, PI = Math.PI;
 /** Fraktion -> [Grund, Zweitfarbe] */
 export const TUCHFARBEN = { 1: [0x7a1a14, 0xc9a040], 2: [0xc8c0b0, 0x8a2a24], 3: [0x4a1614, 0x1c1614], 4: [0x5a5a5c, 0x26262a], 5: [0x2a3038, 0xc8ccd2], 6: [0x4a3826, 0xa8743a], 7: [0x2c2c5e, 0x9a9ad0], 8: [0x4e6c84, 0xc8c0a8], 9: [0x1c1014, 0x5c0c10], 10: [0x5a3420, 0x2a1a12], 11: [0xa8803c, 0x5a2a16], 12: [0x4a3a24, 0x9a8a5a], 13: [0x3a322a, 0x6a5a44], 14: [0x20202e, 0xc9a040], 15: [0x2c2824, 0x6a6458], 16: [0x5a2c14, 0x26201c], 17: [0x5a3a22, 0xa8482e], 18: [0x5c5a30, 0x8a7a4a], 19: [0x22301a, 0x7d8a62] };
 const holz = () => pbr('bretter', 0x4a3424), dunkel = () => pbr('bretter', 0x2f2219), stein = () => pbr('mauer', 0x6b655c);
-let FM = new Map();
-function fahnenstoff(c) {
-  if (FM.has(c)) return FM.get(c); const m = new THREE.MeshStandardMaterial({ color: new THREE.Color(c).convertSRGBToLinear().multiplyScalar(0.85), roughness: 0.95, side: THREE.DoubleSide });
+const FM = new Map(), farbton = (c, z) => z.set(c).convertSRGBToLinear().multiplyScalar(0.85); let ORT = '';
+/** Ort, dessen Tuecher als naechstes gebaut werden */
+export const tuchOrt = (id) => { ORT = id; };
+/** Alle Tuecher eines Ortes nehmen die Farben des neuen Herrschers an (Teilung bleibt) */
+export function umflaggen(ort, fr) { const F = TUCHFARBEN[fr] || TUCHFARBEN[18]; for (const i of [0, 1]) { const m = FM.get(ort + i); if (m) farbton(F[i], m.color); } }
+function fahnenstoff(c, i = 0) {
+  const k = ORT + i; if (FM.has(k)) return FM.get(k); const m = new THREE.MeshStandardMaterial({ color: farbton(c, new THREE.Color()), roughness: 0.95, side: THREE.DoubleSide });
   m.onBeforeCompile = (s) => { s.uniforms.uT = ZEIT;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT; varying vec2 vF;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vF = uv; { vec4 w = modelMatrix*vec4(position,1.0); float q = 1.0-uv.y, a = q*q*(0.28*sin(uT*1.7+w.x*0.7+w.z*0.7)+0.12*sin(uT*4.3+uv.y*7.0+w.x)); transformed += normal*a; }');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vF;').replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb *= 0.72+0.28*sin(vF.x*19.0+vF.y*2.0)*(1.0-vF.y*0.6); diffuseColor.rgb *= mix(0.55,1.0,smoothstep(0.0,0.35,vF.y));'); };
-  m.customProgramCacheKey = () => 'fahne1'; FM.set(c, m); return m;
+  m.customProgramCacheKey = () => 'fahne1'; FM.set(k, m); return m;
 }
 const gold = (() => { let m; return () => m || (m = new THREE.MeshStandardMaterial({ color: 0x8a6420, roughness: 0.42, metalness: 0.75 })); })();
 const blei = (() => { let m; return () => m || (m = new THREE.MeshStandardMaterial({ color: 0x3c4a54, roughness: 0.62, metalness: 0.45 })); })();
@@ -33,7 +37,7 @@ function bogenfeld(s, m, l, y0, y1, w, st, tief, x = 0, z = 0) {
 }
 /** Haengendes Tuch mit Querholz; Vorderseite nach +z, gedreht um ry */
 export function fahne(s, fr, b, l, x, y, z, ry = 0) {
-  const [c1, c2] = TUCHFARBEN[fr] || TUCHFARBEN[18], t = new Satz(), blatt = (w, h, dx, dy, dz, c, spitz) => { const g = new THREE.PlaneGeometry(w, h, 4, 10), p = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < p.count; i++) { const v = uv.getY(i), X = p.getX(i); if (spitz && v < 0.05) p.setY(i, p.getY(i) + Math.abs(X) / w * -0.9 + 0.45); uv.setY(i, (l / 2 + dy + p.getY(i)) / l); } t.add(g, fahnenstoff(c), dx, dy - l / 2, dz); };
+  const [c1, c2] = TUCHFARBEN[fr] || TUCHFARBEN[18], t = new Satz(), blatt = (w, h, dx, dy, dz, c, spitz) => { const g = new THREE.PlaneGeometry(w, h, 4, 10), p = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < p.count; i++) { const v = uv.getY(i), X = p.getX(i); if (spitz && v < 0.05) p.setY(i, p.getY(i) + Math.abs(X) / w * -0.9 + 0.45); uv.setY(i, (l / 2 + dy + p.getY(i)) / l); } t.add(g, fahnenstoff(c, c === c2 ? 1 : 0), dx, dy - l / 2, dz); };
   blatt(b, l, 0, 0, 0, c1, true); if (fr % 3 === 0) blatt(b, l * 0.16, 0, l * 0.2, 0.012, c2); else if (fr % 3 === 1) blatt(b * 0.26, l * 0.9, 0, l * 0.05, 0.012, c2); else for (const e of [-1, 1]) blatt(b * 0.12, l * 0.88, e * b * 0.42, l * 0.06, 0.012, c2);
   t.box(dunkel(), b + 0.4, 0.09, 0.09, 0, 0.02, 0); for (const e of [-1, 1]) t.box(gold(), 0.12, 0.14, 0.14, e * (b / 2 + 0.2), 0.02, 0);
   const M = new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z); for (const [m, L] of t.m) for (const [g, a] of L) s.roh(g, m, a.premultiply(M));
@@ -83,7 +87,7 @@ function portikus(W, g, x, y, b, h, n, c, dach) {
   for (let i = 0; i < n; i++) { const a = -b / 2 + i * st; if (Math.abs(a) < 0.9) continue; const g0 = W.T.height(x + a, y); W.colliders.push({ minX: x + a - 0.5, maxX: x + a + 0.5, minY: y - 0.5, maxY: y + 0.5, bottom: g0 - 1, top: g0 + h }); }
 }
 /** Hoelzerner Wachturm */
-function holzturm(z, h = 7.5) { const m = holz(), d = dunkel(); for (const e of [-1, 1]) for (const q of [-1, 1]) z.box(d, 0.26, h + 3, 0.26, e * 1.35, (h + 3) / 2 - 0.4, q * 1.35, 0, q * -0.02, e * 0.02); for (let y = 1.2; y < h - 1; y += 2.4) for (const e of [-1, 1]) { for (const r of [0, PI / 2]) { const c = Math.cos(r), s = Math.sin(r); z.box(d, 3.3, 0.14, 0.12, e * 1.38 * s, y + 1, e * 1.38 * c, r, 0, 0.66); z.box(d, 2.9, 0.14, 0.12, e * 1.38 * s, y, e * 1.38 * c, r); } } z.box(m, 3.9, 0.16, 3.9, 0, h, 0); for (const e of [-1, 1]) { z.box(m, 3.9, 0.95, 0.08, 0, h + 0.6, e * 1.9); z.box(m, 0.08, 0.95, 3.9, e * 1.9, h + 0.6, 0); } zeltdach(z, pbr('bretter', 0x33251b), 4.8, 2, 0, h + 2.7, 0); for (let i = 0; i < 16; i++) z.box(m, 0.6, 0.06, 0.08, 1.75, 0.4 + i * 0.45, 0, PI / 2); for (const e of [-1, 1]) z.box(m, 0.08, h, 0.08, 1.75, h / 2, e * 0.32); }
+function holzturm(z, h = 7.5) { const m = holz(), d = dunkel(); for (const e of [-1, 1]) for (const q of [-1, 1]) z.box(d, 0.26, h + 3, 0.26, e * 1.35, (h + 3) / 2 - 0.4, q * 1.35, 0, q * -0.02, e * 0.02); for (let y = 1.2; y < h - 1; y += 2.4) for (const e of [-1, 1]) { for (const r of [0, PI / 2]) { const c = Math.cos(r), s = Math.sin(r); z.box(d, 3.3, 0.14, 0.12, e * 1.38 * s, y + 1, e * 1.38 * c, r, 0, 0.66); z.box(d, 2.9, 0.14, 0.12, e * 1.38 * s, y, e * 1.38 * c, r); } } z.box(m, 3.9, 0.16, 3.9, 0, h, 0); for (const e of [-1, 1]) { z.box(m, 3.9, 0.95, 0.08, 0, h + 0.6, e * 1.9); z.box(m, 0.08, 0.95, 3.9, e * 1.9, h + 0.6, 0); } zeltdach(z, pbr('schiefer', 0x33251b), 4.8, 2, 0, h + 2.7, 0); for (let i = 0; i < 16; i++) z.box(m, 0.6, 0.06, 0.08, 1.75, 0.4 + i * 0.45, 0, PI / 2); for (const e of [-1, 1]) z.box(m, 0.08, h, 0.08, 1.75, h / 2, e * 0.32); }
 /** Offene Halle: Pfosten, Kopfbaender, hohes Dach; darunter frei begehbar */
 function halle(z, w, d, h, dach) { const m = dunkel(), n = Math.max(2, Math.round(w / 3.4)); for (let i = 0; i <= n; i++) for (const q of [-1, 1]) { const a = -w / 2 + i * w / n; z.box(m, 0.28, h, 0.28, a, h / 2, q * d / 2); z.box(stein(), 0.5, 0.4, 0.5, a, 0.15, q * d / 2); for (const e of [-1, 1]) if (Math.abs(a + e) < w / 2) z.box(m, 1.3, 0.15, 0.14, a + e * 0.45, h - 0.5, q * d / 2, 0, 0, e * 0.8); } for (const q of [-1, 1]) z.box(m, w + 0.6, 0.28, 0.3, 0, h, q * d / 2); for (let i = 0; i <= n; i++) z.box(m, 0.24, 0.26, d, -w / 2 + i * w / n, h - 0.05, 0); satteldach(z, w, d, h + 0.1, dach, holz()); }
 /** Rest eines runden Turms */

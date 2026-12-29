@@ -2,7 +2,7 @@
 // Detaillierte Blockouts fuer die Startregion (Westweg bis Unterstadt) nach den Massen der Spezifikation,
 // vereinfachter Aufbau fuer alle uebrigen Orte. Oberflaechen und Einrichtung: CC0-Quellen, siehe assets/QUELLEN.md.
 const THREE = window.THREE;
-import { torhaus, turm, STIL, wahrzeichen } from './wahrzeichen.js';
+import { tuchOrt, torhaus, turm, STIL, wahrzeichen } from './wahrzeichen.js';
 import { plaetze } from './platz.js';
 import { pbr, setFor } from './material.js';
 import { Satz, Einrichtung, hausDeko, zinnen, marktstand, zelt, FENSTER, FENSTER_INNEN, wehr, ruinenwand, kessel, amboss, esse, zelle, grabstein, fels } from './bau.js';
@@ -86,6 +86,7 @@ export class WorldScene {
     // Torbogen, offene Fluegel und Fackeln am Durchlass
     const m = -len / 2 + a + gap / 2, gx = horizontal ? x + m : x, gy = horizontal ? y : y + m;
     const l = this.D.locationById.get(this.ort), stadt = ['west_gate', 'north_gate', 'south_gate', 'east_gate'].includes(this.ort);
+    (this.tore = this.tore || []).push([gx, gy, horizontal]);
     torhaus(this, group, gx, gy, { gap, dick: thick, h, farbe: color, horizontal, tuerme: gap >= 5 && !stadt, fr: l ? l.initial_controller : 18, stil: STIL[this.ort], vor: stadt ? 3.7 : 0 });
   }
   // Gebaeude mit Tuer (Breite 1,3 m) auf einer Seite; innen begehbar
@@ -121,9 +122,9 @@ export class WorldScene {
     Object.assign(this.sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 400 });
     S.add(this.sun); S.add(this.sun.target);
     wasser(S); this.boden = gelaende(S, this.T.F, (x, y) => (y < 2000 ? 1 : 0));
-    for (const l of D.locations) { this.ort = l.id; this.buildLocation(l); }
-    for (const l of D.locations) { this.ort = l.id; wahrzeichen(this, this.group(l.x_m, l.y_m, 260), l); this.groups[this.groups.length - 1].fern = 1.6; } // Landmarken bleiben weiter sichtbar
-    this.cityWall(); this.stadt = new Stadt(this); this.requisiten = plaetze(this, D); { const g = this.group(3700, 3900, 9999); for (const [x, y] of this.pfahl) this.fackel(g, x, y); }
+    for (const l of D.locations) { this.ort = l.id; tuchOrt(l.id); this.buildLocation(l); }
+    for (const l of D.locations) { this.ort = l.id; tuchOrt(l.id); wahrzeichen(this, this.group(l.x_m, l.y_m, 260), l); this.groups[this.groups.length - 1].fern = 1.6; } // Landmarken bleiben weiter sichtbar
+    tuchOrt('stadt'); this.cityWall(); this.stadt = new Stadt(this); this.requisiten = plaetze(this, D); { const g = this.group(3700, 3900, 9999); for (const [x, y] of this.pfahl) this.fackel(g, x, y); }
     this.wilderness();
     // Wege zuletzt: sie enden an Haeusern
     this.wege();

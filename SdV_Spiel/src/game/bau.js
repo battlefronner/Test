@@ -190,7 +190,7 @@ export function unterstand(s, w, d, farbe) {
   s.box(pbr('bretter', 0x5a4430), w * 0.6, 0.08, 0.8, 0, 0.86, -d * 0.2); for (const x of [-1, 1]) s.box(bh, 0.08, 0.84, 0.7, x * w * 0.26, 0.42, -d * 0.2);
 }
 export function marktstand(s, w, d, h, color, seed) {
-  const bh = holz(), t = tuch([0x6a2a22, 0x5a5a3a, 0x7a6a4a, 0x3a4450, 0x6a4a2a][seed % 5]);
+  const bh = holz(), t = tuch([0x3e1a14, 0x35352a, 0x4c4232, 0x262c32, 0x40301e][seed % 5]);
   for (const x of [-1, 1]) for (const z of [-1, 1]) s.box(bh, 0.13, z > 0 ? h : h + 0.5, 0.13, x * (w / 2 - 0.1), (z > 0 ? h : h + 0.5) / 2, z * (d / 2 - 0.1));
   s.box(t, w + 0.5, 0.04, d + 1, 0, h + 0.3, 0.1, 0, Math.atan2(0.5, d)); s.box(t, w + 0.5, 0.3, 0.03, 0, h - 0.13, d / 2 + 0.58);
   s.box(pbr('bretter', 0x6a5038), w - 0.2, 0.08, 1.1, 0, 0.95, d / 2 - 0.55); s.box(pbr('bretter', 0x5a4430), w - 0.3, 0.85, 0.06, 0, 0.48, d / 2 - 0.08); s.box(pbr('bretter', 0x5a4430), w - 0.2, h * 0.8, 0.06, 0, h * 0.42, -d / 2 + 0.1);

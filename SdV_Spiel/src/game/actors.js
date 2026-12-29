@@ -152,13 +152,13 @@ export class Actors {
     const f = makeFighter(D, { id: e.id, x: e.pos.x, y: e.pos.y, yaw: e.yaw || 0, hp: e.hp, hpMax: p.hp, stamina: p.stamina, mana: p.mana, weaponId: e.weapon || p.weapon_id || 'fists',
       armorId: e.armor || p.armor_id || 'cloth', shieldId: e.shield || p.shield_id || 'none', combatSkill: e.skill, poiseBonus: p.poise_bonus || 0, undead, construct: p.body_kind === 'construct', tier: p.runtime_balance_tier || 1, spells: p.spells });
     if ((weaponOf(D, f) || {}).kind === 'ranged') f.loaded = true;
-    const a = { e, p, h, f, home: { ...e.pos }, target: null, intent: 'routine', nextThink: 0, wander: null, speed: p.walk_m_s || 2.1, run: p.run_m_s || 4.2, reaction: reactionTime(p), farSince: 0 };
+    const a = { e, p, h, f, home: e.heim && e.heim.l === e.location && Math.hypot(e.heim.x - e.pos.x, e.heim.y - e.pos.y) < 60 ? { x: e.heim.x, y: e.heim.y } : { ...e.pos }, target: null, intent: 'routine', nextThink: 0, wander: null, speed: p.walk_m_s || 2.1, run: p.run_m_s || 4.2, reaction: reactionTime(p), farSince: 0 };
     this.live.set(e.id, a);
     this.place(a); return a;
   }
 
   despawn(a) { this.flush(a); this.g.world.scene.remove(a.h.group); if (a.h.body) disposeFigure(a.h); this.live.delete(a.e.id); }
-  flush(a) { const e = a.e; if (!e.versetzt) e.pos = { x: a.f.x, y: a.f.y }; e.yaw = a.f.yaw; e.hp = a.f.hp; e.lastSeen = this.W.time; e.version++; }
+  flush(a) { const e = a.e; if (!e.versetzt) e.pos = { x: a.f.x, y: a.f.y }; if (a.werk && !e.versetzt) e.heim = { ...a.home, l: e.location }; else if (e.heim) delete e.heim; e.yaw = a.f.yaw; e.hp = a.f.hp; e.lastSeen = this.W.time; e.version++; }
   flushAll() { for (const a of this.live.values()) this.flush(a); }
   clear() { for (const A of this.g.world.stadt.wohnungen.aktiv.values()) A.bewohnt = null; this.warm = false; for (const a of [...this.live.values()]) { this.g.world.scene.remove(a.h.group); if (a.h.body) disposeFigure(a.h); } this.live.clear(); }
 
@@ -264,7 +264,7 @@ export class Actors {
     const v = dt > 0 && a.lx !== undefined ? Math.min(9, Math.hypot(f.x - a.lx, f.y - a.ly) / dt) : 0; const gw = v > 0.2 ? Math.atan2(f.x - a.lx, f.y - a.ly) : 0; a.lx = f.x; a.ly = f.y; a.v = (a.v || 0) + (v - (a.v || 0)) * Math.min(1, dt * 10);
     const c = this.g.camera.position, G = this.g, st = this.stS || (this.stS = {});
     st.v = a.v; st.kampf = a.intent === 'engage' && !!a.target; st.crouch = false; { const wi = (x) => x - Math.round(x / 6.2831853) * 6.2831853; st.rel = v > 0.2 ? wi(gw - a.kyaw) : 0; const alt = a.ky0 ?? a.kyaw; a.ky0 = a.kyaw; a.kurve = (a.kurve || 0) + ((dt > 0 ? wi(a.kyaw - alt) / dt : 0) - (a.kurve || 0)) * Math.min(1, dt * 6); st.kurve = a.kurve; const p = this.g.player.f, d = Math.hypot(p.x - f.x, p.y - f.y); st.blickX = 0; st.blickY = 0; if (d < 6 && d > 0.4 && f.state !== 'downed') { const b = wi(Math.atan2(p.x - f.x, p.y - f.y) - a.kyaw); if (Math.abs(b) < 1.5) st.blickX = -b; } }
-    st.routine = a.sitzt ? (G.dialogOpen && G.dialogWith === a.e.id && a.sitzt.art === 'stuhl' ? 'sitzreden' : a.sitzt.pose) : G.dialogOpen && G.dialogWith === a.e.id ? 'reden' : this.pose(a); if (a.liegt) st.blickX = 0;
+    st.routine = a.sitzt ? (G.dialogOpen && G.dialogWith === a.e.id && a.sitzt.art === 'stuhl' ? 'sitzreden' : a.sitzt.pose) : G.dialogOpen && G.dialogWith === a.e.id ? 'reden' : a.taetig && a.werk ? a.werk.haltung : this.pose(a); if (a.liegt) st.blickX = 0;
     bewege(h, f, st, dt, Math.hypot(c.x - f.x, c.z + f.y));
   }
   /** Verfolgung in Haeuser hinein, hinaus und ueber Treppen; Menschen stossen geschlossene Tueren auf */
@@ -281,7 +281,7 @@ export class Actors {
   }
 
   act(a, dt, now, slotFree) {
-    const f = a.f, G = this.g;
+    const f = a.f, G = this.g; a.taetig = false;
     a.moving = false;
     const mf = { block: 0.45, reload: 0.45, cast: 0.35, stagger: 0, downed: 0, windup: 0.6, active: 0.4, recovery: 0.2 }[f.state] ?? 1;
     const go = (tx, ty, speed, stop) => {
@@ -354,11 +354,24 @@ export class Actors {
         if (routine === 'social' && civ && !a.e.mandatory) { cx = L.x_m + 4; cy = L.y_m - 6; r = 5; stay = 15; }
         else if ((routine === 'rest' || routine === 'prepare') && !a.e.mandatory) { r = 3; stay = 12; }
         else if (!civ && !a.e.mandatory && !a.e.following) { a.patrol = !a.patrol; cx = a.home.x + (a.patrol ? 12 : -12); cy = a.home.y + (a.patrol ? 6 : -6); r = 2; stay = 10; }
-        a.wander = { x: cx + (Math.random() - 0.5) * r * 2, y: cy + (Math.random() - 0.5) * r * 2, until: now + stay };
+        a.werk = this.werkplatz(a, routine, civ); if (a.werk) { a.wander = { x: a.werk.x, y: a.werk.y, until: now + 45 + Math.random() * 60 }; if (!a.begonnen && Math.hypot(a.werk.x - G.player.f.x, a.werk.y - G.player.f.y) > 32 && Math.hypot(f.x - G.player.f.x, f.y - G.player.f.y) > 32) { f.x = a.werk.x; f.y = a.werk.y; } } else a.wander = { x: cx + (Math.random() - 0.5) * r * 2, y: cy + (Math.random() - 0.5) * r * 2, until: now + stay };
       }
-      a.routine = routine;
-      go(a.wander.x, a.wander.y, a.speed * 0.6, 0.5);
+      a.routine = routine; a.begonnen = true; // nur beim Erscheinen in der Ferne darf jemand schon am Platz stehen
+      if (a.werk && Math.hypot(f.x - a.werk.x, f.y - a.werk.y) < 0.6) { f.yaw = a.werk.yaw; a.taetig = true; return; }
+      const vx = f.x, vy = f.y; go(a.wander.x, a.wander.y, a.speed * 0.6, 0.5);
+      if (a.werk) { a.fest = Math.hypot(f.x - vx, f.y - vy) < dt * 0.2 ? (a.fest || 0) + dt : 0; if (a.fest > 1.5) { a.fest = 0; a.wander = null; } } // haengt fest: neues Ziel
     }
+  }
+
+  /** Freier Platz an einer Szene des Ortes (Beet, Uebungspuppe, Feuer ...), zu dem vom Heim aus kein Hindernis den Weg versperrt; sonst null */
+  werkplatz(a, routine, civ) {
+    const w = this.g.world, P = (w.arbeit || {})[a.e.location], e = a.e; if (!P || e.mandatory || e.following || e.hostile || UNDEAD.test(e.role) || /Golem|Maschine/.test(e.role) || Math.random() < 0.2) return null; const abend = routine === 'social', arbeit = routine === 'work' || routine === 'patrol' || routine === 'duty'; if (!abend && !arbeit) return null;
+    const h = w.T.height(a.f.x, a.f.y) + 1;
+    for (let i = 0, k = Math.floor(Math.random() * P.length), v = 0; i < P.length && v < 6; i++, k = (k + 7) % P.length) { // hoechstens sechs Sichtpruefungen je Entscheidung
+      const s = P[k]; if (abend ? s.wer !== 'm' : s.wer !== (civ ? 'z' : 'k') && s.wer !== 'a' && !(s.wer === 'm' && !civ)) continue; const o = s.von && this.live.get(s.von); if ((o && o !== a && o.werk === s) || Math.hypot(s.x - a.home.x, s.y - a.home.y) > 48) continue;
+      v++; if (!w.segmentBlocked(a.f.x, a.f.y, h, s.x, s.y, w.T.height(s.x, s.y) + 1)) { s.von = e.id; return s; }
+    }
+    return null;
   }
 
   /** Seitlich um das Ziel gehen, Blick bleibt auf dem Ziel */

@@ -34,6 +34,7 @@ import { Actors } from './actors.js';
 import { UI, ESSEN } from './ui.js';
 import { ACTIONS, taste } from './keys.js';
 import { dingName } from './namen.js';
+import { umflaggen } from './wahrzeichen.js';
 const THREE = window.THREE;
 const $ = (s) => document.querySelector(s);
 // Gamepad (Standardbelegung): A springen, B ausweichen, X benutzen, Y Perspektive, LB Zauber, RB Zauber waehlen, Steuerkreuz Waffe/Ducken/Sammeln/Nachladen, R3 Ziel, Ansicht-Taste alle Aktionen
@@ -349,6 +350,8 @@ class Game {
   }
 
   // Ziel des verfolgten Auftrags (nur, wenn der Ort bekannt oder vom Auftrag benannt ist)
+  /** Wo eine Person gerade ist: in der Naehe die lebende Figur, sonst der gespeicherte Ort */
+  steht(e) { const a = this.actors.live.get(e.id); return a ? { x: a.f.x, y: a.f.y } : { x: e.pos.x, y: e.pos.y }; }
   /** Auftragsziel mit Ortsnamen */
   questTarget() { const t = this.zielpunkt(); if (!t) return null; const l = locationAt(this.D, t.x, t.y); return { x: t.x, y: t.y, ort: l ? l.name : '' }; }
   zielpunkt() {
@@ -362,14 +365,14 @@ class Game {
       const a = st.args;
       if (st.event === 'choice_resolved' || (st.event === 'dialogue_complete' && !a.location)) {
         const e = Object.values(W.entities).find((x) => x.alive && (x.role === (a.role || q.giver_role)) && (x.location === q.offer_location || x.unique));
-        if (e) return { x: e.pos.x, y: e.pos.y };
+        if (e) return this.steht(e);
         loc = q.offer_location;
       } else if (q.id === 'Q01' && st.id === 'Q01_S04' && !W.player.questItems.q01_supply_crate) loc = 'miliz_hq';
       else loc = a.location || a.destination || (a.locations && a.locations[0]) || (st.event === 'delivery_complete' && !W.player.questItems[a.quest_item] ? a.origin : null) || (st.event === 'escort_complete' ? (W.player.escort ? a.destination : a.origin) : null);
       if (st.event === 'inspect' || st.event === 'retrieve' || st.event === 'interact') { const fx = activeFixtures(D, W).find((x) => x.id === a.object); if (fx) return { x: fx.x, y: fx.y }; }
       if (st.event === 'visit_all') { const nx = this.world.stations.find((s) => a.stations.includes(s.id) && !(W.quests[q.id].data.visited || {})[s.id]); if (nx) return nx; }
       if (st.event === 'known_facts_count') { const f = D.raw.dialogue_facts.facts.find((x) => a.facts.includes(x.id) && !W.knowledge[x.id]); if (f) loc = f.location; }
-      if (q.id === 'Q01' && st.id === 'Q01_S02') { const e = Object.values(W.entities).find((x) => x.role === 'Milizsoldat' && x.location === 'west_gate'); if (e) return { x: e.pos.x, y: e.pos.y }; }
+      if (q.id === 'Q01' && st.id === 'Q01_S02') { const e = Object.values(W.entities).find((x) => x.role === 'Milizsoldat' && x.location === 'west_gate'); if (e) return this.steht(e); }
     }
     const l = loc && D.locationById.get(loc);
     return l ? { x: l.x_m, y: l.y_m } : null;
@@ -698,6 +701,7 @@ class Game {
       if (c && c.hold && this.ePressed && this.now - this.ePressed >= c.hold) { this.ePressed = 0; this.interact(c, c.hold); }
       this.world.updateVisibility(f.x, f.y); this.world.stadt.wohnungen.tick(this._dt);
       this.world.updateChunks(f.x, f.y);
+      if (!((this._tuch = (this._tuch || 0) + 1) % 60)) for (const l of this.D.locations) { const c = (W.locations[l.id] || {}).controller ?? 0; if (c !== (this.tuecher || (this.tuecher = {}))[l.id]) { this.tuecher[l.id] = c; umflaggen(l.id, c); } } // Fahnen folgen dem Herrscher
       if (this.settings.quality !== 'low') this.world.updateGrass(f.x, f.y);
       this.lighting();
       this.ui.hud();
