@@ -147,7 +147,7 @@ export function laubMaterial() { if (laubM) return laubM; laubM = wind(new THREE
 /** Krone eines Laubbaums: Blattkarten an den Zweigenden von kahl(seed). stufe 0 nah, 1 mittel, 2 fern: weniger, dafuer groessere Karten */
 export function laub(seed, stufe = 0) {
   const E = []; kahl(seed, 0, E); let r = seed * 3331 + 7; const R = () => ((r = (r * 16807) % 2147483647) / 2147483647); for (let i = 0; i < 4; i++) R();
-  const L = E.filter((e, i) => stufe === 0 ? e[3] >= 3 : stufe === 1 ? e[3] === 4 || e[3] === 3 : e[3] === 3), g0 = [2.1, 2.9, 4.6][stufe], M = [0, 0, 0], P = [], Nn = [], U = [], I = []; for (const e of L) for (let k = 0; k < 3; k++) M[k] += e[k] / L.length;
+  const L = E.filter((e, i) => stufe === 0 ? e[3] >= 3 : stufe === 1 ? e[3] === 4 : e[3] === 3), g0 = [2.1, 3.3, 4.6][stufe], M = [0, 0, 0], P = [], Nn = [], U = [], I = []; for (const e of L) for (let k = 0; k < 3; k++) M[k] += e[k] / L.length;
   // Krone voller und runder als das Geruest: nach aussen gestreckt, die unteren Zweige haengen
   for (const e of L) { const rund = 1.28; e[0] = M[0] + (e[0] - M[0]) * rund; e[2] = M[2] + (e[2] - M[2]) * rund; const d = Math.hypot(e[0] - M[0], e[2] - M[2]); e[1] = M[1] + (e[1] - M[1]) * 1.25 - d * d * 0.09 - (e[3] === 3 ? 0.9 : 0); }
   for (const e of L) for (let j = 0; j < 2; j++) {
