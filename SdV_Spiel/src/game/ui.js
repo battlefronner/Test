@@ -393,6 +393,7 @@ export class UI {
       (a) => { if (a === 'close') return this.close(); const c = a.split(':')[0], v = a.slice(c.length + 1); if (c === 'tab') this.journal(v); if (c === 'track') { this.g.tracked = v; this.journal('quests'); }
         if (c === 'pin') { const p = P.pins || []; P.pins = p.includes(v) ? p.filter((x) => x !== v) : [...p, v].slice(-D.sim.journal.max_pinned_objectives); this.journal('quests'); } });
     this.kind = 'journal';
+    (this.panel.matches('.panel') ? this.panel : this.panel.querySelector('.panel')).style.width = 'min(980px, calc(100vw - 32px))'; // alle Reiter in einer Zeile
     const inp = this.panel.querySelector('#jsearch'), go = () => { this.jf = inp.value; const t = inp.value.toLowerCase(); this.panel.querySelectorAll('.jrow').forEach((r) => { r.hidden = !!t && !r.textContent.toLowerCase().includes(t); }); };
     inp.addEventListener('input', go); go();
   }
@@ -437,7 +438,7 @@ export class UI {
     const o = this.open('<h2>Karte</h2><div class="dim">Entdeckte Orte ' + Object.keys(W.knownLocations).length + ' von ' + D.locations.length + ' · Ziehen verschiebt, Mausrad vergrößert</div><canvas id="karte" aria-label="Karte der entdeckten Gebiete"></canvas>' +
       '<div class="tabs"><button data-a="zm:1.4">Vergrößern</button><button data-a="zm:0.71">Verkleinern</button><button data-a="ich">▲ Zu mir</button>' + (t ? '<button data-a="ziel">◆ Zum Auftragsziel</button>' : '') + '</div>' +
       '<h3>Reisen</h3><div class="dim">Zu Fuß über bekannte Wege. Die Zeit läuft weiter; auf unsicheren Wegen droht ein Überfall.</div>' +
-      trips.map(({ l, plan }) => '<div class="row" data-ort="' + l.id + '"><span>' + esc(l.name) + herr(l) + ' <span class="dim">' + (plan.ok ? plan.hours.toFixed(1) + ' h · Überfallrisiko ' + Math.round(plan.risk * 100) + ' %' : esc(plan.why)) + '</span></span><button data-a="go:' + l.id + '"' + (plan.ok ? '' : ' disabled') + '>Reisen</button></div>').join('') +
+      trips.map(({ l, plan }) => '<div class="row" data-ort="' + l.id + '"><span>' + esc(l.name) + herr(l) + ' <span class="dim">' + (plan.ok ? (plan.hours < 0.95 ? Math.max(1, Math.round(plan.hours * 60)) + ' Min.' : plan.hours.toFixed(1).replace('.', ',') + ' Std.') + ' · Überfallrisiko ' + Math.round(plan.risk * 100) + ' %' : esc(plan.why)) + '</span></span><button data-a="go:' + l.id + '"' + (plan.ok ? '' : ' disabled') + '>Reisen</button></div>').join('') +
       '<div class="opts"><button data-a="close">Schließen (' + this.t('KeyM') + ')</button></div>', (a) => {
         if (a.startsWith('go:')) return this.g.fastTravel(a.slice(3)); if (a.startsWith('zm:')) return K.zoom(Number(a.slice(3))); if (a === 'ich') return K.mitte(); if (a === 'ziel') return K.mitte(t.x, t.y); this.close(); });
     o.querySelector('.panel').classList.add('breit');
