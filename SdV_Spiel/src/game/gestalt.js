@@ -1,6 +1,7 @@
 // Uebersetzt Profile (Fraktion, Rolle, Ruestung, Waffe, Koerperart) in Figuren und Kampfzustaende in Bewegungen.
 // Farben/Silhouetten sind Umsetzungsentscheidungen (10_ART), keine Canon-Aussagen; keine Wappen, keine neuen Wesen.
 import { starr, kriegsmaschine } from './gebein.js';
+import { kleide, wehe } from './tracht.js';
 import { FIG, makeFigure, geometry, play, setBlut, setNaehe, tick, tragePlatz, ziehe, SCHAFT } from './figuren.js';
 const THREE = window.THREE;
 const hash = (s) => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0) / 4294967296; };
@@ -45,7 +46,7 @@ export function maschine(p) {
 export function starrArt(e, p) { const r = e.role || p.name || ''; if (/Skelett/.test(r)) return 'knochen'; if (p.body_kind !== 'construct') return null; if (/Inkasso-Golem/.test(r)) return 'inkasso'; if (/Golem/.test(r)) return /Torwächter/.test(r) ? 'tor' : 'stein'; return /Titan|Mech/.test(r) ? 'titan' : 'blech'; }
 export function makePerson(e, p, look) {
   if (['ballista', 'ram'].includes(p.weapon_id)) return maschine(p, look);
-  const o = optionen(e, p, look), art = starrArt(e, p), h = makeFigure(art ? { ...o, glut: null, hunch: false } : o); if (art) { starr(h, art, art === 'knochen' ? 0x9ad0a0 : o.glut); h.grundblut = 0; return h; } h.grundblut = o.blut; setBlut(h, o.blut); if (!o.hunch) tragePlatz(h); return h;
+  const o = optionen(e, p, look), art = starrArt(e, p), h = makeFigure(art ? { ...o, glut: null, hunch: false } : o); if (art) { starr(h, art, art === 'knochen' ? 0x9ad0a0 : o.glut); h.grundblut = 0; return h; } h.grundblut = o.blut; setBlut(h, o.blut); if (!o.hunch) tragePlatz(h); kleide(h, e.role || p.name); return h;
 }
 
 const FERN = new Set(['bow', 'crossbow', 'arquebus', 'musket', 'shieldmusket', 'sling', 'ballista']), STANGE = new Set(['spear', 'pike', 'halberd', 'glaive', 'staff']), ZWEI = new Set(['greatsword', 'flamberge', 'hammer']);
@@ -55,6 +56,7 @@ export function bewege(h, f, s, dt, dist) {
   if (h.fluegel) { h.uhr = (h.uhr || 0) + dt; const a = Math.sin(h.uhr * 1.6) * 0.07 + (s.kampf || s.luft ? 0.12 : -0.28); for (const q of h.fluegel) q.rotation.y = q.userData.k * a; }
   if (dist !== undefined) setNaehe(h, dist); h.uhrS = (h.uhrS || 0) + dt;
   if (h.hpA !== undefined && f.hp < h.hpA - 0.5 && f.state !== 'downed') { const x = Math.min(1, (h.hpA - f.hp) / 22); const w = f.hitFrom === undefined ? 0 : f.hitFrom - f.yaw, m = (8 + 10 * x) * (f.hitHeavy ? 1.35 : 1); h.stXv = (h.stXv || 0) - Math.cos(w) * m; h.stZv = (h.stZv || 0) - Math.sin(w) * m * 0.9 + (Math.random() - 0.5) * 4; } h.hpA = f.hp; if (h.blA !== undefined && f.blocksDone > h.blA) h.stXv = (h.stXv || 0) - (f.hitHeavy ? 8 : 5); h.blA = f.blocksDone; // jeder Treffer ist am Koerper zu sehen
+  if (h.umhang) wehe(h, f.state === 'downed' ? 0 : s.v, dt, f.state === 'downed');
   const w = h.weaponId || 'fists', st = f.state, neu = h.st !== st || (st === 'windup' && f.t < h.stT); h.stT = f.t; h.st = st;
   if (f.hpMax) { const b = Math.max(h.grundblut || 0, Math.min(0.72, (1 - f.hp / f.hpMax) * 0.8)); if (Math.abs(b - (h.blut || 0)) > 0.03) { h.blut = b; setBlut(h, b); } }
   if (st === 'downed') { if (neu) { play(h, 'tod', { once: true, dauer: 1.5, fade: 0.12 }); h.lag = true; } tick(h, dt); return; }

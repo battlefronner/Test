@@ -71,7 +71,9 @@ function makeShield(id, color) {
   const g = new THREE.Group(); // Flaeche zeigt entlang +Z, Mitte im Griff
   const m = new THREE.MeshStandardMaterial({ color: tief(color, 1.8), roughness: 0.75, metalness: 0.1 });
   if (id === 'tower' || id === 'integrated') { m.color.convertSRGBToLinear().lerp(new THREE.Color(0x1c1c20), 0.55); const s = G.tw = G.tw || new THREE.CylinderGeometry(0.75, 0.75, 1.15, 10, 1, true, -0.38, 0.76); const o = mesh(s, m, g, 0, -0.05, -0.68); m.side = THREE.DoubleSide; m.metalness = 0.6; m.roughness = 0.45; for (const y of [-0.62, 0.52]) mesh(G.tr = G.tr || new THREE.TorusGeometry(0.75, 0.012, 5, 10, 0.76), iron(), g, 0, y, -0.68).rotation.set(Math.PI / 2, 0, Math.PI / 2 - 0.38); o.receiveShadow = true; }
-  else if (id === 'shield' && FIG.gear.schild) g.add(fit('schild'));
+  else if (id === 'shield' && FIG.gear.schild) { // Bemalung in der Zweitfarbe der Zugehoerigkeit statt ueberall Weiss
+    const o = fit('schild'), f = tief(color || 0x6a5a48, 1.35), l = Math.max(0.02, f.r * 0.3 + f.g * 0.6 + f.b * 0.1); f.multiplyScalar(Math.min(6, 0.2 / l)).lerp(new THREE.Color(0.24, 0.23, 0.21), 0.3); o.traverse((x) => { if (x.isMesh) { const k = 'sb' + x.material.uuid + color; M[k] = M[k] || Object.assign(x.material.clone(), { color: f.clone().multiply(x.material.color) }); x.material = M[k]; } }); g.add(o);
+  }
   else { const r = id === 'buckler' ? 0.2 : 0.36; const o = mesh(cyl('rs' + r, r, r, 0.025, 20), wood(), g); o.rotation.x = Math.PI / 2; mesh(new THREE.TorusGeometry(r, 0.012, 6, 22), iron(), g); mesh(G.bu = G.bu || new THREE.SphereGeometry(0.075, 12, 6, 0, 7, 0, 1.4), steel(), g, 0, 0, 0.01).rotation.x = Math.PI / 2; }
   return g;
 }
