@@ -59,6 +59,13 @@ export function startAttack(D, f, heavy, now) {
   return { ok: true, actionId: f.attack.id };
 }
 
+/** Gehaltener Angriff: macht aus dem laufenden leichten Ausholen einen schweren Hieb. gesamt = Zeit vom Druecken bis zum Treffer */
+export function verstaerken(D, f, seit, gesamt) {
+  const w = weaponOf(D, f), A = f.attack; if (f.state !== 'windup' || !A || A.heavy || w.kind === 'ranged') return false;
+  const mehr = w.stamina * (w.heavy_stamina_multiplier - 1); if (f.stamina < mehr) return false; f.stamina -= mehr;
+  const leicht = A.windup / w.windup_s; A.heavy = true; A.recovery = w.recovery_s * 1.2; A.windup = Math.max(0.1, gesamt + w.windup_s * w.heavy_windup_multiplier * leicht - seit); setState(f, 'windup'); return true;
+}
+
 export function startBlock(D, f, now) { if (f.state !== 'idle') return false; setState(f, 'block'); f.lastActionAt = now; return true; }
 export function stopBlock(f) { if (f.state === 'block') setState(f, 'idle'); }
 

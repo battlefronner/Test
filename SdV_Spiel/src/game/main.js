@@ -125,7 +125,12 @@ class Game {
     if (p && document.pointerLockElement) { this.expectUnlock = true; document.exitPointerLock(); }
     if (!p && this.started) this.requestLock();
   }
-  requestLock() { if (!this.touch && this.renderer.domElement.requestPointerLock) try { const v = this.renderer.domElement.requestPointerLock(); if (v && v.catch) v.catch(() => {}); } catch (e) { /* Browser verweigert ohne Geste */ } }
+  /** Maus roh und ohne Beschleunigung des Betriebssystems, wo der Browser das kann */
+  requestLock() {
+    const c = this.renderer.domElement; if (this.touch || !c.requestPointerLock) return; const einfach = () => { try { const v = c.requestPointerLock(); if (v && v.catch) v.catch(() => {}); } catch (e) { /* Browser verweigert ohne Geste */ } };
+    if (this.settings.rohmaus === false || this._rohNein) return einfach();
+    try { const v = c.requestPointerLock({ unadjustedMovement: true }); if (v && v.catch) v.catch((e) => { if (e && e.name === 'NotSupportedError') { this._rohNein = true; einfach(); } }); } catch (e) { einfach(); }
+  }
   applySettings() {
     try { localStorage.setItem('sdv17:settings', JSON.stringify(this.settings)); } catch (e) { /* */ }
     const q = this.settings.quality;
@@ -193,7 +198,7 @@ class Game {
       if (e.code === 'KeyY') this.player.swapWeapons();
       if (e.code === 'KeyQ') this.player.cycleSpell();
       if (e.code === 'KeyX') this.player.cast(now);
-      if (e.code === 'KeyE' && !e.repeat) this.ePressed = now;
+      if (e.code === 'KeyE' && !e.repeat) { this.ePressed = now || 1e-6; const c = this.candidates(); if (!c || !c.hold) { this.ePressed = 0; if (c && !this.ui.panel) this.interact(c, 0); } } // sofort beim Druecken; nur Halten-Aktionen warten
     });
     addEventListener('keyup', (ev) => {
       const code = ev.code === 'Escape' ? 'Escape' : canon(ev.code);
@@ -235,29 +240,30 @@ class Game {
   // ------------------------------------------------------------ Interaktion
   candidates() {
     const D = this.D, W = this.W, f = this.player.f, out = [];
-    const near = (x, y, r) => Math.hypot(x - f.x, y - f.y) < r;
+    const near = (x, y, r) => Math.hypot(x - f.x, y - f.y) < r, blick = this.player.yaw, wert = (x, y) => { const d = Math.hypot(x - f.x, y - f.y); return d + 0.9 * (1 - Math.cos(Math.atan2(x - f.x, y - f.y) - blick)); }; // was man ansieht, geht vor
     for (const a of this.actors.live.values()) if (a.f.state === 'downed' && a.byPlayer && a.e.alive && a.e.status === 'downed' && near(a.f.x, a.f.y, 2.4)) out.push({ kind: 'downed', a, label: 'Am Boden: ' + a.e.role, d: 0.1 });
     const a = this.actors.nearestTalkable(f.x, f.y, 3, this.player.yaw);
     const behind = a && Math.abs(Math.atan2(Math.sin(Math.atan2(f.x - a.f.x, f.y - a.f.y) - a.f.yaw), Math.cos(Math.atan2(f.x - a.f.x, f.y - a.f.y) - a.f.yaw))) > 1.9;
     if (a && this.player.crouch && behind && !a.e.following) out.push({ kind: 'steal', a, label: 'Bestehlen: ' + a.e.role, d: 0.2 });
-    if (a) out.push({ kind: 'npc', a, label: 'Sprechen: ' + a.e.role, d: Math.hypot(a.f.x - f.x, a.f.y - f.y) });
+    if (a) out.push({ kind: 'npc', a, label: 'Sprechen: ' + a.e.role, d: wert(a.f.x, a.f.y) });
     const under = this.player.underground, tier = under ? null : this.tiere.naechstes(f.x, f.y); if (tier) out.push({ kind: 'tier', tier, label: 'Ausnehmen: ' + tier.S.name, d: 0.15 });
     for (const fx of activeFixtures(D, W)) {
       if ((fx.location === 'schinder') !== under) continue;
-      if (near(fx.x, fx.y, 2.6)) out.push({ kind: 'fixture', fx, label: (fx.event === 'pickup' ? 'Lieferung aufnehmen' : fx.event === 'interact' ? 'Bedienen (halten)' : fx.event === 'retrieve' ? 'Aufnehmen' : 'Untersuchen') + ': ' + dingName(fx.id), d: Math.hypot(fx.x - f.x, fx.y - f.y), hold: fx.duration });
+      if (near(fx.x, fx.y, 2.6)) out.push({ kind: 'fixture', fx, label: (fx.event === 'pickup' ? 'Lieferung aufnehmen' : fx.event === 'interact' ? 'Bedienen (halten)' : fx.event === 'retrieve' ? 'Aufnehmen' : 'Untersuchen') + ': ' + dingName(fx.id), d: wert(fx.x, fx.y), hold: fx.duration });
     }
     for (const it of this.world.interactables) {
       if (it.kind === 'fixture') continue; // Questobjekte kommen aus activeFixtures
       const ug = it.id === 'schinder_stairs';
       if (ug !== under) continue;
       if (it.data.requiresFlag && !W.flags[it.data.requiresFlag] && !(it.data.requiresFlag === 'Q01_done' && W.quests.Q01.status === ST.DONE)) continue;
-      if (near(it.x, it.y, 2.6)) out.push({ kind: 'it', it, label: it.label, d: Math.hypot(it.x - f.x, it.y - f.y) });
+      if (near(it.x, it.y, 2.6)) out.push({ kind: 'it', it, label: it.label, d: wert(it.x, it.y) });
     }
     if (!under) { const z = this.world.stadt.wohnungen.ziel(f.x, f.y, this.player.z); if (z) out.push(z); }
     out.sort((p, q) => p.d - q.d);
     return out[0] || null;
   }
   interactRelease() {
+    if (!this.ePressed) return; // schon beim Druecken erledigt
     const c = this.candidates();
     const held = this.ePressed ? this.now - this.ePressed : 0;
     this.ePressed = 0;
@@ -728,19 +734,21 @@ class Game {
     if (!gp) { if (this._gp) { this._gp = null; this.padLos(); } return; } // abgezogen: nichts bleibt gedrueckt
     const prev = this._gp || [], b = gp.buttons.map((x) => x.pressed), edge = (i) => b[i] && !prev[i], up = (i) => !b[i] && prev[i];
     this._gp = b; if (b.some(Boolean) || gp.axes.some((v) => Math.abs(v) > 0.4)) this.amPad = true;
-    const dz = (v) => (Math.abs(v || 0) < 0.2 ? 0 : v), lx = dz(gp.axes[0]), ly = dz(gp.axes[1]), rx = dz(gp.axes[2]), ry = dz(gp.axes[3]);
+    const runden = (x, y, t) => { const l = Math.hypot(x || 0, y || 0); if (l < t) return [0, 0]; const k = Math.min(1, (l - t) / (0.95 - t)) / l; return [x * k, y * k]; }; // runde Totzone, stufenlos bis zum Anschlag
+    const [lx, ly] = runden(gp.axes[0], gp.axes[1], 0.18), [rx, ry] = runden(gp.axes[2], gp.axes[3], 0.14);
+    if (this.shake > (this._rs || 0) + 0.03 && this.settings.vibration !== false && gp.vibrationActuator && gp.vibrationActuator.playEffect) { const v = Math.min(1, this.shake * 4); try { const e = gp.vibrationActuator.playEffect('dual-rumble', { duration: 90 + v * 130, strongMagnitude: v, weakMagnitude: v * 0.6 }); if (e && e.catch) e.catch(() => {}); } catch (e) { /* Geraet ohne Vibration */ } } this._rs = this.shake || 0;
     const phys = (a) => (this.settings.keys && this.settings.keys[a]) || a, key = (a) => dispatchEvent(new KeyboardEvent('keydown', { code: phys(a) })), keyUp = (a) => dispatchEvent(new KeyboardEvent('keyup', { code: phys(a) })), tipp = (a) => { key(a); keyUp(a); };
     if (this.player) { if (up(7)) this.player.lmb(false, this.now); if (up(6)) this.player.rmb(false, this.now); } if (up(2)) keyUp('KeyE');
     if (this.ui.panel || !this.started) { this.padLos(); this.padMenu(b, edge, lx, ly, dt, rx, ry); return; }
     if (this.paused) { this.padLos(); if (edge(9) || edge(0)) this.setPaused(false); return; }
-    if (lx || ly || this._gpMove) { const I = this.input; I.KeyW = ly < -0.3; I.KeyS = ly > 0.3; I.KeyA = lx < -0.3; I.KeyD = lx > 0.3; I.ShiftLeft = !!b[10] || (I.ShiftLeft && Math.hypot(lx, ly) > 0.7 && this._gpMove); this._gpMove = !!(lx || ly); }
-    if (rx || ry) this.player.onMouse(rx * 900 * dt, ry * 600 * dt);
+    if (lx || ly || this._gpMove) { const I = this.input; I.KeyW = ly < -0.3; I.KeyS = ly > 0.3; I.KeyA = lx < -0.3; I.KeyD = lx > 0.3; I.ShiftLeft = !!b[10] || (I.ShiftLeft && Math.hypot(lx, ly) > 0.7 && this._gpMove); this._gpMove = !!(lx || ly); I.stick = this._gpMove ? { v: -ly, q: lx } : null; }
+    if (rx || ry) { const k = Math.pow(Math.hypot(rx, ry), 0.7); this.player.onMouse(rx * k * 1500 * dt, ry * k * 850 * dt); } // fein in der Mitte, schnell am Anschlag
     for (const [i, a] of PAD) if (edge(i)) tipp(a);
     if (edge(2)) key('KeyE'); if (edge(13)) this.input.KeyC = this._gpDuck = !this.input.KeyC;
     if (edge(8)) this.ui.aktionen(tipp); if (edge(9)) tipp('Escape');
     if (edge(7)) this.player.lmb(true, this.now); if (edge(6)) this.player.rmb(true, this.now);
   }
-  padLos() { if (this._gpMove || this._gpDuck) { for (const k of ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ShiftLeft', 'KeyC']) this.input[k] = false; this._gpMove = this._gpDuck = false; } }
+  padLos() { if (this._gpMove || this._gpDuck) { for (const k of ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ShiftLeft', 'KeyC']) this.input[k] = false; this.input.stick = null; this._gpMove = this._gpDuck = false; } }
   /** Menues mit dem Gamepad: Steuerkreuz/Stick waehlt, A bestaetigt, B zurueck, links/rechts verstellt Regler und Auswahl */
   padMenu(b, edge, lx, ly, dt, rx, ry) {
     const L = [...document.querySelectorAll('.overlay')].filter((o) => o.id !== 'boot').pop(); if (!L) return; const E = [...L.querySelectorAll('button,input,select')].filter((e) => !e.disabled && e.type !== 'search' && e.offsetParent); if (!E.length) { if (edge(1)) dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' })); return; }
