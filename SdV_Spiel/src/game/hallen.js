@@ -115,7 +115,8 @@ export function hallen(W, D) {
         if (!best) break; const [a, t, dreh, p, s] = best, um = baue(a, t, dreh, bau); sperre(a - p, a + p, t - s, t + s, hoch, name); zahl++;
         for (const [u, v, haltung, wer] of tun || []) { const [X, Y] = um(u, v), [M, N] = um(0, 0); ((W.arbeit = W.arbeit || {})[id] = W.arbeit[id] || []).push({ x: X, y: Y, yaw: Math.atan2(M - X, N - Y), haltung, wer, raum }); } }
     // Plaetze, die ein spaeter gesetztes Teil verstellt, entfallen
-    if (W.arbeit && W.arbeit[id]) W.arbeit[id] = W.arbeit[id].filter((s) => s.raum !== raum || !W.colliders.some((k) => k.top > F + 0.3 && k.bottom < F + 1.5 && s.x > k.minX - 0.36 && s.x < k.maxX + 0.36 && s.y > k.minY - 0.36 && s.y < k.maxY + 0.36));
+    const eng = W.colliders.filter((k) => k.maxX > raum.minX && k.minX < raum.maxX && k.maxY > raum.minY && k.minY < raum.maxY && k.top > F + 0.3 && k.bottom < F + 1.5);
+    if (W.arbeit && W.arbeit[id]) W.arbeit[id] = W.arbeit[id].filter((s) => s.raum !== raum || !eng.some((k) => s.x > k.minX - 0.36 && s.x < k.maxX + 0.36 && s.y > k.minY - 0.36 && s.y < k.maxY + 0.36));
     }
   }
   regalgut(W); return zahl;
