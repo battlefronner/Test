@@ -59,32 +59,45 @@ export class Satz {
 
 const holz = () => pbr('bretter', 0x4a3424), dunkel = () => pbr('bretter', 0x33251b);
 /** Satteldach: First entlang der langen Seite; Dachueberstand 0,55 m */
-export function satteldach(s, w, d, h, dach, wand) {
-  const quer = d > w, L = Math.max(w, d), B = Math.min(w, d), f = Math.min(7.5, B * 0.52), u = 0.55, dm = pbr(setFor(dach, 'roof'), dach), sl = Math.hypot(B / 2 + u, f * (B / 2 + u) / (B / 2)), win = Math.atan2(f, B / 2), ry = quer ? Math.PI / 2 : 0, bh = holz();
-  for (const k of [1, -1]) { const g = worldUV(new THREE.BoxGeometry(L + 2 * u, 0.16, sl), L + 2 * u, 0.16, sl), m = new THREE.Matrix4(), q = new THREE.Matrix4().makeRotationY(ry), y = h + f - (sl / 2) * Math.sin(win) + 0.05, z = k * (sl / 2) * Math.cos(win); m.makeRotationX(k * win); if (k < 0) m.multiply(new THREE.Matrix4().makeRotationY(Math.PI)); m.premultiply(new THREE.Matrix4().makeTranslation(0, y, z)); m.premultiply(q); s.roh(g, dm, m); }
-  // Giebeldreiecke (0,3 m stark, von innen sichtbar) und Balken
-  const t = new THREE.Shape(); t.moveTo(-B / 2, 0); t.lineTo(B / 2, 0); t.lineTo(0, f); const gg = new THREE.ExtrudeGeometry(t, { depth: 0.3, bevelEnabled: false }); { const uv = gg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 3, uv.getY(i) / 3); }
-  for (const k of [1, -1]) { const m = new THREE.Matrix4().makeRotationY(Math.PI / 2 + ry), p = new THREE.Matrix4().makeTranslation((quer ? 0 : k * (L / 2 - 0.15) - 0.15), h, (quer ? k * (L / 2 - 0.15) + 0.15 : 0)); s.roh(gg, wand, p.multiply(m)); }
-  s.box(bh, L + 2 * u + 0.1, 0.16, 0.16, 0, h + f + 0.12, 0, ry);
-  for (const k of [1, -1]) for (const e of [1, -1]) { const m = new THREE.Matrix4().makeRotationX(e * win).premultiply(new THREE.Matrix4().makeTranslation(k * (L / 2 + u), h + f - (sl / 2) * Math.sin(win) + 0.02, e * (sl / 2) * Math.cos(win))).premultiply(new THREE.Matrix4().makeRotationY(ry)); s.roh(worldUV(new THREE.BoxGeometry(0.07, 0.26, sl), 0.07, 0.26, sl), bh, m); }
+export function satteldach(s, w, d, h, dach, wand, { quer = d > w, k = 1 } = {}) {
+  // quer: First laeuft entlang z. k: Hoehenanteil des Giebels, darueber (oder ab der Traufe bei 0) ein Walm; 1 = reiner Giebel
+  const L = quer ? d : w, B = quer ? w : d, f = Math.min(7.5, B * 0.52), u = 0.55, dm = pbr(setFor(dach, 'roof'), dach), t = f / (B / 2), A = L / 2 + u, zA = B / 2 + u, sl = Math.hypot(zA, t * zA), win = Math.atan(t), bh = holz(), ye = h + f - t * zA;
+  const c = k < 1 ? Math.min(A * 0.96, (1 - k) * zA) : 0, dy = (1 - k) * t * zA, yk = h + f - dy, R = new THREE.Matrix4().makeRotationY(quer ? Math.PI / 2 : 0), ex = new THREE.Vector3(), ey = new THREE.Vector3(), ez = new THREE.Vector3();
+  const tafel = (P, mt, tief, ox, oy, oz) => { const f2 = new THREE.Shape(); P.forEach(([a, b], n) => (n ? f2.lineTo(a, b) : f2.moveTo(a, b))); f2.closePath(); const g = new THREE.ExtrudeGeometry(f2, { depth: tief, bevelEnabled: false }), uv = g.attributes.uv; for (let n = 0; n < uv.count; n++) uv.setXY(n, uv.getX(n) / 3, uv.getY(n) / 3); s.roh(g, mt, new THREE.Matrix4().makeBasis(ex, ey, ez).setPosition(ox, oy, oz).premultiply(R)); };
+  for (const q of [1, -1]) { ex.set(q, 0, 0); ey.set(0, Math.sin(win), -q * Math.cos(win)); ez.set(0, Math.cos(win), q * Math.sin(win)); tafel(k < 1 ? (k > 0.02 ? [[-A, 0], [A, 0], [A, k * sl], [A - c, sl], [c - A, sl], [-A, k * sl]] : [[-A, 0], [A, 0], [A - c, sl], [c - A, sl]]) : [[-A, 0], [A, 0], [A, sl], [-A, sl]], dm, 0.16, 0, ye - 0.03, q * zA); }
+  if (k < 1) for (const e of [1, -1]) { const n = Math.hypot(c, dy), b = (1 - k) * zA; ex.set(0, 0, -e); ey.set(-e * c / n, dy / n, 0); ez.set(e * dy / n, c / n, 0); tafel([[-b, 0], [b, 0], [0, n]], dm, 0.16, e * A, yk - 0.03, 0); }
+  // Giebelwand (0,3 m stark, von innen sichtbar), unter dem Walm gekappt, und Balken
+  const oben = k < 1 ? Math.max(0.05, yk + (u / c) * dy - h - 0.2) : f; if (oben > 0.1) { const b = B / 2, bo = Math.max(0, b * (1 - oben / f)); for (const e of [1, -1]) { ex.set(0, 0, -e); ey.set(0, 1, 0); ez.set(e, 0, 0); tafel(bo > 0.05 ? [[-b, 0], [b, 0], [bo, oben], [-bo, oben]] : [[-b, 0], [b, 0], [0, f]], wand, 0.3, e * (L / 2 - 0.3), h, 0); } }
+  const ry = quer ? Math.PI / 2 : 0; if (A - c > 0.3) s.box(bh, 2 * (A - c) + 0.1, 0.16, 0.16, 0, h + f + 0.12, 0, ry);
+  if (k > 0.1) for (const q of [1, -1]) for (const e of [1, -1]) { const l = sl * k, m = new THREE.Matrix4().makeRotationX(e * win).premultiply(new THREE.Matrix4().makeTranslation(q * A, ye + (l / 2) * Math.sin(win) + 0.02, e * (zA - (l / 2) * Math.cos(win)))).premultiply(R); s.roh(worldUV(new THREE.BoxGeometry(0.07, 0.26, l), 0.07, 0.26, l), bh, m); }
   return f;
 }
 /** Verziert ein Haus: Sockel, Fachwerk oder Eckquader, Fenster, Tuer, Dach, Schornstein.
  *  o: {w, d, floors, wand, dach, tuer: 'n|s|e|w', offen, seed, innen} */
+/** Schleppgaube auf der Strassenseite; vorn: Flucht der Hauswand, t: Dachneigung, y0: Dachhoehe an dieser Flucht */
+export function gaube(s, x, vorn, y0, t, wand, dach, b = 1.5) {
+  const zurueck = 1.1, z0 = vorn - zurueck, yb = y0 + zurueck * t + 0.1, H = 1.2, n = 0.3, l = H / (t - n), f = new THREE.Shape(); f.moveTo(0, 0); f.lineTo(0, H); f.lineTo(l, H + n * l); f.closePath();
+  const g = new THREE.ExtrudeGeometry(f, { depth: b, bevelEnabled: false }), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 3, uv.getY(i) / 3); s.add(g, wand, x - b / 2, yb, z0, 0, Math.PI / 2); // Profil laeuft nach hinten
+  const L = Math.hypot(l + 0.35, n * (l + 0.35)); s.box(pbr(setFor(dach, 'roof'), dach), b + 0.4, 0.12, L, x, yb + H + 0.08 + n * (l - 0.35) / 2, z0 - (l - 0.35) / 2, 0, Math.atan(n)); s.box(FENSTER, b * 0.6, 0.7, 0.06, x, yb + 0.68, z0 + 0.01); for (const e of [-1, 1]) s.box(holz(), 0.12, 1.05, 0.1, x + e * (b / 2 - 0.06), yb + 0.6, z0 + 0.03); s.box(holz(), b, 0.12, 0.12, x, yb + 0.24, z0 + 0.04); s.box(holz(), 0.05, 0.7, 0.09, x, yb + 0.68, z0 + 0.02);
+}
+/** Dach eines Buergerhauses samt Vorkragung und Gauben, fuer Nah- und Fernfassung gleich. w, d: Aussenmass */
+export function hausdach(s, w, d, h, dach, wm, { giebel = false, walm = 1, vor = 0, gauben = 0 } = {}) {
+  const t = new Satz(), f = satteldach(t, w, d + vor, h, dach, wm, { quer: giebel, k: walm }), D = d + vor; if (!giebel && gauben) for (let i = 0; i < gauben; i++) gaube(t, gauben > 1 ? (i - 0.5) * w * 0.46 : 0, D / 2, h, f / (D / 2), wm, dach); s.uebernehme(t, 0, 0, vor / 2); return f;
+}
 export function hausDeko(s, o) {
-  const { w, d, floors, wand, dach, tuer = 's', offen = true } = o; let r = (o.seed || 1) * 9301 + 49297; const R = () => ((r = (r * 16807) % 2147483647) / 2147483647); for (let i = 0; i < 3; i++) R();
+  const { w, d, floors, wand, dach, tuer = 's', offen = true, vor = 0 } = o; let r = (o.seed || 1) * 9301 + 49297; const R = () => ((r = (r * 16807) % 2147483647) / 2147483647); for (let i = 0; i < 3; i++) R();
   const h = floors * 3, set = setFor(wand), wm = pbr(set, wand), fach = set === 'putz' || set === 'bretter' || (floors <= 2 && ((wand >> 16) & 255) - (wand & 255) >= 0x14), st = pbr('mauer', 0x6b655c), bh = R() < 0.5 ? holz() : dunkel(), T = 0.25;
   const seiten = { n: [w, 0, -d / 2 - 0, 0], s: [w, 0, d / 2, Math.PI], e: [d, w / 2, 0, -Math.PI / 2], w: [d, -w / 2, 0, Math.PI / 2] };
   for (const [k, [len, x, z, ry]] of Object.entries(seiten)) {
     // Seitensystem: a laengs der Wand, y Hoehe, v nach aussen
     const nx = k === 'e' ? 1 : k === 'w' ? -1 : 0, nz = k === 's' ? 1 : k === 'n' ? -1 : 0, tx = nz ? 1 : 0, tz = nx ? 1 : 0; void ry;
-    const put = (m, a, y, v, l, hh, dd, rz = 0) => { const X = x + tx * a + nx * (T + v), Z = z + tz * a + nz * (T + v); s.box(m, l, hh, dd, X, y, Z, nx ? Math.PI / 2 : 0, 0, nx ? -rz : rz); };
+    const put = (m, a, y, v, l, hh, dd, rz = 0) => { if (vor && k === 's' && y > 2.85 && m !== wm) v += vor; const X = x + tx * a + nx * (T + v), Z = z + tz * a + nz * (T + v); s.box(m, l, hh, dd, X, y, Z, nx ? Math.PI / 2 : 0, 0, nx ? -rz : rz); };
     const istTuer = k === tuer, tw = 1.3;
     // Sockel
     if (istTuer) { const l = (len + 0.5 - tw) / 2; for (const e of [-1, 1]) put(st, e * (tw / 2 + l / 2), 0.28, 0.05, l, 0.7, 0.22); } else put(st, 0, 0.28, 0.05, len + 0.7, 0.7, 0.22);
     // Balkenwerk
     if (fach) {
-      for (const e of [-1, 1]) put(bh, e * (len / 2 + 0.12), h / 2 + 0.3, 0.02, 0.24, h - 0.6, 0.16);
+      for (const e of [-1, 1]) if (vor) { put(bh, e * (len / 2 + 0.12), 1.7, 0.02, 0.24, 2.2, 0.16); put(bh, e * (len / 2 + 0.12), (h + 3) / 2, 0.02, 0.24, h - 3, 0.16); } else put(bh, e * (len / 2 + 0.12), h / 2 + 0.3, 0.02, 0.24, h - 0.6, 0.16);
       for (let f = 1; f <= floors; f++) put(bh, 0, f * 3 - 0.1, 0.03, len + 0.5, 0.22, 0.18);
       const n = Math.max(2, Math.round(len / 2.6)); for (let f = 0; f < floors; f++) for (let i = 1; i < n; i++) { const a = -len / 2 + i * len / n; if (istTuer && f === 0 && Math.abs(a) < 1.1) continue; put(bh, a, f * 3 + 1.75, 0.01, 0.17, 2.3, 0.13); if (i === 1 || i === n - 1) put(bh, a + (i === 1 ? -1 : 1) * len / n / 2, f * 3 + 1.7, 0, Math.hypot(len / n, 2.2) - 0.25, 0.15, 0.11, (i === 1 ? 1 : -1) * Math.atan2(2.2, len / n)); }
     } else for (const e of [-1, 1]) for (let i = 0; i < h / 0.6; i++) put(st, e * (len / 2 + 0.06 - (i % 2) * 0.1), 0.9 + i * 0.6 - 0.3, 0.02, 0.55 + (i % 2) * 0.24, 0.5, 0.14);
@@ -113,8 +126,8 @@ export function hausDeko(s, o) {
       else { put(dunkel(), 0, hh / 2, 0, tw, hh, 0.08); for (const y of [0.5, 1.7]) put(EISEN, 0, y, 0.05, tw - 0.1, 0.07, 0.03); }
     }
   }
-  const f = satteldach(s, w + 0.5, d + 0.5, h, dach, wm);
-  if (R() < 0.8 || o.innen) { const quer = d > w, a = (R() < 0.5 ? -1 : 1) * Math.max(w, d) * 0.28, b = Math.min(w, d) * 0.16; o.schlot = [quer ? b : a, h + f * 1.05 + 1.45, quer ? a : b]; s.box(st, 0.95, f + 1.4, 0.95, quer ? b : a, h + f * 0.55 + 0.6, quer ? a : b); s.box(st, 1.15, 0.2, 1.15, quer ? b : a, h + f * 1.05 + 1.25, quer ? a : b); }
+  const f = hausdach(s, w + 0.5, d + 0.5, h, dach, wm, { giebel: d > w, ...o });
+  if (R() < 0.8 || o.innen) { const quer = o.giebel ?? d > w, a = (R() < 0.5 ? -1 : 1) * (quer ? d : w) * ((o.walm ?? 1) < 0.3 ? 0.12 : 0.28), b = (quer ? w : d) * 0.16 * (o.gauben ? -1 : 1); o.schlot = [quer ? b : a, h + f * 1.05 + 1.45, quer ? a : b]; s.box(st, 0.95, f + 1.4, 0.95, quer ? b : a, h + f * 0.55 + 0.6, quer ? a : b); s.box(st, 1.15, 0.2, 1.15, quer ? b : a, h + f * 1.05 + 1.25, quer ? a : b); }
   if (offen && !o.stadt) { // Innenraum: Boden, Deckenbalken, Unterzuege
     s.box(pbr(set === 'mauer' || set === 'bruch' ? 'platten' : 'dielen', 0x6a5a48), w - 0.5, 0.1, d - 0.5, 0, 0.03, 0);
     const n = Math.max(2, Math.round(Math.max(w, d) / 3.2)); for (let i = 1; i < n; i++) { const a = -Math.max(w, d) / 2 + i * Math.max(w, d) / n; if (w >= d) s.box(bh, 0.22, 0.26, d - 0.5, a, Math.min(h, 6) - 0.2, 0); else s.box(bh, w - 0.5, 0.26, 0.22, 0, Math.min(h, 6) - 0.2, a); }

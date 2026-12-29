@@ -74,6 +74,7 @@ export class Teilchen {
   blut(x, y, z, n = 14, dx = 0, dz = 0) { for (let k = 0; k < n; k++) this.neu(x, y, z, dx * 2 + (Math.random() - 0.5) * 3.2, Math.random() * 2.6, dz * 2 + (Math.random() - 0.5) * 3.2, 0.16, 0.006, 0.005, 0.95, 0.03 + Math.random() * 0.05, 0.7 + Math.random() * 0.4, 9.8, 0, y - 1.35); }
   funken(x, y, z, n = 12) { for (let k = 0; k < n; k++) this.neu(x, y, z, (Math.random() - 0.5) * 5, Math.random() * 3.4, (Math.random() - 0.5) * 5, 4.5, 2.2, 0.7, 1, 0.022, 0.25 + Math.random() * 0.3, 9.8, 0, y - 1.4); }
   staub(x, y, z, n = 3, k = 1) { for (let q = 0; q < n; q++) this.neu(x + (Math.random() - 0.5) * 0.3, y + 0.08, z + (Math.random() - 0.5) * 0.3, (Math.random() - 0.5) * 0.7, 0.25 + Math.random() * 0.3, (Math.random() - 0.5) * 0.7, 0.21, 0.17, 0.13, 0.16, 0.3 * k, 0.9, 0, 0.7, y - 1); }
+  qualm(x, y, z, k) { this.neu(x + (Math.random() - 0.5) * k * 0.5, y, z + (Math.random() - 0.5) * k * 0.5, 0.9 + Math.random() * 0.5, 1.5 + Math.random() * 0.7, (Math.random() - 0.5) * 0.3, 0.07, 0.068, 0.066, 0.2, 0.7 + k * 0.45, 8, 0, 0.9, -99); }
   schlot(x, y, z) { this.neu(x, y, z, 0.35 + Math.random() * 0.3, 0.8 + Math.random() * 0.4, (Math.random() - 0.5) * 0.15, 0.20, 0.195, 0.19, 0.10, 0.45, 6, 0, 0.6, -99); }
   rauch(x, y, z) { this.neu(x, y, z, 0.25 + Math.random() * 0.2, 0.7 + Math.random() * 0.4, (Math.random() - 0.5) * 0.2, 0.30, 0.29, 0.28, 0.05, 0.35, 4.6, 0, 0.55, -99); }
   update(dt, hoch, hell) {

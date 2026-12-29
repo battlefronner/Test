@@ -14,13 +14,16 @@ import { listSlots } from '../core/save.js';
 import { joinRequirements, joinFaction, leaveFaction, nextRank, promote, RANK_NAMES, factionSuccesses, stationOf, recipesAt, craftNow } from '../core/career.js';
 import { practice } from '../core/world.js';
 import { trainingCost } from '../core/rules.js';
-import { ACTIONS } from './keys.js';
+import { ACTIONS, taste } from './keys.js';
+import { dingName } from './namen.js';
 import { Karte, symbol, figurBild } from './menue.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const WEATHER = { clear: 'klar', cloud: 'bewölkt', rain: 'Regen', fog: 'Nebel' };
 export const money = (c) => { const g = Math.floor(c / 10000), s = Math.floor(c % 10000 / 100), k = c % 100; return (g ? g + ' G ' : '') + (s ? s + ' S ' : '') + k + ' K'; };
+
+export const ESSEN = ['food', 'fruit', 'fish', 'meat'];
 
 export class UI {
   constructor(game) { this.g = game; this.root = $('#ui'); this.panel = null; this.lastNote = {}; }
@@ -32,9 +35,12 @@ export class UI {
     this.lastNote[text] = now;
     if (text.startsWith('Entdeckt: ')) { const b = $('#ortstitel'); b.innerHTML = '<span>Entdeckt</span>' + esc(text.slice(10)); b.classList.remove('an'); void b.offsetWidth; b.classList.add('an'); return; }
     const d = document.createElement('div'); d.textContent = text; $('#notes').appendChild(d);
-    setTimeout(() => d.remove(), 5000);
+    const dauer = Math.min(14, Math.max(5, 2 + text.length * 0.065)); d.style.animationDuration = dauer + 's'; setTimeout(() => d.remove(), dauer * 1000); // lange Texte stehen laenger
+    if (this.W && this.g.started) { const M = this.W.player.meldungen || (this.W.player.meldungen = []); M.push([Math.floor(this.W.time), text]); if (M.length > 80) M.splice(0, M.length - 80); }
     while ($('#notes').children.length > 5) $('#notes').firstChild.remove();
   }
+  /** Name der Taste fuer eine Aktion, folgt der Umbelegung */
+  t(act) { return taste(this.g.settings, act); }
   flashStat(k) { const el = $(k === 'stamina' ? '#st' : k === 'mana' ? '#mp' : '#hp'); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 250); }
   hurt() { const h = $('#hurt'); h.style.opacity = 1; setTimeout(() => (h.style.opacity = 0), 250); }
 
@@ -51,18 +57,36 @@ export class UI {
     // aktuelles Ziel: zuletzt verfolgter oder erster aktiver Hauptauftrag
     const track = this.trackedQuest();
     if (track) { const st = currentStep(D, W, track.id); $('#objective').innerHTML = '<b>' + esc(track.title) + '</b><br>' + esc(st ? st.objective : 'Belohnung abholen') + this.extraObjective(track.id); }
-    else $('#objective').innerHTML = '<span class="dim">Kein aktiver Auftrag (J: Journal)</span>';
+    else $('#objective').innerHTML = '<span class="dim">Kein aktiver Auftrag (' + this.t('KeyJ') + ': Journal)</span>';
     // angeheftete Ziele (max. 2, 09)
     for (const id of P.pins || []) { const q = D.questById.get(id), st = q && currentStep(D, W, id), o = !q && activeSystemic(W).find((x) => x.id === id); if (track && track.id === id) continue; if (st) $('#objective').innerHTML += '<br><b>' + esc(q.title) + '</b><br>' + esc(st.objective); else if (o) $('#objective').innerHTML += '<br><b>' + esc(o.title) + '</b><br>' + esc(systemicObjective(D, W, o)); }
     const so = activeSystemic(W).find((x) => x.id === this.g.tracked); if (so) $('#objective').innerHTML = '<b>' + esc(so.title) + '</b><br>' + esc(systemicObjective(D, W, so));
     if (this.g.settings.colorBlind) { $('#hp').dataset.v = 'Leben ' + Math.round(f.hp); $('#st').dataset.v = 'Ausdauer ' + Math.round(f.stamina); $('#mp').dataset.v = 'Mana ' + Math.round(f.mana); }
     const w = D.weaponById.get(f.weaponId);
     const spell = this.g.player.zauber().length ? D.spellById.get(this.g.player.zauber()[this.g.player.spellIndex % this.g.player.zauber().length]).name : '–';
-    $('#info').innerHTML = (this.g.battle ? '<span class="bad">Schlacht: ' + ['att', 'b'].map((s) => Object.values(this.g.battle[s].roster).reduce((x, y) => x + y, 0) + (this.g.battle.local ? this.g.battle.local[s].length : 0)).join(' gegen ') + '</span><br>' : '') + (this.g.player.lock ? 'Ziel: ' + esc(this.g.player.lock.e.role) + ' ' + Math.round(this.g.player.lock.f.hp) + '<br>' : '') + (P.disguise ? 'Verkleidet: ' + esc((D.factionById.get(P.disguise) || {}).name) + '<br>' : '') + (hasMount(W) ? 'Reittier (G)<br>' : '') + esc(w.name) + (f.durability < 60 ? ' <span class="bad">(Zustand ' + Math.round(f.durability) + ' %)</span>' : '') + (w.kind === 'ranged' ? (f.loaded ? ' (geladen)' : ' (leer – R)') + ' · Munition ' + (P.inventory[w.ammo_id] || 0) : '') +
+    $('#info').innerHTML = (this.g.battle ? '<span class="bad">Schlacht: ' + ['att', 'b'].map((s) => Object.values(this.g.battle[s].roster).reduce((x, y) => x + y, 0) + (this.g.battle.local ? this.g.battle.local[s].length : 0)).join(' gegen ') + '</span><br>' : '') + (this.g.player.lock ? 'Ziel: ' + esc(this.g.player.lock.e.role) + ' ' + Math.round(this.g.player.lock.f.hp) + '<br>' : '') + (P.disguise ? 'Verkleidet: ' + esc((D.factionById.get(P.disguise) || {}).name) + '<br>' : '') + (hasMount(W) ? 'Reittier (' + this.t('KeyG') + ')<br>' : '') + esc(w.name) + (f.durability < 60 ? ' <span class="bad">(Zustand ' + Math.round(f.durability) + ' %)</span>' : '') + (w.kind === 'ranged' ? (f.loaded ? ' (geladen)' : ' (leer – ' + this.t('KeyR') + ')') + ' · Munition ' + (P.inventory[w.ammo_id] || 0) : '') +
       '<br>Zauber: ' + esc(spell) + ' · ' + money(P.cash) + ' · Stufe ' + P.level + (P.learnPoints ? ' · ' + P.learnPoints + ' LP' : '') +
       (P.injuries.length ? '<br><span class="bad">Verletzt</span>' : '') + (P.escort ? '<br>Geleit aktiv' : '') + ((this.g.detect || 0) > 1 || this.g.player.crouch ? '<br>' + ((this.g.detect || 0) >= 100 ? '<span class="bad">Entdeckt</span>' : 'Entdeckung ' + Math.round(this.g.detect || 0) + ' %') : '') + (this.g.siegeInfo ? '<br><span class="bad">Eroberung – ' + this.g.siegeInfo + '</span>' : '') + (P.faction ? '<br>' + esc((this.D.factionById.get(P.faction) || {}).name) + ' · ' + ['', 'Anwärter', 'Mitglied', 'Veteran', 'Offizier', 'Oberhaupt'][P.rank || 0] : '') + (() => { const L = W.locations[P.location]; const b = L ? bounty(W, L.controller) : 0; return b ? '<br><span class="bad">Gesucht: ' + b + ' K Bußgeld</span>' : ''; })();
-    { const t = this.g.questTarget(); if (t) { const d = Math.hypot(t.x - f.x, t.y - f.y); $('#objective').innerHTML += '<div class="weit">◆ ' + (d < 1000 ? Math.round(d / 5) * 5 + ' m' : (d / 1000).toFixed(1).replace('.', ',') + ' km') + '</div>'; } }
+    { const t = this.g.questTarget(); if (t) { const d = Math.hypot(t.x - f.x, t.y - f.y); $('#objective').innerHTML += '<div class="weit">◆ ' + (d < 1000 ? Math.round(d / 5) * 5 + ' m' : (d / 1000).toFixed(1).replace('.', ',') + ' km') + (t.ort ? ' · ' + esc(t.ort) : '') + '</div>'; } this.marke(t); }
+    this.vorrat(); this.gefahr();
     this.compass();
+  }
+  /** Verbaende, Essen und Wasser mit ihren Tasten */
+  vorrat() {
+    const I = this.W.player.inventory, n = [I.bandage || 0, ESSEN.reduce((s, k) => s + (I[k] || 0), 0), I.water || 0], z = n.join() + this.t('Digit1') + this.t('Digit2') + this.t('Digit3'); if (this._vor === z) return; this._vor = z;
+    $('#vorrat').innerHTML = [['Digit1', 'Verband'], ['Digit2', 'Essen'], ['Digit3', 'Wasser']].map(([k, a], i) => '<span' + (n[i] ? '' : ' class="leer"') + '><kbd>' + esc(this.t(k)) + '</kbd>' + a + ' ' + n[i] + '</span>').join('');
+  }
+  /** Zielmarke im Bild, sobald das Auftragsziel nah ist */
+  marke(t) {
+    const el = $('#ziel'), f = this.g.player.f, d = t ? Math.hypot(t.x - f.x, t.y - f.y) : 0; let an = !!t && this.g.settings.marke !== false && d > 3.5 && d < 160;
+    if (an) { const v = this._mv || (this._mv = new window.THREE.Vector3()); v.set(t.x, this.g.world.T.height(t.x, t.y) + 2.5, -t.y).project(this.g.camera); an = v.z < 1 && Math.abs(v.x) < 0.96 && Math.abs(v.y) < 0.92; if (an) el.style.transform = 'translate(' + ((v.x * 0.5 + 0.5) * innerWidth).toFixed(1) + 'px,' + ((0.5 - v.y * 0.5) * innerHeight).toFixed(1) + 'px) translate(-50%,-100%)'; }
+    if (el.hidden === an) el.hidden = !an;
+  }
+  /** Pfeile am Bildrand fuer Gegner ausserhalb des Blickfelds; rot, sobald sie ausholen */
+  gefahr() {
+    const G = this.g, P = this._pf || (this._pf = [...document.querySelectorAll('#gefahr i')]), f = G.player.f; let n = 0;
+    if (G.settings.warnung !== false) for (const a of G.actors.live.values()) { if (n >= P.length) break; if (a.intent !== 'engage' || !a.target || !a.target.isPlayer || a.f.state === 'downed') continue; const dx = a.f.x - f.x, dy = a.f.y - f.y; if (dx * dx + dy * dy > 144) continue; let w = Math.atan2(dx, dy) - G.player.yaw; w = Math.atan2(Math.sin(w), Math.cos(w)); if (Math.abs(w) < 0.75) continue; const p = P[n++], hieb = a.f.state === 'windup' || a.f.state === 'active'; if (p.hidden) p.hidden = false; p.style.transform = 'rotate(' + w.toFixed(2) + 'rad) translateY(-150px)'; p.classList.toggle('hieb', hieb); }
+    for (; n < P.length; n++) if (!P[n].hidden) P[n].hidden = true;
   }
   /** Leben des Gegners: anvisiert, sonst wer zuletzt getroffen hat oder getroffen wurde (8 s) */
   gegner() {
@@ -95,7 +119,7 @@ export class UI {
   prompt(text, hold) {
     const p = $('#prompt');
     if (!text) { p.hidden = true; $('#holdbar').hidden = true; return; }
-    p.hidden = false; if (p.dataset.t !== text) { p.dataset.t = text; const m = /^\[(\w+)\] (.*)$/.exec(text); p.innerHTML = m ? '<kbd>' + m[1] + '</kbd>' + esc(m[2]) : esc(text); }
+    p.hidden = false; if (p.dataset.t !== text) { p.dataset.t = text; const m = /^\[([^\]]+)\] (.*)$/.exec(text); p.innerHTML = m ? '<kbd>' + esc(m[1]) + '</kbd>' + esc(m[2]) : esc(text); }
     $('#holdbar').hidden = !hold; if (hold) $('#holdbar i').style.width = (hold * 100) + '%';
   }
 
@@ -167,17 +191,22 @@ export class UI {
   trade(actor) {
     const D = this.D, W = this.W, loc = W.player.location, L = W.locations[loc];
     const items = [...new Set([...Object.keys(L.stocks), ...Object.keys(W.player.inventory)])].filter((k) => D.itemPrice(k) > 0).sort();
-    const draw = (msg) => this.open('<h2>Handel – ' + esc(D.locationById.get(loc).name) + '</h2><div class="dim">Dein Geld: ' + money(W.player.cash) + ' · Kasse des Händlers: ' + money(L.marketCash) + '</div>' +
+    const gesehen = W.player.preise || (W.player.preise = {}), hier = gesehen[loc] = { t: W.time, v: {} }; for (const k of items) hier.v[k] = tradeQuote(D, W, loc, k, 'sell');
+    const wo = (k) => { let b = null; for (const [id, p] of Object.entries(gesehen)) if (id !== loc && p.v[k] > hier.v[k] && (!b || p.v[k] > b[1])) b = [id, p.v[k], p.t]; return b ? '<br><span class="dim">Bester gesehener Ankauf: ' + b[1] + ' K, ' + esc((D.locationById.get(b[0]) || {}).name) + ' (Tag ' + dayOf(b[2]) + ')</span>' : ''; };
+    const lage = (k) => { const q = tradeQuote(D, W, loc, k, 'buy') / D.itemPrice(k); return q > 1.4 ? ' <span class="bad">teuer</span>' : q < 1 ? ' <span class="good">günstig</span>' : ''; };
+    const getragen = (k) => ([W.player.weapon, W.player.armor, W.player.shield].includes(k) ? 1 : 0), frei = (k) => Math.max(0, (W.player.inventory[k] || 0) - getragen(k));
+    const viel = (k, side) => (side === 'buy' ? Math.min(L.stocks[k] || 0, Math.floor(W.player.cash / tradeQuote(D, W, loc, k, 'buy'))) : Math.min(frei(k), Math.floor(L.marketCash / tradeQuote(D, W, loc, k, 'sell')))), mein = () => this.handelMein;
+    const knopf = (k, side) => { const n = viel(k, side), p = tradeQuote(D, W, loc, k, side); return '<button data-a="' + side + ':' + k + '"' + (n < 1 ? ' disabled' : '') + '>' + (side === 'buy' ? 'Kaufen ' : 'Verkaufen ') + p + ' K</button>' + (n >= 5 ? ' <button data-a="' + side + ':' + k + ':5" title="5 Stück, ' + 5 * p + ' K">×5</button>' : '') + (side === 'sell' && n > 1 ? ' <button data-a="sell:' + k + ':' + n + '" title="' + n + ' Stück, ' + n * p + ' K">alle</button>' : ''); };
+    let alt = 0; const draw = (msg) => { const o = this.open('<h2>Handel – ' + esc(D.locationById.get(loc).name) + '</h2><div class="dim">Dein Geld: ' + money(W.player.cash) + ' · Kasse des Händlers: ' + money(L.marketCash) + ' · K = Kupfer, 100 K = 1 S (Silber)</div><div class="tabs" style="margin-top:8px"><button data-a="alle"' + (mein() ? '' : ' class="on"') + '>Alle Waren</button><button data-a="mein"' + (mein() ? ' class="on"' : '') + '>Nur meine Waren</button></div>' +
       (msg ? '<div class="speech">' + esc(msg) + '</div>' : '') +
-      items.map((k) => '<div class="row"><span class="ware">' + symbol(k) + '<span>' + esc(D.itemName(k)) + ' <span class="dim">(Markt ' + (L.stocks[k] || 0) + ' · du ' + (W.player.inventory[k] || 0) + ')</span></span></span><span>' +
-        '<button data-a="buy:' + k + '"' + ((L.stocks[k] || 0) < 1 ? ' disabled' : '') + '>Kaufen ' + tradeQuote(D, W, loc, k, 'buy') + ' K</button> ' +
-        '<button data-a="sell:' + k + '"' + ((W.player.inventory[k] || 0) < 1 ? ' disabled' : '') + '>Verkaufen ' + tradeQuote(D, W, loc, k, 'sell') + ' K</button></span></div>').join('') +
+      items.filter((k) => !mein() || W.player.inventory[k]).map((k) => '<div class="row"><span class="ware">' + symbol(k) + '<span>' + esc(D.itemName(k)) + ' <span class="dim">(Markt ' + (L.stocks[k] || 0) + ' · du ' + (W.player.inventory[k] || 0) + (getragen(k) ? ', davon 1 angelegt' : '') + ')</span>' + lage(k) + wo(k) + '</span></span><span>' + knopf(k, 'buy') + ' ' + knopf(k, 'sell') + '</span></div>').join('') +
       '<div class="opts"><button data-a="back">Zurück</button></div>', (a) => {
         if (a === 'back') return this.dialogue(actor);
-        const [side, k] = a.split(':');
-        const r = trade(D, W, loc, k, 1, side); if (!r || r.ok !== false) this.g.klang.spiel('muenze', null, 0.7);
-        draw(r && r.ok === false ? r.why : (side === 'buy' ? 'Gekauft: ' : 'Verkauft: ') + D.itemName(k));
-      });
+        alt = o.querySelector('.panel').scrollTop; if (a === 'alle' || a === 'mein') { this.handelMein = a === 'mein'; alt = 0; return draw(); }
+        const [side, k, m] = a.split(':'), n = Number(m) || 1;
+        const r = trade(D, W, loc, k, n, side); if (!r || r.ok !== false) this.g.klang.spiel('muenze', null, 0.7);
+        draw(r && r.ok === false ? r.why : (side === 'buy' ? 'Gekauft: ' : 'Verkauft: ') + (n > 1 ? n + ' × ' : '') + D.itemName(k)); const b = [...this.panel.querySelectorAll('[data-a]')].find((x) => x.dataset.a === a && !x.disabled); if (b) b.focus({ preventScroll: true });
+      }); o.querySelector('.panel').scrollTop = alt; this.g.dialogOpen = true; };
     draw();
     this.g.dialogOpen = true;
   }
@@ -300,7 +329,7 @@ export class UI {
       this.open('<h2>Sammeln und Jagen – ' + esc(D.locationById.get(loc).name) + '</h2><div class="dim">Jede Tätigkeit dauert 30 Spielminuten. Nur Arten, die hier vorkommen.</div>' + (msg ? '<div class="speech">' + esc(msg) + '</div>' : '') +
         (pl.length ? '<h3>Pflanzen</h3>' + pl.map((p) => '<div class="row"><span>' + esc(p.name) + ' <span class="dim">→ ' + esc(D.itemName(p.resource)) + ' ×' + p.harvest_qty + (p.ready ? '' : ' · wächst nach') + '</span></span><button data-a="h:' + p.id + '"' + (p.ready ? '' : ' disabled') + '>Ernten</button></div>').join('') : '') +
         (an.length ? '<h3>Tiere</h3>' + an.map((a) => '<div class="row"><span>' + esc(a.name) + ' <span class="dim">' + a.count + ' im Gebiet · ' + (a.behavior === 'territorial' ? 'verteidigt sein Revier' : 'flieht') + '</span></span><button data-a="j:' + a.id + '"' + (a.count > 0 ? '' : ' disabled') + '>Jagen</button></div>').join('') : '') +
-        (!pl.length && !an.length ? '<div class="dim">Hier wächst und lebt nichts Verwertbares.</div>' : '') + '<div class="opts"><button data-a="x">Schließen (H)</button></div>', (a) => {
+        (!pl.length && !an.length ? '<div class="dim">Hier wächst und lebt nichts Verwertbares.</div>' : '') + '<div class="opts"><button data-a="x">Schließen (' + this.t('KeyH') + ')</button></div>', (a) => {
           if (a === 'x') return this.close();
           const [c, id] = a.split(':');
           advanceTime(D, W, 1800, { playerLocation: loc });
@@ -321,14 +350,14 @@ export class UI {
     this.open('<h2>Taktik (pausiert)</h2><div class="dim">Befehle wirken nach Fortsetzen mit 1–3 s Verzögerung, über 150 m per Bote.</div>' +
       (list.length ? list.map((e) => '<div class="row"><span>' + esc(e.role) + ' <span class="dim">' + Math.round(e.hp) + ' Leben · Treue ' + e.loyalty + '</span></span><button data-a="spy:' + e.id + '">Auskundschaften</button></div>').join('') + '<div class="row"><span>Aktueller Befehl: ' + ord[P.retinueOrder || 'follow'] + (pend.length ? ' · ausstehend: ' + pend.map((p) => ord[p.type] || p.type).join(', ') : '') + '</span></div>' +
         '<div class="opts">' + Object.entries(ord).map(([k, v]) => '<button data-a="' + k + '">' + v + '</button>').join('') + '</div>' : '<div class="dim">Du hast kein Gefolge. Kämpfer lassen sich bei ausreichendem Ruf im Gespräch anwerben.</div>') +
-      '<div class="opts"><button data-a="x">Fortsetzen (Tab)</button></div>', (a) => { if (a === 'x') return this.close(); if (a.startsWith('spy:')) return this.spy(a.slice(4)); this.g.orderRetinue(a); this.tacticalPanel(); });
+      '<div class="opts"><button data-a="x">Fortsetzen (' + this.t('Tab') + ')</button></div>', (a) => { if (a === 'x') return this.close(); if (a.startsWith('spy:')) return this.spy(a.slice(4)); this.g.orderRetinue(a); this.tacticalPanel(); });
     this.kind = 'tactical';
   }
 
   // Journal (09): Aufgaben, Personen, Fraktionen, Orte, Ereignisse, Geruechte, Rezepte, Charakter. Suche und zwei Pins.
   journal(tab = 'quests') {
     const D = this.D, W = this.W, P = W.player, filter = this.jf || '';
-    const tabs = [['quests', 'Aufgaben'], ['people', 'Personen'], ['rep', 'Fraktionen'], ['places', 'Orte'], ['world', 'Ereignisse'], ['rumor', 'Gerüchte'], ['recipes', 'Rezepte'], ['char', 'Charakter']];
+    const tabs = [['quests', 'Aufgaben'], ['people', 'Personen'], ['rep', 'Fraktionen'], ['places', 'Orte'], ['world', 'Ereignisse'], ['rumor', 'Gerüchte'], ['recipes', 'Rezepte'], ['char', 'Charakter'], ['log', 'Meldungen']];
     const row = (l, r = '') => '<div class="row jrow"><span>' + l + '</span><span>' + r + '</span></div>', dim = (t) => '<br><span class="dim">' + t + '</span>';
     const when = (t) => 'Tag ' + dayOf(t) + ' ' + hourOf(t) + ':00', none = (t) => '<div class="dim">' + t + '</div>';
     const fact = (e) => row((e.confidence < 0.6 ? '<span class="dim">ungeprüft: </span>' : '') + esc(e.text) + dim('Quelle: ' + esc(e.source) + ' · ' + when(e.learned) + (e.lastSeen > e.learned ? ' · zuletzt ' + when(e.lastSeen) : '') + ' · Zuverlässigkeit ' + Math.round(e.confidence * 100) + ' %'));
@@ -336,10 +365,13 @@ export class UI {
     let body = '';
     if (tab === 'quests') {
       const pin = (id) => ((P.pins || []).includes(id) ? '<button data-a="pin:' + id + '">Lösen</button>' : '<button data-a="pin:' + id + '">Anheften</button>') + ' <button data-a="track:' + id + '">' + (this.g.tracked === id ? 'verfolgt' : 'Verfolgen') + '</button>';
+      const lohn = (q) => { const r = q.rewards; return r ? dim('Lohn: ' + this.lohn(r)) : ''; };
       const group = (st, title) => { const qs = D.quests.filter((q) => W.quests[q.id].status === st); return !qs.length ? '' : '<h3>' + title + ' (' + qs.length + ')</h3>' + qs.map((q) => {
-        const s = currentStep(D, W, q.id); return row(esc(q.title) + ' <span class="dim">' + (q.category === 'main' ? 'Haupt' : q.category === 'endgame' ? 'Endspiel' : 'Fraktion') + '</span>' + (s ? dim(esc(s.objective)) : st === ST.OFFERED || st === ST.READY ? dim(esc(q.giver_role) + ' · ' + esc((D.locationById.get(q.offer_location) || {}).name)) : ''), st === ST.ACTIVE ? pin(q.id) : ''); }).join(''); };
+        const s = currentStep(D, W, q.id); return row(esc(q.title) + ' <span class="dim">' + (q.category === 'main' ? 'Haupt' : q.category === 'endgame' ? 'Endspiel' : 'Fraktion') + '</span>' + (s ? dim(esc(s.objective)) + (s.journal ? dim('„' + esc(s.journal) + '“') : '') + lohn(q) : st === ST.OFFERED || st === ST.READY ? dim(esc(q.giver_role) + ' · ' + esc((D.locationById.get(q.offer_location) || {}).name)) + lohn(q) : ''), st === ST.ACTIVE ? pin(q.id) : ''); }).join(''); };
       const sys = activeSystemic(W);
       body = group(ST.ACTIVE, 'Aktiv') + group(ST.READY, 'Abzugeben') + (sys.length ? '<h3>Laufende Arbeiten (' + sys.length + '/12)</h3>' + sys.map((o) => row(esc(o.title) + ' <span class="dim">' + o.copper + ' K, ' + o.xp + ' Erfahrung</span>' + dim(esc(systemicObjective(D, W, o)) + ' · Frist ' + when(o.due)), pin(o.id))).join('') : '') + group(ST.OFFERED, 'Angeboten') + group(ST.DONE, 'Abgeschlossen');
+    } else if (tab === 'log') {
+      body = (P.meldungen || []).slice().reverse().map(([t, x]) => row(esc(x), '<span class="dim">Tag ' + dayOf(t) + ' ' + String(hourOf(t)).padStart(2, '0') + ':' + String(Math.floor(t % 3600 / 60)).padStart(2, '0') + '</span>')).join('') || none('Noch keine Meldungen.');
     } else if (tab === 'people') {
       const ps = Object.values(W.entities).filter((e) => e.met || e.retainer || e.rival);
       body = ps.map((e) => row(esc(e.role) + (e.rival ? ' <span class="bad">Rivale</span>' : e.retainer ? ' <span class="good">Gefolge</span>' : '') + dim(esc((D.factionById.get(e.faction) || {}).name || 'ohne Fraktion') + ' · zuletzt bekannt: ' + esc((D.locationById.get(e.location) || {}).name || '?') + dim(e.history.slice(-3).map((h) => esc(h.what || h.type || '')).filter(Boolean).join(' · '))), 'Beziehung ' + (e.rel || 0))).join('') || none('Noch keine prägenden Begegnungen.');
@@ -357,7 +389,7 @@ export class UI {
       body = row('Stufe ' + P.level + ' · Erfahrung ' + P.xp + '/' + (150 + 50 * (P.level - 1)), 'Lernpunkte ' + P.learnPoints) + Object.entries(P.skills).map(([k, v]) => row(N[k] || k, v + ' <span class="dim">(' + (P.practice[k] || 0) + '/' + (30 + v) + ' Praxis)</span>')).join('') +
         '<h3>Zauber</h3>' + (P.spells.map((s) => esc(D.spellById.get(s).name)).join(', ') || none('keine')) + '<h3>Verletzungen</h3>' + (P.injuries.map((i) => (i.kind === 'heavy' ? 'schwer (Ausdauer und Tempo −20 %)' : 'leicht (Sprint und Haltung −10 %)') + ' bis ' + when(i.until)).join('<br>') || none('keine'));
     }
-    this.open('<h2>Journal</h2><div class="tabs">' + tabs.map(([k, n]) => '<button data-a="tab:' + k + '" class="' + (k === tab ? 'on' : '') + '">' + n + '</button>').join('') + '<button data-a="close">Schließen (J)</button></div><input id="jsearch" type="search" placeholder="Suchen" aria-label="Journal durchsuchen" value="' + esc(filter) + '">' + body,
+    this.open('<h2>Journal</h2><div class="tabs">' + tabs.map(([k, n]) => '<button data-a="tab:' + k + '" class="' + (k === tab ? 'on' : '') + '">' + n + '</button>').join('') + '<button data-a="close">Schließen (' + this.t('KeyJ') + ')</button></div><input id="jsearch" type="search" placeholder="Suchen" aria-label="Journal durchsuchen" value="' + esc(filter) + '">' + body,
       (a) => { if (a === 'close') return this.close(); const c = a.split(':')[0], v = a.slice(c.length + 1); if (c === 'tab') this.journal(v); if (c === 'track') { this.g.tracked = v; this.journal('quests'); }
         if (c === 'pin') { const p = P.pins || []; P.pins = p.includes(v) ? p.filter((x) => x !== v) : [...p, v].slice(-D.sim.journal.max_pinned_objectives); this.journal('quests'); } });
     this.kind = 'journal';
@@ -365,6 +397,8 @@ export class UI {
     inp.addEventListener('input', go); go();
   }
 
+  /** Lohn eines Auftrags in Worten */
+  lohn(r) { return [r.xp && r.xp + ' Erfahrung', r.copper && money(r.copper), ...Object.entries(r.items || {}).map(([k, n]) => (n > 1 ? n + ' × ' : '') + esc(this.D.itemName(k)))].filter(Boolean).join(', '); }
   downed(actor) {
     const D = this.D, W = this.W, e = actor.e, ctrl = (W.locations[W.player.location] || {}).controller, ok = ctrl && ctrl !== 19 && (W.player.rep[ctrl] || 0) > -20;
     this.open('<h2>' + esc(e.role) + '</h2><div class="speech">Am Boden, außer Gefecht. Was tust du?</div><div class="opts"><button data-a="spare">Verschonen</button><button data-a="rob">Ausrauben</button><button data-a="arrest"' + (ok ? '' : ' disabled') + '>Den Wachen übergeben' + (ok ? '' : ' (hier nicht möglich)') + '</button><button data-a="cloth">Kleidung nehmen (Verkleidung)</button><button data-a="kill">Töten</button><button data-a="x">Liegen lassen</button></div>', (a) => {
@@ -399,11 +433,12 @@ export class UI {
     const D = this.D, W = this.W, P = W.player, G = this.g, f = G.player.f, t = G.questTarget(), here = P.location || null;
     const trips = D.locations.filter((l) => W.knownLocations[l.id] && l.id !== here && l.type !== 'interior' && l.id !== 'schinder').map((l) => ({ l, plan: here ? travelPlan(D, W, here, l.id) : { ok: false, why: 'Erst einen Ort erreichen' } }))
       .sort((a, b) => (a.plan.hours || 99) - (b.plan.hours || 99));
+    const herr = (l) => { const c = (P.herrscher || {})[l.id] ?? l.initial_controller, F = c && D.factionById.get(c); return F ? ' <span class="' + ((P.rep[c] || 0) <= -50 ? 'bad' : 'dim') + '">' + esc(F.name) + ((P.rep[c] || 0) <= -50 ? ' – feindlich' : '') + ' ·</span>' : ''; }; // zuletzt gesehener Herrscher, sonst der allgemein bekannte
     const o = this.open('<h2>Karte</h2><div class="dim">Entdeckte Orte ' + Object.keys(W.knownLocations).length + ' von ' + D.locations.length + ' · Ziehen verschiebt, Mausrad vergrößert</div><canvas id="karte" aria-label="Karte der entdeckten Gebiete"></canvas>' +
       '<div class="tabs"><button data-a="zm:1.4">Vergrößern</button><button data-a="zm:0.71">Verkleinern</button><button data-a="ich">▲ Zu mir</button>' + (t ? '<button data-a="ziel">◆ Zum Auftragsziel</button>' : '') + '</div>' +
       '<h3>Reisen</h3><div class="dim">Zu Fuß über bekannte Wege. Die Zeit läuft weiter; auf unsicheren Wegen droht ein Überfall.</div>' +
-      trips.map(({ l, plan }) => '<div class="row" data-ort="' + l.id + '"><span>' + esc(l.name) + ' <span class="dim">' + (plan.ok ? plan.hours.toFixed(1) + ' h · Überfallrisiko ' + Math.round(plan.risk * 100) + ' %' : esc(plan.why)) + '</span></span><button data-a="go:' + l.id + '"' + (plan.ok ? '' : ' disabled') + '>Reisen</button></div>').join('') +
-      '<div class="opts"><button data-a="close">Schließen (M)</button></div>', (a) => {
+      trips.map(({ l, plan }) => '<div class="row" data-ort="' + l.id + '"><span>' + esc(l.name) + herr(l) + ' <span class="dim">' + (plan.ok ? plan.hours.toFixed(1) + ' h · Überfallrisiko ' + Math.round(plan.risk * 100) + ' %' : esc(plan.why)) + '</span></span><button data-a="go:' + l.id + '"' + (plan.ok ? '' : ' disabled') + '>Reisen</button></div>').join('') +
+      '<div class="opts"><button data-a="close">Schließen (' + this.t('KeyM') + ')</button></div>', (a) => {
         if (a.startsWith('go:')) return this.g.fastTravel(a.slice(3)); if (a.startsWith('zm:')) return K.zoom(Number(a.slice(3))); if (a === 'ich') return K.mitte(); if (a === 'ziel') return K.mitte(t.x, t.y); this.close(); });
     o.querySelector('.panel').classList.add('breit');
     const ich = { x: f.x, y: f.y, yaw: G.player.yaw }, K = this.karte = new Karte(o.querySelector('#karte'), { D, W, world: G.world, ich, ziel: t }, { x: ich.x, y: ich.y, s: this.karte ? this.karte.v.s : 0.3 });
@@ -429,8 +464,8 @@ export class UI {
     const o = this.open('<h2>Inventar</h2><div class="tasche"><div class="ich"><canvas id="figur" aria-label="Deine Figur"></canvas>' + platz('Waffe', P.weapon, w0.name, P.weapon !== 'fists' && 'eqw:fists') + platz('Rüstung', P.armor, a0.name) + platz('Schild', P.shield, s0.name, P.shield !== 'none' && 'eqs:none') +
       '<div class="row"><span>Geld</span><span>' + money(P.cash) + '</span></div><div class="row"><span>Last</span><span class="' + (load > 1 ? 'bad' : '') + '">' + (load * kap).toFixed(1).replace('.', ',') + ' / ' + kap + ' kg</span></div><div class="last"><i style="width:' + Math.min(100, load * 100) + '%"' + (load > 1 ? ' class="voll"' : '') + '></i></div></div>' +
       '<div><div class="tabs">' + Object.entries(TAB).map(([q, n]) => '<button data-a="tab:' + q + '"' + (q === tab ? ' class="on"' : '') + '>' + n + '</button>').join('') + '</div><div class="gitter">' + zeig.map(([q, n]) => '<button class="ding' + (q === k ? ' on' : '') + (an(q) ? ' an' : '') + '" data-a="sel:' + q + '" title="' + esc(D.itemName(q)) + '" aria-label="' + esc(D.itemName(q)) + ', ' + n + ' Stück">' + symbol(q) + '<span class="zahl">' + (n > 1 ? n : '') + '</span></button>').join('') + '<span class="ding"></span>'.repeat(Math.max(0, 12 - zeig.length)) + '</div><div class="detail">' + det + '</div>' +
-      (Object.keys(P.outfits || {}).length ? '<h3>Verkleidung</h3>' + Object.keys(P.outfits).map((q) => '<div class="row"><span>Kleidung: ' + esc((D.factionById.get(Number(q)) || {}).name || 'ohne Zeichen') + '</span><button data-a="dis:' + q + '">' + (P.disguise === Number(q) ? 'Ablegen' : 'Anlegen') + '</button></div>').join('') : '') + (qi.length ? '<h3>Questgegenstände</h3>' + qi.map((q) => '<div class="row"><span>' + esc(((W.systemic || {}).list || []).find((x) => x.id === q)?.title || q.replace(/_/g, ' ')) + '</span></div>').join('') : '') + '</div></div>' +
-      '<div class="opts"><button data-a="close">Schließen (I)</button></div>', (a) => {
+      (Object.keys(P.outfits || {}).length ? '<h3>Verkleidung</h3>' + Object.keys(P.outfits).map((q) => '<div class="row"><span>Kleidung: ' + esc((D.factionById.get(Number(q)) || {}).name || 'ohne Zeichen') + '</span><button data-a="dis:' + q + '">' + (P.disguise === Number(q) ? 'Ablegen' : 'Anlegen') + '</button></div>').join('') : '') + (qi.length ? '<h3>Questgegenstände</h3>' + qi.map((q) => '<div class="row"><span>' + esc(((W.systemic || {}).list || []).find((x) => x.id === q)?.title || dingName(q)) + '</span></div>').join('') : '') + '</div></div>' +
+      '<div class="opts"><button data-a="close">Schließen (' + this.t('KeyI') + ')</button></div>', (a) => {
         if (a === 'close') return this.close();
         const [c, q] = a.split(':');
         if (c === 'tab') this.invTab = q;
@@ -453,10 +488,18 @@ export class UI {
     this.open('<h2>' + (mode === 'save' ? 'Speichern' : 'Laden') + '</h2>' + slots.filter((s) => mode === 'load' || s.slot.startsWith('slot')).map((s) =>
       '<div class="row"><span>' + (s.slot.startsWith('auto') ? 'Autospeicher ' + s.slot.slice(4) : s.slot === 'quick' ? 'Schnellspeicher' : 'Platz ' + s.slot.slice(4)) + ' <span class="dim">' + (s.empty ? 'leer' : s.broken ? 'beschädigt' : fmt(s.header)) + '</span></span>' +
       '<button data-a="' + s.slot + '"' + (mode === 'load' && s.empty ? ' disabled' : '') + '>' + (mode === 'save' ? 'Hier speichern' : 'Laden') + '</button></div>').join('') +
-      '<div class="opts"><button data-a="back">Zurück</button></div>', (a) => {
+      '<div class="opts"><button data-a="back">Zurück</button></div>', (a, b) => {
         if (a === 'back') return this.g.started ? this.pause() : this.mainMenu();
+        const s = slots.find((x) => x.slot === a); if (mode === 'save' && s && !s.empty && !b.dataset.ja) { b.dataset.ja = 1; b.textContent = 'Wirklich überschreiben?'; return; }
         if (mode === 'save') { this.g.save(a); this.saveLoad('save'); } else { this.close(); this.g.load(a); }
       });
+  }
+
+  /** Schnellladen fragt nach, wenn dabei Fortschritt verloren geht */
+  schnellladen() {
+    const s = listSlots(this.g.storage).find((x) => x.slot === 'quick'); if (!s || s.empty || s.broken) return this.notify('Kein Schnellspeicherstand vorhanden (' + this.t('KeyK') + ' speichert).');
+    const min = Math.max(0, Math.round((Date.now() - s.header.savedAt) / 60000));
+    this.open('<h2>Schnellspeicher laden?</h2><div class="speech">Stand: Tag ' + dayOf(s.header.worldTime) + ', ' + String(hourOf(s.header.worldTime)).padStart(2, '0') + ' Uhr, gespeichert vor ' + (min < 1 ? 'weniger als einer Minute' : min < 120 ? min + ' Minuten' : Math.round(min / 60) + ' Stunden') + '. Alles danach geht verloren.</div><div class="opts"><button data-a="ja">Laden</button><button data-a="nein">Zurück zum Spiel</button></div>', (a) => { this.close(); if (a === 'ja') this.g.load('quick'); }); this.kind = 'schnellladen';
   }
 
   settings() {
@@ -471,12 +514,12 @@ export class UI {
       '<div class="row"><span>Lautstärke</span><input type="range" min="0" max="1" step="0.05" value="' + s.volume + '" data-k="volume"></div>' +
       '<div class="row"><span>Umgebungsgeräusche</span><input type="range" min="0" max="1" step="0.05" value="' + (s.volAmb ?? 1) + '" data-k="volAmb"></div><div class="row"><span>Effekte</span><input type="range" min="0" max="1" step="0.05" value="' + (s.volFx ?? 1) + '" data-k="volFx"></div><div class="row"><span>Musik</span><input type="range" min="0" max="1" step="0.05" value="' + (s.volMus ?? 0.7) + '" data-k="volMus"></div>' +
       '<div class="row"><span>Schriftgröße (100–160 %)</span><input type="range" min="100" max="160" step="10" value="' + (s.fontScale || 100) + '" data-k="fontScale"></div>' +
-      '<div class="row"><span>Kamerawackeln</span><input type="checkbox" data-k="shake"' + (s.shake !== false ? ' checked' : '') + '></div><div class="row"><span>Zeitlupe beim letzten Gegner</span><input type="checkbox" data-k="zeitlupe"' + (s.zeitlupe !== false ? ' checked' : '') + '></div><div class="row"><span>Sprinten und Ducken umschalten statt halten</span><input type="checkbox" data-k="toggleMove"' + (s.toggleMove ? ' checked' : '') + '></div><div class="row"><span>Farbblind-Modus (Muster und Werte an den Balken)</span><input type="checkbox" data-k="colorBlind"' + (s.colorBlind ? ' checked' : '') + '></div>' +
+      '<div class="row"><span>Zielmarke im Bild anzeigen</span><input type="checkbox" data-k="marke"' + (s.marke !== false ? ' checked' : '') + '></div><div class="row"><span>Vor Gegnern außerhalb des Blickfelds warnen</span><input type="checkbox" data-k="warnung"' + (s.warnung !== false ? ' checked' : '') + '></div><div class="row"><span>Bildrate anzeigen</span><input type="checkbox" data-k="fps"' + (s.fps ? ' checked' : '') + '></div><div class="row"><span>Kamerawackeln</span><input type="checkbox" data-k="shake"' + (s.shake !== false ? ' checked' : '') + '></div><div class="row"><span>Zeitlupe beim letzten Gegner</span><input type="checkbox" data-k="zeitlupe"' + (s.zeitlupe !== false ? ' checked' : '') + '></div><div class="row"><span>Sprinten und Ducken umschalten statt halten</span><input type="checkbox" data-k="toggleMove"' + (s.toggleMove ? ' checked' : '') + '></div><div class="row"><span>Farbblind-Modus (Muster und Werte an den Balken)</span><input type="checkbox" data-k="colorBlind"' + (s.colorBlind ? ' checked' : '') + '></div>' +
       '<div class="row"><span>Schwierigkeit</span><select data-k="difficulty"><option value="easy">leicht</option><option value="normal">normal</option><option value="hard">schwer</option></select></div>' +
       '<div class="row"><span>Einstiegshinweise bei neuem Spiel</span><input type="checkbox" id="set-hints" data-k="hints"' + (s.hints !== false ? ' checked' : '') + '></div>' +
-      '<div class="dim">Tasten: WASD, Shift Sprint, C Ducken, Leertaste Springen, LMT Angriff (halten = schwer), RMT Block (antippen = Parade), Alt Ausweichen, R Laden, F Waffe ziehen, E Interagieren (halten bei Vorgängen), V Perspektive, Q Zauber wählen, X Zauber wirken, M Karte, J Journal, I Inventar, G Reiten, T Ziel fixieren, B Schulter, Y Waffensatz, H Sammeln, Tab Taktik, K Schnellspeichern, L Schnellladen, Esc Pause. Geduckt von hinten mit E bestehlen.</div>' +
+      '<div class="dim">Linke Maustaste: Angriff (halten = schwer). Rechte Maustaste: Block (antippen = Parade). Geduckt von hinten lässt sich eine Person bestehlen.</div>' +
       '<h3>Tastenbelegung</h3><div class="dim">Klicke eine Aktion und drücke dann die neue Taste. Esc bleibt Pause. Gamepad wird automatisch erkannt.</div>' +
-      ACTIONS.map(([code, name]) => '<div class="row"><span>' + name + '</span><button data-a="key:' + code + '">' + esc(((s.keys || {})[code] || code).replace(/^Key|^Digit/, '')) + '</button></div>').join('') +
+      ACTIONS.map(([code, name]) => '<div class="row"><span>' + name + '</span><button data-a="key:' + code + '">' + esc(this.t(code)) + '</button></div>').join('') +
       '<div class="opts"><button data-a="resetkeys">Standardbelegung</button><button data-a="back">Zurück</button></div>', (a, btn) => {
         if (a === 'back') return back();
         if (a === 'resetkeys') { s.keys = {}; this.g.applySettings(); return this.settings(); }
@@ -501,7 +544,7 @@ export class UI {
 
   pause() {
     this.open('<h2>Pause</h2><div class="opts"><button data-a="resume">Weiter</button><button data-a="save">Speichern</button><button data-a="load">Laden</button><button data-a="settings">Einstellungen</button><button data-a="menu">Hauptmenü</button></div>' +
-      '<div class="dim" style="margin-top:12px">' + esc(this.D.raw.initial_world.content_version || '') + ' Browser-Fassung · Greybox (Platzhaltergeometrie)</div>', (a) => {
+      '<div class="dim" style="margin-top:12px">' + esc(this.D.raw.initial_world.content_version || '') + '</div>', (a) => {
         if (a === 'resume') this.close();
         if (a === 'save') this.saveLoad('save');
         if (a === 'load') this.saveLoad('load');
@@ -515,7 +558,7 @@ export class UI {
     const has = listSlots(this.g.storage).some((s) => !s.empty && !s.broken);
     this.open('<h1>STADT DER VERLORENEN</h1><div class="sub">Asche und Blut</div><div class="opts">' +
       (has ? '<button data-a="continue">Fortsetzen (neuester Spielstand)</button>' : '') +
-      '<button data-a="new">Neues Spiel</button><button data-a="load"' + (has ? '' : ' disabled') + '>Laden</button><button data-a="settings">Einstellungen</button>' + (location.protocol === 'spiel:' ? '<button data-a="ende">Spiel beenden</button>' : '') + '</div>' +
+      '<button data-a="new">Neues Spiel</button><button data-a="load"' + (has ? '' : ' disabled') + '>Laden</button><button data-a="settings">Einstellungen</button><div class="row"><span>Schwierigkeit für ein neues Spiel</span><select id="grad" aria-label="Schwierigkeit">' + [['easy', 'leicht'], ['normal', 'normal'], ['hard', 'schwer']].map(([k, n]) => '<option value="' + k + '"' + (this.g.settings.difficulty === k ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></div><div class="dim" id="gradtext"></div>' + (location.protocol === 'spiel:' ? '<button data-a="ende">Spiel beenden</button>' : '') + '</div>' +
       '<div class="dim" style="margin-top:14px">Du bist ein mittelloser Reisender vor den Toren der Metropole. Die Plage frisst die Straßen, neunzehn Mächte ringen um die Stadt. Niemand wird dich retten.</div>' +
       '', (a) => {
         if (a === 'new') { this.close(); this.g.newGame(); }
@@ -524,6 +567,7 @@ export class UI {
         if (a === 'load') this.saveLoad('load');
         if (a === 'settings') this.settings();
       });
+    { const g = this.panel.querySelector('#grad'), z = () => { this.panel.querySelector('#gradtext').textContent = { easy: 'Du teilst 20 % mehr aus und steckst 20 % weniger ein.', normal: 'Die vorgesehene Härte.', hard: 'Du teilst 10 % weniger aus und steckst 15 % mehr ein.' }[g.value]; }; g.addEventListener('input', () => { this.g.settings.difficulty = g.value; this.g.applySettings(); z(); }); z(); }
     this.panel.id = 'menu';
     this.kind = 'menu';
   }

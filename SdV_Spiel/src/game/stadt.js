@@ -1,11 +1,11 @@
 // Haeuserzeilen der Metropole entlang der Strassen: namenlose Buergerhaeuser, alle begehbar (Innenausbau siehe wohnung.js).
 // Fern: je 500-m-Block ein einfaches Netz. Nah: 120-m-Zellen mit vollem Bauschmuck, beim Naeherkommen gebaut.
 import { pbr, setFor } from './material.js';
-import { Satz, hausDeko, satteldach, FENSTER } from './bau.js';
+import { Satz, hausDeko, hausdach, FENSTER } from './bau.js';
 import { TEIL } from './platz.js';
 import { Wohnungen, gruende, hausKoerper, TUER, WAND as DICKE } from './wohnung.js';
 const THREE = window.THREE;
-const WAND = [0x5c5248, 0x766a5c, 0x6e6458, 0x5e4a3a, 0x7e705a, 0x544a42, 0x8a7a66], DACH = [0x3a2320, 0x4a2a20, 0x3a2c26, 0x33302e, 0x5a3326];
+const WAND = [0x5c5248, 0x766a5c, 0x6e6458, 0x5e4a3a, 0x7e705a, 0x544a42, 0x8a7a66, 0x96846a, 0x8c6a54, 0x8a8a7e], DACH = [0x3a2320, 0x4a2a20, 0x3a2c26, 0x33302e, 0x5a3326];
 const Z = 120, GROSS = { castle: 104, miliz_hq: 100, graf: 90 };
 
 const SCHEIBE = new THREE.PlaneGeometry(0.85, 1.1), TUERBLATT = new THREE.PlaneGeometry(1.3, 2.2);
@@ -14,6 +14,10 @@ const zufall = (s) => { let r = (s * 7919) % 2147483000 + 5; return () => ((r = 
 function schneidet(a, b, m) { for (const h of [a, b]) for (const q of [0, Math.PI / 2]) { const ux = Math.cos(h.yaw + q), uy = Math.sin(h.yaw + q), dx = Math.abs((a.x - b.x) * ux + (a.y - b.y) * uy), e = (k) => { const c = Math.cos(k.yaw), s = Math.sin(k.yaw); return (Math.abs(c * ux + s * uy) * k.w + Math.abs(-s * ux + c * uy) * k.d) / 2; }; if (dx > e(a) + e(b) + m) return false; } return true; }
 /** Freizuhaltende Flaeche vor der Haustuer */
 const vorplatz = (h) => { const u = h.d / 2 + 1.3; return { x: h.x + u * Math.sin(h.yaw), y: h.y - u * Math.cos(h.yaw), w: 2.2, d: 2.6, yaw: h.yaw }; };
+/** Bauweise eines Hauses, fest aus seiner Saatzahl: Giebel zur Strasse, Walm, Vorkragung, Gauben */
+export function bauweise(h) {
+  const q = zufall(h.seed % 99991 + 11), a = q(), b = q(), c = q(), e = q(); h.giebel = h.w < h.d + 0.5 || (h.w < 11.5 && a < 0.42); h.walm = b < 0.2 ? 0.62 : b < 0.3 && !h.giebel && h.w > h.d + 1.5 ? 0 : 1; h.vor = h.floors > 1 && c < 0.42 ? 0.5 : 0; h.gauben = !h.giebel && h.walm > 0 && e < 0.45 ? (h.w > 9.5 ? 2 : 1) : 0; return h;
+}
 export class Stadt {
   constructor(W) {
     this.W = W; this.zellen = new Map(); this.block = new Map(); let s = 41; const R = () => ((s = (s * 16807) % 2147483647) / 2147483647), D = W.D, T = W.T, C = D.world.city_polygon, P = [];
@@ -29,7 +33,7 @@ export class Stadt {
     };
     const platz = (h) => { const i = Math.floor(h.x / 40), j = Math.floor(h.y / 40); for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const k of this.gitter.get((i + a) * 999 + j + b) || []) if (schneidet(h, k, 0.7) || schneidet(vorplatz(h), k, 0) || schneidet(vorplatz(k), h, 0)) return false; return true; };
     this.gitter = new Map(); this.haeuser = P;
-    const nimm = (h) => { gruende(h, T); P.push(h); const k = Math.floor(h.x / 40) * 999 + Math.floor(h.y / 40); if (!this.gitter.has(k)) this.gitter.set(k, []); this.gitter.get(k).push(h); const zk = Math.floor(h.x / Z) + ':' + Math.floor(h.y / Z); if (!this.zellen.has(zk)) this.zellen.set(zk, { x: (Math.floor(h.x / Z) + 0.5) * Z, y: (Math.floor(h.y / Z) + 0.5) * Z, list: [], nah: null, fern: null }); this.zellen.get(zk).list.push(h); };
+    const nimm = (h) => { gruende(h, T); bauweise(h); P.push(h); const k = Math.floor(h.x / 40) * 999 + Math.floor(h.y / 40); if (!this.gitter.has(k)) this.gitter.set(k, []); this.gitter.get(k).push(h); const zk = Math.floor(h.x / Z) + ':' + Math.floor(h.y / Z); if (!this.zellen.has(zk)) this.zellen.set(zk, { x: (Math.floor(h.x / Z) + 0.5) * Z, y: (Math.floor(h.y / Z) + 0.5) * Z, list: [], nah: null, fern: null }); this.zellen.get(zk).list.push(h); };
     for (const h of W.vorab) nimm(h); // Haeuser der Orte (Markt, Unterstadt, Doerfer)
     for (const [a, b, w] of wege) {
       const dx = b.x_m - a.x_m, dy = b.y_m - a.y_m, len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len;
@@ -73,10 +77,11 @@ export class Stadt {
   netz(z, voll) {
     const s = new Satz(), m = new THREE.Matrix4(), g = new THREE.Group();
     for (const h of z.list) { const t = new Satz(), w = h.w - 0.5, d = h.d - 0.5, wm = pbr(setFor(h.wand), h.wand); t.versatz = (h.seed % 100) / 100; { const H = h.floors * 3 + h.sockel, y = h.floors * 3 - H / 2; if (!voll) t.box(wm, h.w, H, h.d, 0, y, 0); else { const q = (h.w - TUER) / 2; t.box(wm, h.w, H, DICKE, 0, y, -h.d / 2 + DICKE / 2); for (const e of [-1, 1]) { t.box(wm, DICKE, H, h.d - 2 * DICKE, e * (h.w / 2 - DICKE / 2), y, 0); t.box(wm, q, H, DICKE, e * (TUER + q) / 2, y, h.d / 2 - DICKE / 2); } t.box(wm, TUER, h.sockel - 0.05, DICKE, 0, -h.sockel / 2 - 0.025, h.d / 2 - DICKE / 2); }
+        if (h.vor) { const o = h.floors * 3; t.box(wm, h.w, o - 2.95, h.vor, 0, (o + 2.95) / 2, h.d / 2 + h.vor / 2); if (voll) { const hz = pbr('bretter', 0x33251b), n = Math.max(2, Math.round(h.w / 2.2)); for (let i = 0; i <= n; i++) { const x = (i / n - 0.5) * (h.w - 0.3); if (Math.abs(x) < 0.7) continue; t.box(hz, 0.18, 0.2, h.vor + 0.25, x, 2.86, h.d / 2 + h.vor / 2); t.box(hz, 0.14, 0.62, 0.14, x, 2.5, h.d / 2 + 0.24, 0, 0.72); } } } // vorkragendes Obergeschoss auf Knaggen
         if (voll && h.stufe > 0.15) { const l = h.stufe * 1.6, n = Math.max(1, Math.round(h.stufe / 0.2)), st = pbr('mauer', 0x6b655c); for (let i = 0; i < n; i++) t.box(st, TUER + 0.7, h.stufe * (1 - i / n) + 0.3, l / n, 0, -h.stufe * i / n - (h.stufe * (1 - i / n) + 0.3) / 2, h.d / 2 + (i + 0.5) * l / n); } }
-      if (voll) { const o = { w, d, floors: h.floors, wand: h.wand, dach: h.dach, tuer: 's', offen: true, stadt: true, seed: h.seed }; hausDeko(t, o); if (o.schlot && h.seed % 5 < 3 && !h.schlot) { const [a, b, e] = o.schlot, c = Math.cos(h.yaw), q = Math.sin(h.yaw); h.schlot = [h.x + a * c + e * q, h.g0 + b, h.y + a * q - e * c]; } } else { for (let f = 0; f < h.floors; f++) for (const x of [-0.31, 0.31]) for (const e of [-1, 1]) t.add(SCHEIBE, FENSTER, x * w, f * 3 + 1.75, e * (h.d / 2 + 0.02), 0, e < 0 ? Math.PI : 0); t.add(TUERBLATT, pbr('bretter', 0x33251b), 0, 1.1, h.d / 2 + 0.02); satteldach(t, w + 0.5, d + 0.5, h.floors * 3, h.dach, wm); }
+      if (voll) { const o = { w, d, floors: h.floors, wand: h.wand, dach: h.dach, tuer: 's', offen: true, stadt: true, seed: h.seed, giebel: h.giebel, walm: h.walm, vor: h.vor, gauben: h.gauben }; hausDeko(t, o); if (o.schlot && h.seed % 5 < 3 && !h.schlot) { const [a, b, e] = o.schlot, c = Math.cos(h.yaw), q = Math.sin(h.yaw); h.schlot = [h.x + a * c + e * q, h.g0 + b, h.y + a * q - e * c]; } } else { for (let f = 0; f < h.floors; f++) for (const x of [-0.31, 0.31]) for (const e of [-1, 1]) t.add(SCHEIBE, FENSTER, x * w, f * 3 + 1.75, e * (h.d / 2 + 0.02) + (e > 0 && f ? h.vor : 0), 0, e < 0 ? Math.PI : 0); t.add(TUERBLATT, pbr('bretter', 0x33251b), 0, 1.1, h.d / 2 + 0.02); hausdach(t, h.w, h.d, h.floors * 3, h.dach, wm, h); }
       if (voll && h.deko) { const D = h.deko, S = new Satz(), v = new THREE.Matrix4().makeRotationY(D.dreh).setPosition(D.lx, D.h, D.lz); D.bau(S, () => {}, zufall(D.seed)); for (const [mt, l] of S.m) for (const [geo, a] of l) t.roh(geo, mt, a.premultiply(v)); }
-      if (voll && h.seed % 3 === 0) { const dm = pbr('schiefer', h.dach), hz = pbr('bretter', 0x3a2a1c); t.box(dm, 2.3, 0.07, 1.15, 0, 2.72, h.d / 2 + 0.5, 0, 0.32); for (const e of [-1, 1]) { t.box(hz, 0.09, 0.09, 1.1, e * 0.95, 2.45, h.d / 2 + 0.45, 0, 0.75); t.box(hz, 0.1, 0.7, 0.1, e * 0.95, 2.2, h.d / 2 + 0.05); } } /* Vordach */
+      if (voll && !h.vor && h.seed % 3 === 0) { const dm = pbr('schiefer', h.dach), hz = pbr('bretter', 0x3a2a1c); t.box(dm, 2.3, 0.07, 1.15, 0, 2.72, h.d / 2 + 0.5, 0, 0.32); for (const e of [-1, 1]) { t.box(hz, 0.09, 0.09, 1.1, e * 0.95, 2.45, h.d / 2 + 0.45, 0, 0.75); t.box(hz, 0.1, 0.7, 0.1, e * 0.95, 2.2, h.d / 2 + 0.05); } } /* Vordach */
       m.makeRotationY(h.yaw).setPosition(h.x - z.x, h.g0, -(h.y - z.y)); for (const [mt, l] of t.m) { if (!s.m.has(mt)) s.m.set(mt, []); const q = s.m.get(mt); for (const [geo, a] of l) q.push([geo, a.premultiply(m)]); } }
     s.in(g); g.position.set(z.x, 0, -z.y); g.visible = false; this.W.scene.add(g); return g;
   }

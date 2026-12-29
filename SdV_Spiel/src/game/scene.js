@@ -2,6 +2,7 @@
 // Detaillierte Blockouts fuer die Startregion (Westweg bis Unterstadt) nach den Massen der Spezifikation,
 // vereinfachter Aufbau fuer alle uebrigen Orte. Oberflaechen und Einrichtung: CC0-Quellen, siehe assets/QUELLEN.md.
 const THREE = window.THREE;
+import { torhaus, turm, STIL, wahrzeichen } from './wahrzeichen.js';
 import { plaetze } from './platz.js';
 import { pbr, setFor } from './material.js';
 import { Satz, Einrichtung, hausDeko, zinnen, marktstand, zelt, FENSTER, FENSTER_INNEN, wehr, ruinenwand, kessel, amboss, esse, zelle, grabstein, fels } from './bau.js';
@@ -49,6 +50,7 @@ export class WorldScene {
     this.lampen = [];          // {x, y, h, farbe, kraft, weite, nacht}: Lichtquellen, die naechsten bekommen ein Punktlicht
     this.flammen = [];         // [x, h, y, groesse, nurNachts]
     this.raeume = [];          // Innenraeume {minX,maxX,minY,maxY,top}
+    this.schlote = []; this.dreher = []; // rauchende Schlote [x,h,y,staerke], drehende Teile [objekt, rad/s]
     this.pfahl = []; this.baeume = []; this.vorab = []; this.fensterInnen = FENSTER_INNEN; this.einrichtung = new Einrichtung(this.scene);
     this.build();
   }
@@ -70,6 +72,7 @@ export class WorldScene {
     this.satz(group, x, y, (s, px, pz) => s.box(mat(color, 0.92, role), w, h + tief, d, px, g0 + (h - tief) / 2, pz, yaw));
     if (solid) this.colliders.push({ minX: x - w / 2, maxX: x + w / 2, minY: y - d / 2, maxY: y + d / 2, bottom: g0, top: g0 + h });
   }
+  stoff(color) { return mat(color); }
   satz(group, x, y, f) { const u = group.userData; f(u.satz, x - u.x, u.y - y); }
   lampe(x, y, h, farbe, kraft, weite, nacht = false) { this.lampen.push({ x, y, h, farbe: new THREE.Color(farbe), kraft, weite, nacht }); }
   fackel(group, x, y, h = null) { const g0 = h ?? this.T.height(x, y); if (h === null) this.satz(group, x, y, (s, px, pz) => { s.box(mat(0x3a2a1a), 0.1, 2.1, 0.1, px, g0 + 1.05, pz); s.box(mat(0x0e0e10, 0.6, 'plain'), 0.2, 0.22, 0.2, px, g0 + 2.1, pz); }); const t = g0 + (h === null ? 2.2 : 0); this.flammen.push([x, t, y, 0.55, true]); this.lampe(x, y, t + 0.35, 0xff8a3a, 1.7, 20, true); }
@@ -81,11 +84,9 @@ export class WorldScene {
     if (horizontal) { teil(x - len / 2 + a / 2, y, a); teil(x + len / 2 - b / 2, y, b); } else { teil(x, y - len / 2 + a / 2, a); teil(x, y + len / 2 - b / 2, b); }
     if (!wehrhaft) return;
     // Torbogen, offene Fluegel und Fackeln am Durchlass
-    const m = -len / 2 + a + gap / 2, gx = horizontal ? x + m : x, gy = horizontal ? y : y + m, g0 = this.T.height(gx, gy), st = 4.2;
-    this.satz(group, gx, gy, (s, ax, az) => { const z = new Satz(); const l = gap + 0.6; if (horizontal) z.box(mat(color), l, h - st, thick, 0, (h + st) / 2, 0); else z.box(mat(color), thick, h - st, l, 0, (h + st) / 2, 0); zinnen(z, mat(color), l, thick, h, horizontal);
-      const bh = mat(0x3a2a1c), b2 = mat(0x0e0e10, 0.6, 'plain'); for (const e of [-1, 1]) { const q = e * (gap / 2 + 0.1), v = thick / 2 + gap / 4; if (horizontal) { z.box(bh, 0.14, st - 0.2, gap / 2, q, st / 2, v); for (const y0 of [0.7, 2, 3.4]) z.box(b2, 0.18, 0.1, gap / 2, q, y0, v); } else { z.box(bh, gap / 2, st - 0.2, 0.14, v, st / 2, q); for (const y0 of [0.7, 2, 3.4]) z.box(b2, gap / 2, 0.1, 0.18, v, y0, q); } }
-      s.uebernehme(z, ax, g0, az); });
-    for (const e of [-1, 1]) for (const v of [-1, 1]) { const q = e * (gap / 2 + 0.9), o = v * (thick / 2 + 0.35); this.fackel(group, gx + (horizontal ? q : o), gy + (horizontal ? o : q), g0 + 2.7); }
+    const m = -len / 2 + a + gap / 2, gx = horizontal ? x + m : x, gy = horizontal ? y : y + m;
+    const l = this.D.locationById.get(this.ort), stadt = ['west_gate', 'north_gate', 'south_gate', 'east_gate'].includes(this.ort);
+    torhaus(this, group, gx, gy, { gap, dick: thick, h, farbe: color, horizontal, tuerme: gap >= 5 && !stadt, fr: l ? l.initial_controller : 18, stil: STIL[this.ort], vor: stadt ? 3.7 : 0 });
   }
   // Gebaeude mit Tuer (Breite 1,3 m) auf einer Seite; innen begehbar
   house(group, x, y, w, d, floors, color, { door = 's', open = true, roofColor = 0x4a2a20, kirche = false } = {}) {
@@ -96,7 +97,7 @@ export class WorldScene {
     this.wallWithGap(group, x + w / 2, y, d, t, h, color, false, door === 'e' ? dw : 0);
     this.wallWithGap(group, x - w / 2, y, d, t, h, color, false, door === 'w' ? dw : 0);
     const u = group.userData, art = (NUTZUNG[u.id] || [])[u.n || 0] || 'wohn', saat = Math.round(x * 3 + y * 7); u.n = (u.n || 0) + 1;
-    this.satz(group, x, y, (s, px, pz) => { const z = new Satz(); hausDeko(z, { w, d, floors, wand: color, dach: roofColor, tuer: door, offen: open, seed: saat, innen: true, kirche, blind: art === 'gruft' }); s.uebernehme(z, px, g0, pz); });
+    this.satz(group, x, y, (s, px, pz) => { const z = new Satz(); hausDeko(z, { w, d, floors, wand: color, dach: roofColor, tuer: door, offen: open, seed: saat, innen: true, kirche, walm: !kirche && saat % 3 === 0 ? 0.6 : 1, blind: art === 'gruft' }); s.uebernehme(z, px, g0, pz); });
     this.raeume.push({ minX: x - w / 2, maxX: x + w / 2, minY: y - d / 2, maxY: y + d / 2, bottom: g0 - 1, top: g0 + h + 3 });
     moebliere(this, group, { x, y, w, d, h, g0, art, door, saat });
     // Lampe neben der Tuer
@@ -121,6 +122,7 @@ export class WorldScene {
     S.add(this.sun); S.add(this.sun.target);
     wasser(S); this.boden = gelaende(S, this.T.F, (x, y) => (y < 2000 ? 1 : 0));
     for (const l of D.locations) { this.ort = l.id; this.buildLocation(l); }
+    for (const l of D.locations) { this.ort = l.id; wahrzeichen(this, this.group(l.x_m, l.y_m, 260), l); this.groups[this.groups.length - 1].fern = 1.6; } // Landmarken bleiben weiter sichtbar
     this.cityWall(); this.stadt = new Stadt(this); this.requisiten = plaetze(this, D); { const g = this.group(3700, 3900, 9999); for (const [x, y] of this.pfahl) this.fackel(g, x, y); }
     this.wilderness();
     // Wege zuletzt: sie enden an Haeusern
@@ -258,7 +260,7 @@ export class WorldScene {
         this.wallWithGap(g, x + W2, y, 110, t, 7, stone, false, 4, -20);       // Ostseite ziviler Ausgang zum Markt
         this.wallWithGap(g, x, y + H2, 150, t, 7, stone, true, 4, 30);         // Nordseite ziviler Ausgang
         this.wallWithGap(g, x, y - H2, 150, t, 7, stone, true, 6, -40);        // Suedseite Lieferroute zum Lager
-        this.addBox(g, x - W2, y + H2, 7, 7, 12, stone); this.addBox(g, x - W2, y - H2, 7, 7, 12, stone);
+        for (const e of [-1, 1]) for (const q of [-1, 1]) this.form(g, x + e * W2, y + q * H2, 7, 7, 12, (z) => turm(z, mat(stone), 7, 12, STIL.miliz_hq));
         // Hallen (Handel, Unterkunft, Werkstatt, Lager, Lazarett, Rat/General)
         const halls = [['Handel', -45, 35, 'n'], ['Unterkunft', -10, 38, 's'], ['Werkstatt', 30, 38, 's'], ['Lager', -45, -36, 's'], ['Lazarett', -5, -34, 'n'], ['Rat', 35, -34, 'n']];
         for (const [name, dx, dy, door] of halls) this.house(g, x + dx, y + dy, 26, 16, 2, 0x766a5c, { door, roofColor: 0x5a3326 });
@@ -354,7 +356,7 @@ export class WorldScene {
     this.wallWithGap(g, x, y + d / 2, w, 2, h, color, true, 0);
     this.wallWithGap(g, x - w / 2, y, d, 2, h, color, false, 0);
     this.wallWithGap(g, x + w / 2, y, d, 2, h, color, false, 0);
-    for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) this.addBox(g, x + sx * w / 2, y + sy * d / 2, 5, 5, h + 3, color);
+    if (this.ort !== 'castle') for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) this.form(g, x + sx * w / 2, y + sy * d / 2, 6, 6, h + 4, (z) => turm(z, mat(color), 6, h + 4, STIL[this.ort] || {}));
   }
   /** Bauform aus bau.js an einem Ort aufstellen, mit Kollisionskoerper w x d x h (h = 0: ohne) */
   form(g, x, y, w, d, h, bau, um = false) { const g0 = this.T.height(x, y); this.satz(g, x, y, (s, px, pz) => { const z = new Satz(); bau(z); if (um) { const k = new THREE.Matrix4().makeRotationY(Math.PI); for (const [, l] of z.m) for (const e of l) e[1].premultiply(k); } s.uebernehme(z, px, g0, pz); }); if (h) this.colliders.push({ minX: x - w / 2, maxX: x + w / 2, minY: y - d / 2, maxY: y + d / 2, bottom: g0, top: g0 + h }); }
@@ -407,10 +409,9 @@ export class WorldScene {
       }
       case 'castle': { // Turm, innerer Hof, Audienz, Kaserne
         this.compound(g, x, y, 140, 140, 14, 0x7a746c, 8);
-        this.tower(g, x, y + 20, 9, 38, 0x7a746c);
         this.house(g, x - 35, y - 25, 30, 14, 2, 0x6a645c, { door: 'e' });
         this.house(g, x + 30, y + 30, 26, 18, 2, 0x706c66, { door: 's', roofColor: 0x5a1a14 });
-        for (const [dx, dy] of [[-70, -70], [70, -70], [-70, 70], [70, 70]]) this.tower(g, x + dx, y + dy, 5, 20, 0x7a746c);
+        for (const [dx, dy] of [[-70, -70], [70, -70], [-70, 70], [70, 70]]) this.tower(g, x + dx, y + dy, 6, 22, 0x7a746c, 0x3a2a30);
         return true;
       }
       case 'order': { // Halle, Behandlungsraum, Katakombenzugang
@@ -422,7 +423,7 @@ export class WorldScene {
       }
       case 'court': { this.compound(g, x, y, 90, 70, 9, 0x5a5a5a); this.house(g, x, y + 10, 34, 24, 3, 0x6a6a6a, { door: 's', roofColor: 0x2a2a2a }); for (let i = 0; i < 4; i++) this.form(g, x + 25 + i * 4.5, y - 20, 4, 6, 3, (z) => zelle(z, 4, 6, 3, mat(0x3a3a3a))); return true; }
       case 'guard': { this.compound(g, x, y, 80, 60, 8, 0x5a5a62); this.house(g, x - 20, y + 15, 26, 14, 2, 0x6a6a72, { door: 's' }); this.house(g, x + 22, y + 15, 22, 14, 2, 0x6a6a72, { door: 's' }); for (let i = 0; i < 5; i++) this.addBox(g, x - 15 + i * 7, y - 10, 0.4, 0.4, 1.8, 0x5a4020, { solid: false }); return true; }
-      case 'arkaneum': { this.compound(g, x, y, 80, 70, 8, 0x6a6474, 7); this.tower(g, x - 15, y + 15, 8, 30, 0x7a7484, 0x2a2a4a); this.house(g, x + 18, y + 10, 26, 20, 2, 0x7a7484, { door: 's', roofColor: 0x2a2a4a }); return true; }
+      case 'arkaneum': { this.compound(g, x, y, 80, 70, 8, 0x6a6474, 7); this.tower(g, x - 15, y + 15, 8, 44, 0x7a7484, 0x2a2a4a); this.house(g, x + 18, y + 10, 26, 20, 2, 0x7a7484, { door: 's', roofColor: 0x2a2a4a }); return true; }
       case 'aetherdom': { // Oeffentliche Halle, Arena
         this.sandplatz(g, x, y - 5, 23.4);
         for (let i = 0; i < 20; i++) { const a = i / 20 * Math.PI * 2; if (i === 15) continue; this.addBox(g, x + Math.sin(a) * 24, y - 5 + Math.cos(a) * 24, 7.5, 2, 2.2 + (i % 2), 0xb8b0a0, { yaw: -a }); }
@@ -436,8 +437,8 @@ export class WorldScene {
         return true;
       }
       case 'library': { this.house(g, x, y, 28, 18, 2, 0x5a524a, { door: 's', roofColor: 0x2a2420 }); for (let i = 0; i < 6; i++) this.addBox(g, x - 10 + i * 4, y + 4, 0.6, 3, 2.6, 0x4a3420); for (let i = 0; i < 5; i++) this.ruine(g, x - 30 + i * 12, y - 16, 5, 1.2, 1 + (i % 3), 0x4a4440, i); return true; }
-      case 'machine': { this.compound(g, x, y, 90, 70, 9, 0x5a5650, 10); this.house(g, x, y + 12, 44, 24, 3, 0x6a645c, { door: 's', roofColor: 0x3a3a3a }); for (let i = 0; i < 4; i++) this.form(g, x - 30 + i * 8, y - 18, 5, 5, 3, (z) => kessel(z, i), true); this.tower(g, x + 34, y + 25, 2, 18, 0x4a4440, 0x2a2a2a); return true; }
-      case 'graf': { this.compound(g, x, y, 100, 80, 9, 0x5a4a40, 7); this.house(g, x, y + 18, 40, 20, 3, 0x6a5a4a, { door: 's', roofColor: 0x3a1a14 }); this.house(g, x - 32, y - 18, 18, 12, 1, 0x6a5040, { door: 'e' }); this.tower(g, x + 40, y + 30, 5, 20, 0x5a4a40); return true; }
+      case 'machine': { this.compound(g, x, y, 90, 70, 9, 0x5a5650, 10); this.house(g, x, y + 12, 44, 24, 3, 0x6a645c, { door: 's', roofColor: 0x3a3a3a }); for (let i = 0; i < 4; i++) this.form(g, x - 30 + i * 8, y - 18, 5, 5, 3, (z) => kessel(z, i), true); return true; }
+      case 'graf': { this.compound(g, x, y, 100, 80, 9, 0x5a4a40, 7); this.house(g, x, y + 18, 40, 20, 3, 0x6a5a4a, { door: 's', roofColor: 0x3a1a14 }); this.house(g, x - 32, y - 18, 18, 12, 1, 0x6a5040, { door: 'e' }); return true; }
       case 'barbaren': { for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283; this.tent(g, x + Math.sin(a) * 28, y + Math.cos(a) * 28, 3.5, 0x6a5038); } this.feuer(x, y); this.trees(g, x, y, 14, 70, 3); return true; }
       case 'durnach': { this.compound(g, x, y, 90, 70, 6, 0xa89070, 10); for (let i = 0; i < 8; i++) this.stand(g, x - 28 + (i % 4) * 18, y - 8 + Math.floor(i / 4) * 16, 6, 4, i + 2); this.house(g, x, y + 24, 40, 14, 2, 0xb09a78, { door: 's', roofColor: 0x7a5a30 }); return true; }
       case 'forge': { this.compound(g, x, y, 80, 60, 10, 0x4a4440, 12); this.house(g, x, y + 10, 36, 26, 3, 0x5a524a, { door: 's', roofColor: 0x2a2420 }); this.tower(g, x + 12, y + 18, 2.5, 22, 0x3a3430, 0x1a1414); for (let i = 0; i < 6; i++) { const fx = x - 30 + i * 5, fy = y - 20; if (i % 2) this.form(g, fx, fy, 1.6, 1.6, 0, (z) => amboss(z)); else { this.form(g, fx, fy, 3, 2.4, 0, (z) => esse(z), true); this.flammen.push([fx, this.T.height(fx, fy) + 1.0, fy - 0.1, 0.6, false]); this.lampe(fx, fy, this.T.height(fx, fy) + 1.8, 0xff6a20, 1.6, 14); } } return true; }
@@ -492,7 +493,7 @@ export class WorldScene {
 
   // Sichtbarkeit nach Entfernung (Streaming-Ersatz)
   updateVisibility(px, py) {
-    for (const g of this.groups) g.group.visible = Math.hypot(g.x - px, g.y - py) < (this.sichtweite || 1200);
+    for (const g of this.groups) g.group.visible = Math.hypot(g.x - px, g.y - py) < (this.sichtweite || 1200) * (g.fern || 1);
     this.boden.update(px, py); this.stadt.update(px, py, this.sichtweite || 1200); this.einrichtung.sicht(px, -py);
     this.raum = null; for (const r of this.raeume) if (px > r.minX && px < r.maxX && py > r.minY && py < r.maxY) { this.raum = r; break; }
     const h = this.stadt.wohnungen.update(px, py); if (h) this.raum = h.raum || (h.raum = { minX: h.x - h.w / 2, maxX: h.x + h.w / 2, minY: h.y - h.d / 2, maxY: h.y + h.d / 2, haus: h });

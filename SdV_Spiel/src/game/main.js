@@ -31,8 +31,9 @@ import { Tiere } from './tiere.js';
 import { loadFiguren, disposeFigure } from './figuren.js';
 import { Player } from './player.js';
 import { Actors } from './actors.js';
-import { UI } from './ui.js';
-import { ACTIONS } from './keys.js';
+import { UI, ESSEN } from './ui.js';
+import { ACTIONS, taste } from './keys.js';
+import { dingName } from './namen.js';
 const THREE = window.THREE;
 const $ = (s) => document.querySelector(s);
 // Gamepad (Standardbelegung): A springen, B ausweichen, X benutzen, Y Perspektive, LB Zauber, RB Zauber waehlen, Steuerkreuz Waffe/Ducken/Sammeln/Nachladen, R3 Ziel, Ansicht-Taste alle Aktionen
@@ -82,7 +83,7 @@ class Game {
     this.W.player.difficulty = this.settings.difficulty;
     this.begin();
     this.ui.notify('Vor dir liegt die Metropole. Folge dem Weg nach Osten zum Westtor.');
-    if (this.settings.hints !== false) this.hintQueue = ['Bewegen: WASD · Sprinten: Shift · Springen: Leertaste', 'Angriff: linke Maustaste (halten = schwer) · Block: rechte Maustaste, antippen = Parade', 'Interagieren/Sprechen: E · Waffe ziehen: F · Perspektive: V', 'Journal: J · Karte und Reisen: M · Inventar: I · Sammeln: H · Taktik: Tab', 'Reiten: G · Ziel fixieren: T · Waffensatz: Y · Schulter: B · Geduckt von hinten: bestehlen (E)', 'Schnellspeichern: K · Laden: L · Pause/Einstellungen: Esc (Hinweise dort abschaltbar)'];
+    this.hintQueue = this.settings.hints !== false ? this.hinweise() : []; this._hintT = undefined;
   }
   begin() {
     if (this.actors) this.actors.clear();
@@ -136,8 +137,8 @@ class Game {
   }
   /** Aufloesung folgt der echten Bildrate; reicht das nicht, faellt die Grafikstufe einmalig auf niedrig */
   tempo(ms) {
-    if (this.settings.autoRes === false || !this.started || this.paused || !this.bereit || ms > 1000) return;
-    this.ms = (this.ms || 17) + (ms - (this.ms || 17)) * 0.05; this.msT = (this.msT || 0) + ms; if (this.msT < 2500) return; const k = this.skala || 1; let n = k;
+    if (!this.started || this.paused || !this.bereit || ms > 1000) return;
+    this.ms = (this.ms || 17) + (ms - (this.ms || 17)) * 0.05; if (this.settings.autoRes === false) return; this.msT = (this.msT || 0) + ms; if (this.msT < 2500) return; const k = this.skala || 1; let n = k;
     if (this.ms > 25) n = Math.max(0.55, k * 0.86); else if (this.ms < 14 || (this.ms < 17.5 && k < 0.8)) n = Math.min(1, k * 1.06); this.msT = 0;
     if (n !== k) { this.skala = n; this.applySettings(); } else if (this.ms > 45 && k <= 0.55 && this.settings.quality !== 'low') { this.settings.quality = 'low'; this.skala = 1; this.applySettings(); this.ui.notify('Grafik auf niedrig gestellt, damit es flüssiger läuft (Einstellungen)'); }
   }
@@ -157,6 +158,7 @@ class Game {
     const canon = (code) => { const kb = this.settings.keys || {}; for (const [act, c] of Object.entries(kb)) if (c === code) return act; return Object.values(kb).includes(code) ? null : (kb[code] && kb[code] !== code ? '__unbound' : code); };
     addEventListener('keydown', (ev) => {
       if (ev.target && ev.target.tagName === 'INPUT' && ev.target.type === 'search' && ev.code !== 'Escape') return;
+      if (ev.isTrusted) this.amPad = false;
       if (this.ui.capture) { ev.preventDefault(); this.ui.capture(ev.code); return; }
       const code = ev.code === 'Escape' ? 'Escape' : canon(ev.code);
       if (!code || code === '__unbound') return;
@@ -174,11 +176,12 @@ class Game {
       if (e.code === 'KeyH') return toggle('gather', () => this.ui.gather());
       if (e.code === 'Tab') { if (this.ui.panel && this.ui.kind === 'tactical') { this.tactical = false; this.ui.close(); } else if (!this.ui.panel) { this.tactical = true; this.ui.tacticalPanel(); } return; }
       if (e.code === 'KeyK') return this.save('quick');
-      if (e.code === 'KeyL') return this.load('quick');
+      if (e.code === 'KeyL') { if (!this.ui.panel) this.ui.schnellladen(); return; }
       if (this.paused) return;
       const now = this.now;
       if (e.code === 'Space') this.input._jump = true;
       if (e.code === 'AltLeft' || e.code === 'AltRight') this.player.dodge(now);
+      if (/^Digit[123]$/.test(e.code)) this.schnell(Number(e.code[5]));
       if (e.code === 'KeyR') this.player.reload(now);
       if (e.code === 'KeyF') this.player.toggleDraw();
       if (e.code === 'KeyV') this.player.togglePerspective();
@@ -239,7 +242,7 @@ class Game {
     const under = this.player.underground, tier = under ? null : this.tiere.naechstes(f.x, f.y); if (tier) out.push({ kind: 'tier', tier, label: 'Ausnehmen: ' + tier.S.name, d: 0.15 });
     for (const fx of activeFixtures(D, W)) {
       if ((fx.location === 'schinder') !== under) continue;
-      if (near(fx.x, fx.y, 2.6)) out.push({ kind: 'fixture', fx, label: (fx.event === 'pickup' ? 'Lieferung aufnehmen' : fx.event === 'interact' ? 'Bedienen (halten)' : fx.event === 'retrieve' || fx.kind === 'quest_container' ? 'Aufnehmen' : 'Untersuchen') + ': ' + fx.id.replace(/_/g, ' '), d: Math.hypot(fx.x - f.x, fx.y - f.y), hold: fx.duration });
+      if (near(fx.x, fx.y, 2.6)) out.push({ kind: 'fixture', fx, label: (fx.event === 'pickup' ? 'Lieferung aufnehmen' : fx.event === 'interact' ? 'Bedienen (halten)' : fx.event === 'retrieve' || fx.kind === 'quest_container' ? 'Aufnehmen' : 'Untersuchen') + ': ' + dingName(fx.id), d: Math.hypot(fx.x - f.x, fx.y - f.y), hold: fx.duration });
     }
     for (const it of this.world.interactables) {
       if (it.kind === 'fixture') continue; // Questobjekte kommen aus activeFixtures
@@ -287,7 +290,7 @@ class Game {
       }); break;
       case 'board': {
         const offers = D.quests.filter((q) => W.quests[q.id].status === ST.OFFERED).slice(0, 8);
-        this.ui.open('<h2>Auftragsbrett</h2>' + (offers.map((q) => '<div class="row"><span>' + q.title + '<br><span class="dim">' + q.giver_role + ' · ' + (D.locationById.get(q.offer_location) || {}).name + '</span></span></div>').join('') || '<div class="dim">Keine Aushänge.</div>') + '<div class="opts"><button data-a="x">Schließen</button></div>', () => this.ui.close());
+        this.ui.open('<h2>Auftragsbrett</h2>' + (offers.map((q) => '<div class="row"><span>' + q.title + '<br><span class="dim">' + q.giver_role + ' · ' + (D.locationById.get(q.offer_location) || {}).name + (q.rewards ? '<br>Lohn: ' + this.ui.lohn(q.rewards) : '') + '</span></span></div>').join('') || '<div class="dim">Keine Aushänge.</div>') + '<div class="opts"><button data-a="x">Schließen</button></div>', () => this.ui.close());
         for (const q of offers) W.knownLocations[q.offer_location] = true;
         break;
       }
@@ -318,12 +321,13 @@ class Game {
   }
   enterLocation(loc) {
     const D = this.D, W = this.W;
+    (W.player.herrscher = W.player.herrscher || {})[loc] = (W.locations[loc] || {}).controller || 0;
     const first = onEnterLocation(D, W, loc);
     this.flushNotes();
     this.trespassT = 0;
     if (first) this.ui.notify('Entdeckt: ' + D.locationById.get(loc).name);
     const n = deliverInfo(D, W, loc);
-    if (n) this.ui.notify(n + ' neue Nachricht(en) erreicht (Journal → Weltlage)');
+    if (n) this.ui.notify(n + ' neue Nachricht(en) erreicht (Journal → Ereignisse)');
     this.afterQuestChange();
   }
   flushNotes() { for (const n of this.W.sysNotes || []) this.ui.notify(n); this.W.sysNotes = []; }
@@ -345,7 +349,9 @@ class Game {
   }
 
   // Ziel des verfolgten Auftrags (nur, wenn der Ort bekannt oder vom Auftrag benannt ist)
-  questTarget() {
+  /** Auftragsziel mit Ortsnamen */
+  questTarget() { const t = this.zielpunkt(); if (!t) return null; const l = locationAt(this.D, t.x, t.y); return { x: t.x, y: t.y, ort: l ? l.name : '' }; }
+  zielpunkt() {
     if (!this.W) return null;
     const D = this.D, W = this.W, so = activeSystemic(W).find((o) => o.id === this.tracked), q = so ? null : this.ui.trackedQuest();
     if (so) return systemicTarget(D, W, so);
@@ -554,6 +560,21 @@ class Game {
     if (!r.ok) this.ui.notify({ target: 'Kein gültiges Ziel', no_revival: 'Heilung belebt nicht wieder' }[r.why] || 'Zauber ohne Wirkung');
     else { this.klang.zauber(sp.id, self || !target ? null : target.f); this.ui.notify(sp.name + ' gewirkt'); practice(this.W, 'magic', sp.id); if (r.hit && target) { target.lastHitByPlayer = true; this.hitFx(target.f, r.hit); this.onPlayerHitNpc(target, r.hit); } this.training('cast', sp.id); }
   }
+  /** Schnellzugriff im Spiel: 1 Verband, 2 Essen, 3 Trinken. Gleiche Regeln wie im Inventar, aber ohne nutzlosen Verbrauch */
+  schnell(n) {
+    const I = this.W.player.inventory, f = this.player.f, laeuft = (a) => (this.player.regen || []).some((r) => r.kind === a);
+    const k = n === 1 ? 'bandage' : n === 3 ? 'water' : ESSEN.find((x) => I[x] > 0) || 'food'; if (!(I[k] > 0)) return this.ui.notify(['Keine Verbände', 'Nichts zu essen', 'Kein Wasser'][n - 1] + ' im Gepäck.');
+    if (n < 3 && laeuft(n === 1 ? 'bandage' : 'food')) return this.ui.notify(n === 1 ? 'Der Verband wird noch angelegt.' : 'Du isst bereits.');
+    if (n === 3 ? f.stamina >= f.staminaMax - 1 : f.hp >= f.hpMax - 0.5 && !(n === 1 && this.W.player.injuries.some((i) => i.kind === 'heavy'))) return this.ui.notify(n === 3 ? 'Du bist nicht erschöpft.' : 'Du bist unverletzt.');
+    this.ui.notify(this.useItem(k));
+  }
+  /** Einstiegshinweise erscheinen erst, wenn sie gebraucht werden, und nennen die eingestellten Tasten */
+  hinweise() {
+    const t = (k) => taste(this.settings, k), P = this.player, f = P.f, W = this.W, feind = () => [...this.actors.live.values()].some((a) => a.intent === 'engage' && a.target && a.target.isPlayer && Math.hypot(a.f.x - f.x, a.f.y - f.y) < 22), t0 = this.now;
+    return [[() => true, () => 'Bewegen: ' + ['KeyW', 'KeyA', 'KeyS', 'KeyD'].map(t).join(' ') + ' · Umsehen: Maus'], [feind, () => 'Angriff: linke Maustaste, halten für einen schweren Hieb · Block: rechte Maustaste, im letzten Moment antippen = Parade'], [feind, () => 'Ausweichen: ' + t('AltLeft') + ' mit Richtung · Ziel fixieren: ' + t('KeyT')], [() => f.hp < f.hpMax * 0.65, () => 'Verband anlegen: ' + t('Digit1') + ' · Essen: ' + t('Digit2') + '. Ein Treffer unterbricht den Verband.'],
+      [() => !!this.candidates(), () => 'Sprechen und Benutzen: ' + t('KeyE')], [() => this.now - t0 > 8, () => 'Sprinten: ' + t('ShiftLeft') + ' halten · Die Raute ◆ im Kompass zeigt dein Ziel'], [() => this.now - t0 > 30, () => 'Journal: ' + t('KeyJ') + ' · Karte und Reisen: ' + t('KeyM') + ' · Inventar: ' + t('KeyI')], [() => hasMount(W), () => 'Auf- und absitzen: ' + t('KeyG')], [() => f.loaded === false && (D => D && D.kind === 'ranged')(this.D.weaponById.get(f.weaponId)), () => 'Nachladen: ' + t('KeyR')],
+      [() => this.now - t0 > 90, () => 'Schnellspeichern: ' + t('KeyK') + ' · Schnellladen: ' + t('KeyL') + ' · Pause: Esc. Das Spiel speichert auch von selbst.'], [() => !!W.player.location && this.now - t0 > 150, () => 'Pflanzen sammeln und jagen: ' + t('KeyH') + ' · Ducken: ' + t('KeyC') + ' · Perspektive: ' + t('KeyV')], [() => (W.player.retinue || []).length > 0, () => 'Befehle an dein Gefolge: ' + t('Tab')]];
+  }
   useItem(k) {
     const W = this.W, P = W.player, f = this.player.f;
     if (!removeItem(W, k, 1)) return 'Nicht vorhanden';
@@ -668,12 +689,12 @@ class Game {
       } else this.siegeInfo = null;
       if ((this._qt = (this._qt || 0) + dt) > 1) { this._qt = 0; if (this.sparring && !this.actors.live.has(this.sparring.e.id)) { this.sparring.e.spar = false; this.sparring = null; } this.afterQuestChange(); this.syncFixtures(); if (W.flags.q01_recovery_requested && !W.flags.militia_recovery_arrived && W.time >= W.flags.q01_recovery_eta && W.player.location === 'west_farm') { W.flags.militia_recovery_arrived = true; this.ui.notify('Der Bergungstrupp der Miliz ist am Westhof eingetroffen.'); } }
       if (this.now - this.lastAuto > 300) { this.autosave(); this.lastAuto = this.now; }
-      if (this.hintQueue && this.hintQueue.length && this.now - (this._hintT || 0) > 6) { this._hintT = this.now; this.ui.notify(this.hintQueue.shift()); }
+      if (this.hintQueue && this.hintQueue.length && this.now - (this._hintT ?? -9) > 5 && (this._hintP = (this._hintP || 0) + dt) > 0.4) { this._hintP = 0; const i = this.hintQueue.findIndex(([wann]) => wann()); if (i >= 0) { this._hintT = this.now; this.ui.notify(this.hintQueue.splice(i, 1)[0][1]()); } }
       if (f.state === 'downed') this.handleDefeat();
       // Interaktionshinweis
       const c = this.ui.panel ? null : this.candidates();
       const hold = c && c.hold && this.ePressed ? Math.min(1, (this.now - this.ePressed) / c.hold) : 0;
-      this.ui.prompt(c && (hold || !['windup', 'active', 'recovery', 'block', 'parry'].includes(f.state)) ? '[E] ' + c.label : null, hold);
+      this.ui.prompt(c && (hold || !['windup', 'active', 'recovery', 'block', 'parry'].includes(f.state)) ? '[' + (this.amPad ? 'X' : taste(this.settings, 'KeyE')) + '] ' + c.label : null, hold);
       if (c && c.hold && this.ePressed && this.now - this.ePressed >= c.hold) { this.ePressed = 0; this.interact(c, c.hold); }
       this.world.updateVisibility(f.x, f.y); this.world.stadt.wohnungen.tick(this._dt);
       this.world.updateChunks(f.x, f.y);
@@ -685,6 +706,7 @@ class Game {
     for (const t of this.tracers) if (t.until < this.now) { this.world.scene.remove(t.m); t.dead = true; }
     this.tracers = this.tracers.filter((t) => !t.dead);
     for (const m of this.fixtureMeshes.values()) m.rotation.y += dt;
+    if (this.settings.fps) { const e = $('#fps'); e.hidden = false; if ((this._fpsT = (this._fpsT || 0) + 1) % 20 === 0) e.textContent = Math.round(1000 / (this.ms || 17)) + ' Bilder/s'; } else if (this._fpsT) { this._fpsT = 0; $('#fps').hidden = true; }
     this.zeichne();
   }
   // Gamepad (Standard-Layout): linker Stick Bewegung, rechter Stick Blick, A Springen, B Ausweichen, X Interagieren,
@@ -693,7 +715,7 @@ class Game {
     const gp = navigator.getGamepads ? [...navigator.getGamepads()].find((g) => g) : null;
     if (!gp) { if (this._gp) { this._gp = null; this.padLos(); } return; } // abgezogen: nichts bleibt gedrueckt
     const prev = this._gp || [], b = gp.buttons.map((x) => x.pressed), edge = (i) => b[i] && !prev[i], up = (i) => !b[i] && prev[i];
-    this._gp = b;
+    this._gp = b; if (b.some(Boolean) || gp.axes.some((v) => Math.abs(v) > 0.4)) this.amPad = true;
     const dz = (v) => (Math.abs(v || 0) < 0.2 ? 0 : v), lx = dz(gp.axes[0]), ly = dz(gp.axes[1]), rx = dz(gp.axes[2]), ry = dz(gp.axes[3]);
     const phys = (a) => (this.settings.keys && this.settings.keys[a]) || a, key = (a) => dispatchEvent(new KeyboardEvent('keydown', { code: phys(a) })), keyUp = (a) => dispatchEvent(new KeyboardEvent('keyup', { code: phys(a) })), tipp = (a) => { key(a); keyUp(a); };
     if (this.player) { if (up(7)) this.player.lmb(false, this.now); if (up(6)) this.player.rmb(false, this.now); } if (up(2)) keyUp('KeyE');
@@ -793,10 +815,11 @@ class Game {
     FENSTER_INNEN.color.copy(F.h).multiplyScalar(nacht > 0.5 ? 0.6 : 1.5); FENSTER.emissiveIntensity = (1 - gl(0.0, 0.3, el)) * (h > 23.5 || h < 4.5 ? 0.35 : 1.1); w.boden.m.userData.u.uNass.value = this.nass = (this.nass || 0) + ((wetter === 'rain' ? 1 : 0) - (this.nass || 0)) * Math.min(1, dt * 0.25);
     updateRain(this.rain, this.camera, dt, wetter === 'rain' && !ug && !w.raum);
     this.klang.tick(dt, el, wetter);
+    for (const [o, v] of this.world.dreher) o.rotation.z = this.now * v;
     ZEIT.value = this.now; this.sky.visible = !ug; this.sky.position.copy(this.camera.position); const dunkel = el < 0.22 || ug || truebe >= 1; this.flammen.update(this.now, px, py, dunkel); this.lampen.update(dt, this.now, px, py, dunkel, w.raum); this.teilchen.update(dt, this.renderer.domElement.height, Math.min(1, hell + 0.12));
     if (this.started && !this.paused && (this.rauchT = (this.rauchT || 0) - dt) < 0) { // Rauch an nahen Feuern, Staub unter schnellen Fuessen
       this.rauchT = 0.22; for (const q of w.flammen) if (!q[4] && (q[3] || 1) > 0.8 && Math.abs(q[0] - px) < 40 && Math.abs(q[2] - py) < 40) this.teilchen.rauch(q[0], q[1] + 0.9, -q[2]);
-      if (!ug) { let n = 0; for (const z of w.stadt.zellen.values()) if (z.nah && z.nah.visible) for (const h of z.list) if (h.schlot && n < 9 && Math.random() < 0.4 && Math.abs(h.x - px) < 90 && Math.abs(h.y - py) < 90) { this.teilchen.schlot(h.schlot[0], h.schlot[1], -h.schlot[2]); n++; } } /* Rauch aus den Schornsteinen */
+      if (!ug) { for (const [sx, sh, sy, k] of w.schlote) if (Math.abs(sx - px) < 260 && Math.abs(sy - py) < 260 && Math.random() < 0.5) this.teilchen.qualm(sx, sh, -sy, k); let n = 0; for (const z of w.stadt.zellen.values()) if (z.nah && z.nah.visible) for (const h of z.list) if (h.schlot && n < 9 && Math.random() < 0.4 && Math.abs(h.x - px) < 90 && Math.abs(h.y - py) < 90) { this.teilchen.schlot(h.schlot[0], h.schlot[1], -h.schlot[2]); n++; } } /* Rauch aus den Schornsteinen */
       const pl = this.player; if (wetter !== 'rain' && !ug && !w.raum && (pl.v || 0) > 4.5 && pl.z - pl.groundAt(px, py) < 0.05) this.teilchen.staub(px, pl.z, -py, pl.mounted ? 4 : 2, pl.mounted ? 1.7 : 1);
     }
     void hourOf;

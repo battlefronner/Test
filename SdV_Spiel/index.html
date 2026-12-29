@@ -51,6 +51,10 @@ kbd { font:inherit; display:inline-block; min-width:1.7em; text-align:center; ma
 #ortstitel { position:absolute; left:0; right:0; top:19%; text-align:center; font-size:2.5em; letter-spacing:.08em; color:#efe3c8; text-shadow:0 2px 10px #000, 0 0 30px #000; opacity:0; } #ortstitel span { display:block; font-size:.4em; letter-spacing:.3em; color:#f0cf7a; text-shadow:0 0 3px #000, 0 0 8px #000, 0 1px 14px #000; text-transform:uppercase; } #ortstitel.an { animation:titel 5s; } @keyframes titel { 0% { opacity:0; letter-spacing:.02em } 14%,72% { opacity:1 } 100% { opacity:0; letter-spacing:.12em } }
 body.spricht #hud { visibility:hidden; }
 .rede { align-items:flex-end; background:linear-gradient(#000 0 6vh, transparent 6vh 46%, #0a0705e6 82%); } .rede .panel { background:none; border:0; box-shadow:none; width:min(900px, calc(100vw - 32px)); max-height:46vh; padding:0 0 3vh; text-shadow:0 1px 3px #000; } .rede h2 { margin:0; } .rede .speech { font-size:1.2em; } .rede .opts { gap:3px; margin-top:4px; } .rede .opts button { background:#14110ecc; border-color:#4a3d2e88; }
+#vorrat { display:flex; gap:12px; margin-top:8px; font-size:.86em; white-space:nowrap; color:#e4d9c6; text-shadow:0 1px 2px #000, 0 0 5px #000; } #vorrat kbd { margin-right:4px; background:#14110ecc; } #vorrat .leer { opacity:.45; }
+#ziel { position:absolute; left:0; top:0; font-size:1.5em; color:var(--accent); text-shadow:0 0 3px #000, 0 0 8px #000; }
+#gefahr { position:absolute; left:50%; top:50%; } #gefahr i { position:absolute; left:-13px; top:-7px; width:26px; height:14px; transform-origin:50% 50%; background:#d8b070; opacity:.7; clip-path:polygon(50% 0, 100% 100%, 50% 72%, 0 100%); } #gefahr i.hieb { background:#ff3a24; opacity:1; }
+#fps { position:absolute; right:18px; top:62px; font-size:.86em; color:#cfc3ae; text-shadow:0 1px 2px #000; }
 input { accent-color:var(--accent); }
 #menu { justify-content:flex-start; background:linear-gradient(90deg, #070504f2 0, #070504c0 32%, transparent 68%); } #menu .panel { width:min(430px, calc(100vw - 32px)); margin-left:6vw; background:none; border:0; box-shadow:none; } #menu h1, #menu .sub { text-align:left !important; } #menu .opts button { font-size:1.14em; padding:10px 14px; background:#14110eb0; }
 #menu h1 { font-weight:normal; letter-spacing:.12em; margin:0; color:var(--accent); font-size:2.43em; text-align:center; }
@@ -88,10 +92,13 @@ select { font:inherit; background:#2a221a; color:var(--text); border:1px solid v
   <div id="prompt" hidden></div>
   <div id="holdbar" hidden><i></i></div>
   <div id="notes"></div>
-  <div id="bars"><div class="bar" id="hp"><u></u><i></i></div><div class="bar" id="st"><i></i></div><div class="bar" id="mp"><i></i></div></div>
+  <div id="bars"><div class="bar" id="hp"><u></u><i></i></div><div class="bar" id="st"><i></i></div><div class="bar" id="mp"><i></i></div><div id="vorrat"></div></div>
   <div id="info"></div>
   <div id="gegner" hidden><b></b><div class="bar"><u></u><i></i></div></div>
   <div id="ortstitel"></div>
+  <div id="ziel" hidden>◆</div>
+  <div id="gefahr"><i hidden></i><i hidden></i><i hidden></i><i hidden></i></div>
+  <div id="fps" hidden></div>
 </div>
 <div id="touch" hidden></div>
 <div id="ui"></div>
