@@ -26,6 +26,9 @@ export class Flammen {
 /** Feste Zahl von Punktlichtern (sonst muesste jedes Material neu uebersetzt werden), verteilt auf die naechsten Lampen */
 export class LampenVorrat {
   constructor(scene, liste, n = 6) { this.liste = liste; this.p = []; for (let i = 0; i < n; i++) { const l = new THREE.PointLight(0xffffff, 0, 10, 1.7); scene.add(l); this.p.push({ l, z: null, k: 0 }); } }
+  /** Gespraech: eine Lampe des Vorrats hellt das Gesicht auf (keine zusaetzliche Lichtquelle im Shader); null gibt sie zurueck */
+  gesicht(x, y, z, kraft) { const e = this.p[this.p.length - 1]; this.leiht = true; e.l.position.set(x, y, z); e.l.color.setRGB(1, 0.86, 0.68); e.l.distance = 5; e.l.intensity = kraft; }
+  zurueck() { if (!this.leiht) return; this.leiht = false; const e = this.p[this.p.length - 1]; e.l.intensity = 0; if (e.z) { e.l.position.set(e.z.x, e.z.h, -e.z.y); e.l.color.copy(e.z.farbe); e.l.distance = e.z.weite; } }
   update(dt, t, px, py, nacht, raum) {
     if (!this._t || t - this._t > 0.4) { this._t = t; const c = []; for (const q of this.liste) { if (q.nacht && !nacht) continue; const d = Math.hypot(q.x - px, q.y - py) - (raum && q.x > raum.minX && q.x < raum.maxX && q.y > raum.minY && q.y < raum.maxY ? 40 : 0); if (d < 75) c.push([d, q]); } c.sort((a, b) => a[0] - b[0]); const soll = new Set(c.slice(0, this.p.length).map((x) => x[1])); for (const e of this.p) { if (soll.has(e.z)) soll.delete(e.z); else e.weg = true; } const frei = [...soll]; for (const e of this.p) if (e.weg && frei.length) e.neu = frei.shift(); }
     this.p.forEach((e, i) => { if (e.weg) { e.k = Math.max(0, e.k - dt * 4); if (e.k === 0) { e.z = e.neu || null; e.neu = null; e.weg = false; if (e.z) { e.l.position.set(e.z.x, e.z.h, -e.z.y); e.l.color.copy(e.z.farbe); e.l.distance = e.z.weite; } } } else if (e.z) e.k = Math.min(1, e.k + dt * 4); e.l.intensity = e.z ? e.k * e.z.kraft * 1.5 * (0.88 + 0.08 * Math.sin(t * 11 + i * 2) + 0.06 * Math.sin(t * 17.3 + i * 5)) : 0; });

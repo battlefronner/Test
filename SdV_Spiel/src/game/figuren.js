@@ -117,8 +117,9 @@ function figMat(o) {
         if (uAuge>0.5 && z==1) { float d = length(vec2(vRuhe.x,(vRuhe.y-1.700)*1.08)), q = vRuhe.y-1.735+vRuhe.x*vRuhe.x*4.5; vec3 h = vec3(0.387,0.262,0.162)*(1.0-0.55*(1.0-smoothstep(0.020,0.029,d)))*(1.0-0.22*exp(-pow((d-0.038)/0.004,2.0))); float br = exp(-pow(q/0.006,2.0))*(1.0-smoothstep(0.034,0.052,abs(vRuhe.x)))*(0.55+0.45*fn(vec3(vRuhe.x*260.0+q*500.0,vRuhe.y*90.0,3.0))); h = mix(h, uHaar*0.16, br); c = mix(c, h, max(augM(vRuhe), (1.0-smoothstep(0.066,0.074,abs(vRuhe.x)))*smoothstep(1.676,1.684,vRuhe.y)*(1.0-smoothstep(1.728,1.734,vRuhe.y))*smoothstep(0.03,0.045,vRuhe.z))); }
         float web = 0.9 + 0.2*fn(vRuhe*vec3(260.0,90.0,260.0));
         if (z==0) c = mix(c, c*uStoff*1.9, grau)*web; else if (z==5) c = mix(c, c*uZweit*1.9, grau)*web; else if (z==1) c *= uHaut; else if (z==2) c = c*uHaar*1.3;
-        // Augen: das Quellmodell hat eine leuchtend gelbgruene Iris; je Person gedeckte Farbe, Augapfel nicht reinweiss
-        if (z==4) { float iris = smoothstep(0.18,0.45,(mx-mn)/max(mx,0.02)), t = fract(uSaat*0.731), l = dot(c,vec3(0.3,0.59,0.11)); vec3 f = t<0.45 ? vec3(0.42,0.24,0.12) : t<0.75 ? vec3(0.34,0.42,0.48) : vec3(0.36,0.38,0.22); c = mix(c*vec3(0.40,0.37,0.34), f*(0.12+0.75*l), iris); }
+        // Augen: die Quelltextur ist durchgehend gelb, darum nach Lage auf dem Auge (Kachel 1/8 des Atlas, Pupille in der Mitte); Irisfarbe je Person
+        if (z==4) { float d = length(fract(vUv*8.0)-0.496), t = fract(uSaat*0.731), w = atan(fract(vUv.y*8.0)-0.496, fract(vUv.x*8.0)-0.496); vec3 f = t<0.5 ? vec3(0.13,0.065,0.03) : t<0.78 ? vec3(0.12,0.16,0.19) : vec3(0.11,0.12,0.055); f *= 0.75+0.5*fn(vec3(w*9.0,d*30.0,uSaat)); f *= 1.0-0.6*smoothstep(0.085,0.115,d);
+          c = mix(f, vec3(0.42,0.38,0.34)*(1.0-0.5*smoothstep(0.16,0.42,d)), smoothstep(0.105,0.12,d)); c *= smoothstep(0.035,0.048,d); }
         // Haut: ungleichmaessige Durchblutung, Wetter; Haar: Straehnen mit dunklem Grund
         if (z==1) { float a = fn(vRuhe*38.0+uSaat), b = fn(vRuhe*140.0+uSaat); c *= mix(vec3(1.0), vec3(1.05,0.84,0.78), smoothstep(0.45,0.85,a)*0.55); c *= 0.88+0.2*b; float y = vRuhe.y+uTief; if (y>1.53) { if (uTief<0.01) { float st = (1.0-smoothstep(1.592,1.628,y+abs(vRuhe.x)*-0.35))*smoothstep(0.0,0.03,vRuhe.z)*fract(uSaat*3.17); c = mix(c, c*(0.42+uHaar*0.6), st*(0.35+0.4*b)); } float al = fract(uSaat*1.93); c *= 1.0-0.32*al*exp(-pow((y-1.650)/0.007,2.0))*smoothstep(0.05,0.08,vRuhe.z); if (uKopfB.w>0.5) { vec2 p = vec2(vRuhe.x*(uKopfB.w>1.5?-1.0:1.0)-0.038, y-1.625); float n = abs(p.x*0.86+p.y*0.5+sin(p.y*190.0)*0.0012), l = smoothstep(0.034,0.024,abs(p.y)); c = mix(c, c*vec3(1.05,0.60,0.54), (1.0-smoothstep(0.0012,0.0034,n))*l*smoothstep(0.03,0.06,vRuhe.z)*0.85); } } }
         if (z==2) { float st = fn(vRuhe*vec3(520.0,46.0,520.0)+uSaat), gr = fn(vRuhe*vec3(130.0,14.0,130.0)); c *= 0.42+0.75*st*(0.55+0.7*gr); }
@@ -133,7 +134,7 @@ function figMat(o) {
         { vec3 rx=dFdx(vRuhe), ry=dFdy(vRuhe); float fern = 1.0-smoothstep(0.0015,0.006,length(rx)+length(ry)); if (fern>0.0) { float hh = relief(vRuhe,vZone); vec3 dpx=dFdx(-vViewPosition), dpy=dFdy(-vViewPosition); vec3 r1=cross(dpy,normal), r2=cross(normal,dpx); float dt=dot(dpx,r1); vec3 gr=sign(dt)*((relief(vRuhe+rx,vZone)-hh)*r1+(relief(vRuhe+ry,vZone)-hh)*r2); normal = normalize(abs(dt)*normal-gr*(z1(vZone))*fern); } }`)
       .replace('void main() {', 'float relief(vec3 p, float z){ return z>1.5&&z<2.5 ? fn(p*vec3(420.0,40.0,420.0))*0.0035 : fn(p*vec3(70.0,55.0,70.0))*0.0022 + fn(p*230.0)*0.0007; }\nfloat z1(float z){ return z>0.5&&z<2.5 ? 0.35 : z>3.5&&z<4.5 ? 0.0 : 1.0; }\nvoid main() {');
   };
-  m.customProgramCacheKey = () => 'figur4';
+  m.customProgramCacheKey = () => 'figur5';
   return m;
 }
 

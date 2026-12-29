@@ -279,6 +279,12 @@ export class Player {
     return { x: p.x, y: -p.z, h: p.y };
   }
 
+  /** Waehrend eines Gespraechs: stehen, atmen, das Gegenueber ansehen */
+  zuhoeren(dt, ziel) {
+    if (!this.h.real || this.mounted) return; const P2 = Math.PI * 2, d = ziel - (this.kyaw ?? ziel); this.kyaw = (this.kyaw ?? ziel) + (d - Math.round(d / P2) * P2) * Math.min(1, dt * 7); this.h.group.rotation.y = -this.kyaw + Math.PI;
+    const s = this.stS || (this.stS = {}); s.v = 0; s.kampf = false; s.crouch = false; s.luft = false; s.routine = 'stehen'; s.rel = 0; s.kurve = 0; s.blickX = 0; s.blickY = 0; bewege(this.h, this.f, s, dt);
+  }
+
   updateCamera(dt) {
     const cam = this.g.camera, f = this.f, s = this.g.settings, SH = this.leftShoulder ? -1 : 1;
     const fp = this.W.player.fp;

@@ -30,6 +30,7 @@ export class UI {
     const now = performance.now();
     if (this.lastNote[text] && now - this.lastNote[text] < 1500) return;
     this.lastNote[text] = now;
+    if (text.startsWith('Entdeckt: ')) { const b = $('#ortstitel'); b.innerHTML = '<span>Entdeckt</span>' + esc(text.slice(10)); b.classList.remove('an'); void b.offsetWidth; b.classList.add('an'); return; }
     const d = document.createElement('div'); d.textContent = text; $('#notes').appendChild(d);
     setTimeout(() => d.remove(), 5000);
     while ($('#notes').children.length > 5) $('#notes').firstChild.remove();
@@ -39,7 +40,8 @@ export class UI {
 
   hud() {
     const W = this.W, D = this.D, P = W.player, f = this.g.player.f;
-    $('#hp i').style.width = (f.hp / f.hpMax * 100) + '%';
+    $('#hp i').style.width = $('#hp u').style.width = (f.hp / f.hpMax * 100) + '%'; $('#hp').classList.toggle('knapp', f.hp < f.hpMax * 0.25);
+    this.gegner();
     $('#st i').style.width = (f.stamina / f.staminaMax * 100) + '%';
     $('#mp i').style.width = (f.mana / f.manaMax * 100) + '%';
     const L = D.locationById.get(P.location);
@@ -59,7 +61,14 @@ export class UI {
     $('#info').innerHTML = (this.g.battle ? '<span class="bad">Schlacht: ' + ['att', 'b'].map((s) => Object.values(this.g.battle[s].roster).reduce((x, y) => x + y, 0) + (this.g.battle.local ? this.g.battle.local[s].length : 0)).join(' gegen ') + '</span><br>' : '') + (this.g.player.lock ? 'Ziel: ' + esc(this.g.player.lock.e.role) + ' ' + Math.round(this.g.player.lock.f.hp) + '<br>' : '') + (P.disguise ? 'Verkleidet: ' + esc((D.factionById.get(P.disguise) || {}).name) + '<br>' : '') + (hasMount(W) ? 'Reittier (G)<br>' : '') + esc(w.name) + (f.durability < 60 ? ' <span class="bad">(Zustand ' + Math.round(f.durability) + ' %)</span>' : '') + (w.kind === 'ranged' ? (f.loaded ? ' (geladen)' : ' (leer – R)') + ' · Munition ' + (P.inventory[w.ammo_id] || 0) : '') +
       '<br>Zauber: ' + esc(spell) + ' · ' + money(P.cash) + ' · Stufe ' + P.level + (P.learnPoints ? ' · ' + P.learnPoints + ' LP' : '') +
       (P.injuries.length ? '<br><span class="bad">Verletzt</span>' : '') + (P.escort ? '<br>Geleit aktiv' : '') + ((this.g.detect || 0) > 1 || this.g.player.crouch ? '<br>' + ((this.g.detect || 0) >= 100 ? '<span class="bad">Entdeckt</span>' : 'Entdeckung ' + Math.round(this.g.detect || 0) + ' %') : '') + (this.g.siegeInfo ? '<br><span class="bad">Eroberung – ' + this.g.siegeInfo + '</span>' : '') + (P.faction ? '<br>' + esc((this.D.factionById.get(P.faction) || {}).name) + ' · ' + ['', 'Anwärter', 'Mitglied', 'Veteran', 'Offizier', 'Oberhaupt'][P.rank || 0] : '') + (() => { const L = W.locations[P.location]; const b = L ? bounty(W, L.controller) : 0; return b ? '<br><span class="bad">Gesucht: ' + b + ' K Bußgeld</span>' : ''; })();
+    { const t = this.g.questTarget(); if (t) { const d = Math.hypot(t.x - f.x, t.y - f.y); $('#objective').innerHTML += '<div class="weit">◆ ' + (d < 1000 ? Math.round(d / 5) * 5 + ' m' : (d / 1000).toFixed(1).replace('.', ',') + ' km') + '</div>'; } }
     this.compass();
+  }
+  /** Leben des Gegners: anvisiert, sonst wer zuletzt getroffen hat oder getroffen wurde (8 s) */
+  gegner() {
+    const G = this.g, el = $('#gegner'), l = G.player.lock, z = l || (G.gegner && G.now - G.gegnerZeit < 8 ? G.gegner : null), a = z && z.f.state !== 'downed' && z.f.hp > 0 ? z : null; if (el.hidden !== !a) el.hidden = !a; if (!a) { this._geg = null; return; }
+    if (this._geg !== a) { this._geg = a; el.querySelector('b').textContent = a.e.role; }
+    const w = Math.max(0, a.f.hp / a.f.hpMax * 100) + '%'; if (this._gegW !== w) { this._gegW = w; el.querySelector('i').style.width = el.querySelector('u').style.width = w; }
   }
   extraObjective(qid) {
     const s = this.W.quests[qid];
@@ -74,19 +83,19 @@ export class UI {
   }
   compass() {
     const yaw = this.g.player.yaw, el = $('#compass');
-    const marks = [['N', 0], ['O', Math.PI / 2], ['S', Math.PI], ['W', -Math.PI / 2]];
+    const marks = [['N', 0], ['O', Math.PI / 2], ['S', Math.PI], ['W', -Math.PI / 2]]; for (let i = 0; i < 24; i++) if (i % 6) marks.push([i % 3 ? '·' : ['NO', 'SO', 'SW', 'NW'][(i - 3) / 6], i * Math.PI / 12, false, i % 3 ? 'strich' : 'neben']);
     const tgt = this.g.questTarget();
     if (tgt) marks.push(['◆', Math.atan2(tgt.x - this.g.player.f.x, tgt.y - this.g.player.f.y), true]);
-    el.innerHTML = marks.map(([t, a, q]) => {
+    el.innerHTML = marks.map(([t, a, q, kl]) => {
       let d = a - yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
       if (Math.abs(d) > 1.2) return '';
-      return '<span style="left:' + (50 + d / 1.2 * 50) + '%;' + (q ? 'color:var(--accent)' : '') + '">' + t + '</span>';
+      return '<span' + (kl ? ' class="' + kl + '"' : '') + ' style="left:' + (50 + d / 1.2 * 50) + '%;' + (q ? 'color:var(--accent)' : '') + '">' + t + '</span>';
     }).join('');
   }
   prompt(text, hold) {
     const p = $('#prompt');
     if (!text) { p.hidden = true; $('#holdbar').hidden = true; return; }
-    p.hidden = false; p.textContent = text;
+    p.hidden = false; if (p.dataset.t !== text) { p.dataset.t = text; const m = /^\[(\w+)\] (.*)$/.exec(text); p.innerHTML = m ? '<kbd>' + m[1] + '</kbd>' + esc(m[2]) : esc(text); }
     $('#holdbar').hidden = !hold; if (hold) $('#holdbar i').style.width = (hold * 100) + '%';
   }
 
@@ -100,13 +109,16 @@ export class UI {
     o.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) onBind && onBind(b.dataset.a, b); });
     return o;
   }
-  close(silent) { this.g.dialogWith = null; if (this.panel) { this.panel.remove(); this.panel = null; } this.g.dialogOpen = false; this.g.tactical = false; this.capture = null; if (!silent) this.g.setPaused(false); }
+  close(silent) { document.body.classList.remove('spricht'); this.g.dialogWith = null; if (this.panel) { this.panel.remove(); this.panel = null; } this.g.dialogOpen = false; this.g.tactical = false; this.capture = null; if (!silent) this.g.setPaused(false); }
 
   /** Alle Aktionen als Liste: damit ist auch ohne Tastatur alles erreichbar */
   aktionen(tipp) {
     const L = ACTIONS.filter(([a]) => !/^(KeyW|KeyS|KeyA|KeyD|ShiftLeft|KeyC|KeyE|Space|AltLeft)$/.test(a)); this.kind = 'aktionen';
     this.open('<h2>Aktionen</h2><div class="opts">' + L.map(([a, n]) => '<button data-a="' + a + '">' + esc(n) + '</button>').join('') + '<button data-a="zu">Zurück</button></div>', (a) => { this.close(); if (a !== 'zu') tipp(a); });
   }
+
+  /** Gespraechsfenster am unteren Bildrand; die Kamera zeigt derweil die Person (main.js gespraech) */
+  rede(actor, html, onBind) { const o = this.open(html, onBind); o.classList.add('rede'); document.body.classList.add('spricht'); this.g.dialogOpen = true; this.g.dialogWith = actor.e.id; return o; }
 
   // Dialog mit NPC (Akteur aus Actors)
   dialogue(actor, intro) {
@@ -118,7 +130,7 @@ export class UI {
     const render = (speech) => {
       const opts = dialogueOptions(D, W, npc, ctx);
       this.opts = opts;
-      this.open('<h2>' + esc(e.role) + '</h2><div class="dim">' + esc(fac) + (e.unique ? ' · einzigartige Figur' : '') + '</div>' +
+      this.rede(actor, '<h2>' + esc(e.role) + '</h2><div class="dim">' + esc(fac) + (e.unique ? ' · einzigartige Figur' : '') + '</div>' +
         '<div class="speech">' + esc(speech || D.raw.dialogue_facts.generic_dialogue.greeting) + '</div><div class="opts">' +
         opts.map((o, i) => '<button data-a="' + i + '"' + (o.disabled ? ' title="' + esc(o.reason) + '"' : '') + '>' + (i + 1) + '. ' + esc(o.label) + (o.disabled ? ' <span class="dim">– ' + esc(o.reason) + '</span>' : '') + '</button>').join('') + '</div>',
         (a) => pick(Number(a)));
@@ -128,8 +140,8 @@ export class UI {
       const o = this.opts[i];
       if (!o) return;
       if (o.disabled) { this.notify(o.reason); return; }
-      if (o.kind === 'offer' && !this._confirm) { this._confirm = o; this.open('<h2>' + esc(D.questById.get(o.quest).title) + '</h2><div class="speech">' + esc(o.text) + '</div><div class="opts"><button data-a="y">Annehmen</button><button data-a="n">Ablehnen</button></div>', (a) => { const c = this._confirm; this._confirm = null; if (a === 'y') { const r = chooseDialogue(D, W, npc, c, ctx); this.g.afterQuestChange(); render(r.text); } else render(); }); this.g.dialogOpen = true; return; }
-      if (o.kind === 'sysoffer' && !this._confirm) { this._confirm = o; this.open('<h2>' + esc(o.title) + '</h2><div class="speech">„' + esc(o.text) + '“</div><div class="opts"><button data-a="y">Annehmen</button><button data-a="n">Ablehnen</button></div>', (a) => { const c = this._confirm; this._confirm = null; if (a !== 'y') return render(); const r = chooseDialogue(D, W, npc, c, ctx); if (r.spar) { this.close(); return this.g.startSpar(actor, null); } if (r.close) { this.close(); return this.notify(r.text); } render(r.text); }); this.g.dialogOpen = true; return; }
+      if (o.kind === 'offer' && !this._confirm) { this._confirm = o; this.rede(actor, '<h2>' + esc(D.questById.get(o.quest).title) + '</h2><div class="speech">' + esc(o.text) + '</div><div class="opts"><button data-a="y">Annehmen</button><button data-a="n">Ablehnen</button></div>', (a) => { const c = this._confirm; this._confirm = null; if (a === 'y') { const r = chooseDialogue(D, W, npc, c, ctx); this.g.afterQuestChange(); render(r.text); } else render(); }); this.g.dialogOpen = true; return; }
+      if (o.kind === 'sysoffer' && !this._confirm) { this._confirm = o; this.rede(actor, '<h2>' + esc(o.title) + '</h2><div class="speech">„' + esc(o.text) + '“</div><div class="opts"><button data-a="y">Annehmen</button><button data-a="n">Ablehnen</button></div>', (a) => { const c = this._confirm; this._confirm = null; if (a !== 'y') return render(); const r = chooseDialogue(D, W, npc, c, ctx); if (r.spar) { this.close(); return this.g.startSpar(actor, null); } if (r.close) { this.close(); return this.notify(r.text); } render(r.text); }); this.g.dialogOpen = true; return; }
       if (o.kind === 'treat') { this.g.actors.flushAll(); this.g.player.syncToWorld(); }
       const r = chooseDialogue(D, W, npc, o, ctx);
       if (r.reload) { this.g.actors.clear(); this.g.player.loadFromWorld(); }

@@ -414,6 +414,7 @@ class Game {
     { const a = isPlayer ? null : [...this.actors.live.values()].find((x) => x.f === f); this.klang.treffer(f, r, isPlayer, a ? { role: a.e.role, weiblich: a.h.form === 'f' } : null, waffe); }
   }
   onPlayerHit(r, attacker) {
+    if (attacker) { this.gegner = attacker; this.gegnerZeit = this.now; }
     const W = this.W, loc = W.player.location;
     if (attacker && attacker.e.spar && (r.result === 'blocked' || r.result === 'parried')) this.training(r.result === 'blocked' ? 'block' : 'parry');
     if (attacker && !UNDEAD.test(attacker.e.role)) this.lastAttacker = attacker;
@@ -421,6 +422,7 @@ class Game {
     void loc;
   }
   onPlayerHitNpc(a, r) {
+    this.gegner = a; this.gegnerZeit = this.now;
     const W = this.W;
     if (a.e.spar) { if (r.damage > 0 || r.result === 'stagger') this.training('hit'); return; }
     // Angriff auf Friedliche: Ruf und Feindseligkeit (nur bei echtem Schaden)
@@ -443,7 +445,7 @@ class Game {
     const W = this.W;
     const wit = this.witnesses(victim).filter((id) => !(type === 'kill' && victim && id === victim.e.id));
     const c = commitCrime(this.D, W, { type, location: W.player.location, witnesses: wit, victimFaction: victim ? victim.e.faction : null });
-    if (c.reported) this.ui.notify({ assault: 'Körperverletzung', kill: 'Tötung', theft: 'Diebstahl', trespass: 'Unbefugter Zutritt' }[type] + ' wurde bezeugt. Bußgeld ' + c.fine + ' Kupfer bei ' + ((this.D.factionById.get(c.jurisdiction) || {}).name || '?') + '.');
+    if (c.reported) this.ui.notify({ assault: 'Körperverletzung', kill: 'Tötung', theft: 'Diebstahl', trespass: 'Unbefugter Zutritt' }[type] + ' wurde bezeugt. Bußgeld ' + c.fine + ' Kupfer' + (this.D.factionById.get(c.jurisdiction) ? ' bei ' + this.D.factionById.get(c.jurisdiction).name : '') + '.');
     else this.ui.notify('Niemand hat es gesehen.');
   }
   onNpcDowned(a) {
@@ -601,6 +603,8 @@ class Game {
     this.now += dt; this._dt = dt;
     if (!this.started) { this.pollGamepad(dt); this.menuBild(); this.zeichne(); return; }
     this.pollGamepad(dt);
+    if (!this.dialogWith) this.lampen.zurueck();
+    if (this._gesW && !this.dialogWith) { this._gesW.visible = true; this._gesW = null; } // Waffe nach dem Gespraech wieder in die Hand
     if (this.hitstop > 0) { this.hitstop -= dt; dt *= 0.15; } // Trefferstopp (combat_rules.hitstop_s)
     if (!this.paused) {
       for (const [uid, type] of tacticalStep(W, this.now, false)) if (uid === 'retinue') { const inv = { move: 'follow', hold: 'hold', attack: 'attack', retreat: 'retreat' }; W.player.retinueOrder = inv[type] || 'follow'; this.ui.notify('Gefolge: ' + ({ follow: 'folgt', hold: 'hält die Stellung', attack: 'greift an', retreat: 'zieht sich zu dir zurück' }[W.player.retinueOrder])); }
@@ -665,7 +669,7 @@ class Game {
       // Interaktionshinweis
       const c = this.ui.panel ? null : this.candidates();
       const hold = c && c.hold && this.ePressed ? Math.min(1, (this.now - this.ePressed) / c.hold) : 0;
-      this.ui.prompt(c ? '[E] ' + c.label : null, hold);
+      this.ui.prompt(c && (hold || !['windup', 'active', 'recovery', 'block', 'parry'].includes(f.state)) ? '[E] ' + c.label : null, hold);
       if (c && c.hold && this.ePressed && this.now - this.ePressed >= c.hold) { this.ePressed = 0; this.interact(c, c.hold); }
       this.world.updateVisibility(f.x, f.y); this.world.stadt.wohnungen.tick(this._dt);
       this.world.updateChunks(f.x, f.y);
@@ -673,6 +677,7 @@ class Game {
       this.lighting();
       this.ui.hud();
     }
+    else if (this.dialogWith) this.gespraech(dt);
     for (const t of this.tracers) if (t.until < this.now) { this.world.scene.remove(t.m); t.dead = true; }
     this.tracers = this.tracers.filter((t) => !t.dead);
     for (const m of this.fixtureMeshes.values()) m.rotation.y += dt;
@@ -740,10 +745,22 @@ class Game {
     }
   }
   /** Hauptmenue: langsame Fahrt vor dem Westtor in der Abenddaemmerung */
+  /** Gespraech: die Zeit steht, aber die Umstehenden atmen weiter; Kamera halbnah auf das Gegenueber */
+  gespraech(dt) {
+    const a = this.actors.live.get(this.dialogWith); if (!a) return; const f = this.player.f, zu = Math.atan2(f.x - a.f.x, f.y - a.f.y), wi = (x) => x - Math.round(x / 6.2831853) * 6.2831853, cam = this.camera, K = this._ges || (this._ges = { kopf: new THREE.Vector3(), ort: new THREE.Vector3(), blick: new THREE.Vector3(), a: new THREE.Vector3(), id: null });
+    if (!a.sitzt && !a.liegt) { a.f.yaw = zu; a.kyaw += wi(zu - a.kyaw) * Math.min(1, dt * 7); a.h.group.rotation.y = -a.kyaw + Math.PI; }
+    for (const o of this.actors.live.values()) if (o.h.group.visible && Math.abs(o.f.x - f.x) < 22 && Math.abs(o.f.y - f.y) < 22) this.actors.anim(o, dt);
+    this.player.zuhoeren(dt, zu + Math.PI); if (a.h.weapon && this._gesW !== a.h.weapon) { if (this._gesW) this._gesW.visible = true; this._gesW = a.h.weapon; this._gesW.visible = false; } /* sonst steht die Klinge vor dem Gesicht */
+    a.h.group.updateWorldMatrix(true, true); if (a.h.bones && a.h.bones.head) K.a.setFromMatrixPosition(a.h.bones.head.matrixWorld); else K.a.copy(a.h.group.position).y += 1.62;
+    if (K.id !== a.e.id || this.now - K.t > 0.5) { K.id = a.e.id; K.kopf.copy(K.a); const kx = K.a.x, ky = -K.a.z; for (const [w, d] of [[0.45, 1.5], [-0.45, 1.5], [0.9, 1.4], [-0.9, 1.4], [0.45, 1.05], [-0.45, 1.05], [0, 0.95]]) { const x = kx + Math.sin(zu + w) * d, y = ky + Math.cos(zu + w) * d; K.w = zu + w; K.d = d; if (!this.world.segmentBlocked(kx, ky, K.a.y, x, y, K.a.y + 0.05)) break; } K.p = 0; K.von = cam.position.clone(); K.dreh = cam.quaternion.clone(); K.fov = cam.fov; }
+    K.t = this.now; K.kopf.lerp(K.a, Math.min(1, dt * 3)); K.p = Math.min(1, K.p + dt / 0.55); const s = K.p * K.p * (3 - 2 * K.p), q = K.q || (K.q = new THREE.Quaternion());
+    K.ort.set(K.kopf.x + Math.sin(K.w) * K.d, K.kopf.y + 0.06, K.kopf.z - Math.cos(K.w) * K.d); K.blick.copy(K.kopf); K.blick.y -= 0.2; cam.position.copy(K.ort); cam.lookAt(K.blick); q.copy(cam.quaternion); cam.position.lerpVectors(K.von, K.ort, s); cam.quaternion.slerpQuaternions(K.dreh, q, s); cam.fov = K.fov + (44 - K.fov) * s; cam.updateProjectionMatrix(); this.player.fov = cam.fov;
+    this.player.h.group.visible = Math.hypot(cam.position.x - f.x, cam.position.z + f.y) > 0.75; this.lighting(); this.lampen.gesicht(K.ort.x + Math.cos(K.w) * 0.5, K.ort.y + 0.35, K.ort.z + Math.sin(K.w) * 0.5, 0.85 * s);
+  }
   menuBild() {
-    const l = this.D.locationById.get('west_gate'), a = -0.35 + Math.sin(this.now * 0.03) * 0.22, x = l.x_m - Math.cos(a) * 74, y = l.y_m + Math.sin(a) * 74, z = this.terrain.height(x, y) + 5; this.camera.position.copy(toV(x, y, z)); this.camera.lookAt(toV(l.x_m, l.y_m, z + 4.5)); this.camera.updateMatrixWorld();
+    const l = this.D.locationById.get('west_gate'), a = -0.35 + Math.sin(this.now * 0.03) * 0.22, x = l.x_m - Math.cos(a) * 74, y = l.y_m + Math.sin(a) * 74, z = this.terrain.height(x, y) + 9; this.camera.position.copy(toV(x, y, z)); this.camera.lookAt(toV(l.x_m, l.y_m, z + 3)); this.camera.updateMatrixWorld();
     if (!this._mt || this.now - this._mt > 1) { this._mt = this.now; this.world.updateVisibility(x, y); this.world.updateChunks(x, y); this.world.updateGrass(x, y); }
-    this.licht(18.3, 'clear', false, x, y, z, 0.016);
+    this.licht(17.35, 'clear', false, x, y, z, 0.016);
   }
   lighting() { const f = this.player.f; this.licht((this.W.time % DAY) / 3600, this.W.weather.state, this.player.underground, f.x, f.y, this.player.z, this._dt || 0.016); }
   /** Tageszeit und Wetter -> Sonne/Mond, Himmel, Dunst, Umgebungslicht, Belichtung */
