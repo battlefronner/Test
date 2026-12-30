@@ -36,7 +36,7 @@ function kragen() {
 }
 function reif(art) {
   const k = 'r' + art; if (G[k]) return G[k]; const n = 64, zack = art === 'krone' ? 8 : 0, P = [], I = [];
-  for (let i = 0; i <= n; i++) { const a = i / n * 2 * PI, z = zack ? Math.pow(Math.abs(Math.cos(a * zack / 2)), 3) : 0, h = zack ? 0.03 + 0.045 * z : 0.022; for (const [r, y] of [[0.108, 0], [0.113 + 0.006 * z, h], [0.107 + 0.006 * z, h], [0.102, 0]]) P.push(Math.sin(a) * r, y, Math.cos(a) * r * 1.2); }
+  for (let i = 0; i <= n; i++) { const a = i / n * 2 * PI, z = zack ? Math.pow(Math.abs(Math.cos(a * zack / 2)), 3) : 0, h = zack ? 0.03 + 0.045 * z : 0.022; for (const [r, y] of [[0.0965, 0], [0.0985 + 0.006 * z, h], [0.0935 + 0.006 * z, h], [0.0915, 0]]) P.push(Math.sin(a) * r, y, Math.cos(a) * r * 1.19); }
   for (let i = 0; i < n; i++) for (let q = 0; q < 4; q++) { const a = i * 4 + q, b = i * 4 + (q + 1) % 4, c = a + 4, d = b + 4; I.push(a, c, b, b, c, d); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); return (G[k] = g);
 }
@@ -45,7 +45,7 @@ export function kleide(h, rolle) {
   const T = trachtFuer(rolle); if (!T || !h.body) return false; const [, farbe, pelzig, band] = T, R = FIG.rigs[h.form], S = h.body.skeleton;
   const an = (geo, mat, knochen) => { const i = R.names.indexOf(knochen), o = new THREE.Mesh(geo, mat); o.applyMatrix4(S.boneInverses[i]); o.castShadow = o.receiveShadow = true; S.bones[i].add(o); h.meshes.push(o); return o; };
   h.umhang = an(mantel(), tuch(farbe), 'spine_03'); h.umhang.frustumCulled = false; if (pelzig) { const k = new THREE.Group(), i = R.names.indexOf('spine_03'); k.applyMatrix4(S.boneInverses[i]); S.bones[i].add(k); const o = new THREE.Mesh(kragen(), pelz()); o.position.set(0, 1.535, -0.03); o.castShadow = true; k.add(o); h.meshes.push(o); }
-  if (band) { const o = new THREE.Mesh(reif(band), band === 'krone' ? gold() : stahl()); o.position.set(0, 0.165, 0.012); o.rotation.x = -0.1; o.castShadow = true; h.bones.head.add(o); h.meshes.push(o); }
+  if (band) { const o = new THREE.Mesh(reif(band), band === 'krone' ? gold() : stahl()); o.position.set(0, 0.158, 0.006); o.rotation.x = -0.16; o.castShadow = true; h.bones.head.add(o); h.meshes.push(o); }
   return true;
 }
 const qA = new THREE.Quaternion(), qB = new THREE.Quaternion(), vA = new THREE.Vector3(), vB = new THREE.Vector3();

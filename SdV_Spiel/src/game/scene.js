@@ -8,7 +8,7 @@ import { wegrand } from './wegrand.js';
 import { hallen } from './hallen.js';
 import { pbr, setFor } from './material.js';
 import { Satz, Einrichtung, hausDeko, zinnen, marktstand, zelt, FENSTER, FENSTER_INNEN, wehr, ruinenwand, kessel, amboss, esse, zelle, grabstein, fels } from './bau.js';
-import { hoehenfeld, gelaende, weg, wegfleck, wegMaterial, wasser, tanne, tannenkarten, kahl, nadelMaterial, rindenMaterial, grasMaterial, grasBueschel, laub, laubMaterial, krautMaterial, krautKarten, acker } from './natur.js';
+import { hoehenfeld, gelaende, weg, wegfleck, wegMaterial, wasser, tanne, tannenkarten, kahl, nadelMaterial, rindenMaterial, grasMaterial, grasBueschel, laub, laubMaterial, krautMaterial, krautKarten, acker, waldDichte, waldAt, holzKarten, holzMaterial } from './natur.js';
 import { Stadt, schiff } from './stadt.js';
 import { gruende, hausKoerper, trittHoehe } from './wohnung.js';
 import { MASSE, moebliere } from './moebel.js';
@@ -214,6 +214,8 @@ export class WorldScene {
     }
     // Westwald: dichter Bestand um die Lichtung, eigener Zufall, damit die uebrige Welt gleich bleibt
     { let z = 90217; const Z = () => (z = (z * 16807) % 2147483647) / 2147483647; for (let i = 0, n = 0; i < 4000 && n < 900; i++) { const a = Z() * 6.283, d = 75 + Math.pow(Z(), 0.7) * 330, x = wood.x_m + Math.sin(a) * d, y = wood.y_m + Math.cos(a) * d, k = 0.75 + Z() * 0.8, w = Z() * 6.28; if (this.wild(x, y, 4)) { n++; trees.push([x, y, k, w]); } } }
+    // Der Bestand rueckt an die Lichtung heran: Einzelbaeume im Saum, Wege und Bauten bleiben frei
+    { let z = 4177; const Z = () => (z = (z * 16807) % 2147483647) / 2147483647, da = []; for (let i = 0; i < 900 && da.length < 74; i++) { const a = Z() * 6.283, d = 40 + Math.pow(Z(), 0.6) * 40, x = wood.x_m + Math.sin(a) * d, y = wood.y_m + Math.cos(a) * d, k = 0.6 + Z() * 0.75; if (![[0, 0], [4.5, 0], [-4.5, 0], [0, 4.5], [0, -4.5]].every(([p, q]) => this.grasOrt(x + p, y + q)) || da.some((t) => Math.hypot(t[0] - x, t[1] - y) < 3.6)) continue; da.push([x, y, k, Z() * 6.28]); } trees.push(...da); }
     // Bergwald in Gruppen und Geroell unter den Waenden (eigene Zufallsfolge)
     { let q = 5581; const Z = () => (q = (q * 16807) % 2147483647) / 2147483647, T = this.T;
       for (let i = 0, n = 0; i < 9000 && n < 90; i++) { const cx = Z() * 8000, cy = Z() * 8000, h = T.inside(cx, cy) ? T.height(cx, cy) : 0, s = h > 130 ? T.steil(cx, cy) : 0; if (h > 400 || s < 0.12 || s > 0.6 || !this.wild(cx, cy, 25)) continue; n++; const m = 6 + Math.floor(Z() * 10), r = 14 + Z() * 30; for (let k = 0; k < m; k++) { const a = Z() * 6.283, d = Math.sqrt(Z()) * r, x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d; if (this.wild(x, y, 5)) trees.push([x, y, 0.6 + Z() * 0.75, Z() * 6]); } }
@@ -221,11 +223,12 @@ export class WorldScene {
     // Waldtannen und kahle Laubbaeume, je drei Formen
     for (const t of trees) { const a = R() < 0.16 ? 1 : 0; if (this.T.steil(t[0], t[1]) < 0.8 && this.T.height(t[0], t[1]) > 3) this.baeume.push([...t, a]); } // keine Baeume in Felswaenden und am Strand
     const place = (o, [x, y, k, r]) => { o.position.copy(toV(x, y, this.T.height(x, y) - 0.1)); o.rotation.set(0, r, 0); o.scale.setScalar(k * 0.95); };
-    this.baumfeld(place);
+    waldDichte(this.baeume); this.baumfeld(place);
     for (const [x, y, k] of this.baeume) { const h = this.T.height(x, y); this.colliders.push({ minX: x - 0.28 * k, maxX: x + 0.28 * k, minY: y - 0.28 * k, maxY: y + 0.28 * k, bottom: h, top: h + 4 }); }
     // Gras folgt dem Spieler rasterweise: nah dichte Bueschel, dahinter ein Ring aus wenigen breiten Halmen
     const M = grasMaterial(), mk = (g, n) => { const o = new THREE.InstancedMesh(g, M, n); o.setColorAt(0, new THREE.Color(1, 1, 1)); o.frustumCulled = false; o.receiveShadow = true; o.count = 0; this.scene.add(o); return o; };
-    this.grass = mk(grasBueschel(3, 0.78, 0.46), 16000); this.grasFern = mk(grasBueschel(2, 1.5, 0.52), 8000);
+    this.grass = mk(grasBueschel(3, 0.78, 0.46), 26000); this.grasFern = mk(grasBueschel(2, 1.5, 0.52), 18000); /* reicht fuer den vollen Kreis der hohen Stufe */
+    this.unterholz = [[0, 1.25, 0.72], [1, 1.9, 1.5], [2, 1.9, 0.95], [3, 1.4, 0.95]].map(([a, b, h]) => { const o = new THREE.InstancedMesh(holzKarten(a, b, h), holzMaterial(), 5000); o.setColorAt(0, new THREE.Color(1, 1, 1)); o.frustumCulled = false; o.receiveShadow = true; o.castShadow = true; o.count = 0; this.scene.add(o); return o; });
     this.kraeuter = [[0, 0.55, 0.66], [1, 0.5, 0.55], [2, 0.9, 0.95], [3, 0.9, 0.55]].map(([a, b, h]) => { const o = new THREE.InstancedMesh(krautKarten(a, b, h), krautMaterial(), 1500); o.setColorAt(0, new THREE.Color(1, 1, 1)); o.frustumCulled = false; o.receiveShadow = true; o.count = 0; this.scene.add(o); return o; });
   }
   /** Baeume in drei Feinheiten: Zellen von 125 m (nah voll, dann ausgeduennt), jenseits davon Bloecke von 500 m mit Karten statt Zweigen */
@@ -250,24 +253,39 @@ export class WorldScene {
     for (const b of this.forst) { const d = Math.hypot(b.k.center.x - px, -b.k.center.z - py) - b.k.radius, nah = d < 170; for (const f of b.fern) f.visible = !nah && d < weit; for (const z of b.zellen) { const i = Math.hypot(z.k.center.x - px, -z.k.center.z - py) - z.k.radius < 35 ? 0 : 1; for (const n of z.N) { n.visible = nah; const g = n.userData.stufen[i]; if (nah && n.geometry !== g) n.geometry = g; } } }
   }
   updateChunks(px, py) { this.updateForst(px, py); if (this.chunks) for (const c of this.chunks) { const b = c.geometry.boundingSphere; c.visible = Math.hypot(b.center.x - px, -b.center.z - py) < (this.sichtweite || 1200) + b.radius; } }
+  /** Bewuchs folgt dem Spieler; ausser beim ersten Mal je Bild nur eine Schicht, damit nichts ruckelt */
   updateGrass(px, py) {
-    if (this._gx !== undefined && Math.hypot(px - this._gx, py - this._gy) < 7) return; this._gx = px; this._gy = py;
+    if (this._gq && this._gq.length && this._gx !== undefined) { this._gq.shift()(); return; }
+    if (this._gx !== undefined && Math.hypot(px - this._gx, py - this._gy) < 7) return; const sofort = this._gx === undefined || Math.hypot(px - this._gx, py - this._gy) > 20; this._gx = px; this._gy = py;
     const o = this._go || (this._go = new THREE.Object3D()), R = this.grasWeite || 34, F = this._gf || (this._gf = new THREE.Color());
     const lage = (M, st, von, bis, gr, ein) => { let n = 0; const max = M.instanceMatrix.count;
       for (let i = Math.floor((px - bis) / st); i <= (px + bis) / st && n < max; i++) for (let j = Math.floor((py - bis) / st); j <= (py + bis) / st && n < max; j++) {
         const h = Math.abs(Math.sin(i * 127.1 + j * 311.7) * 43758.5453) % 1; if (h > 0.9) continue; const x = i * st + h * st, y = j * st + (h * 7.3 % 1) * st, d = Math.hypot(x - px, y - py), w = Math.sin(x * 0.11) + Math.sin(y * 0.13 + x * 0.05);
-        if (d > bis || d < von || w + h * 1.6 < -0.75 || !this.grasOrt(x, y)) continue; const k = Math.min(1, (bis - d) / ein) * (von ? Math.min(1, (d - von) / 5 + 0.25) : 1), hoch = (0.75 + 0.35 * Math.max(-0.6, Math.min(1, w * 0.6))) * Math.min(1, 0.35 + (w + h * 1.6 + 0.75) * 0.8); /* zum Rand der Flaeche hin niedriger */
+        if (d > bis || d < von || w + h * 1.6 < -1.15) continue; const wd = waldAt(x, y); if ((h * 31.7 % 1) < wd * 0.95 - 0.05 || !this.grasOrt(x, y)) continue; const k = Math.min(1, (bis - d) / ein) * (von ? Math.min(1, (d - von) / 5 + 0.25) : 1), hoch = (0.75 + 0.35 * Math.max(-0.6, Math.min(1, w * 0.6))) * Math.min(1, 0.5 + (w + h * 1.6 + 1.15) * 0.6) * (1 - wd * 0.5); /* zum Rand der Flaeche hin niedriger */
         o.position.copy(toV(x, y, this.T.height(x, y) - 0.03)); o.rotation.set(0, h * 40, 0); o.scale.set((0.8 + h * 0.5) * gr, (0.6 + h * 0.7) * hoch * k * (von ? 1.05 : 1), (0.8 + h * 0.5) * gr); o.updateMatrix(); M.setMatrixAt(n, o.matrix);
-        const t = 0.5 + 0.5 * Math.sin(x * 0.045 + 2) * Math.sin(y * 0.052); F.setRGB(0.85 + t * 0.55, 0.9 + t * 0.25, 0.85 + t * 0.2); M.setColorAt(n++, F);
+        const t = 0.5 + 0.5 * Math.sin(x * 0.045 + 2) * Math.sin(y * 0.052); F.setRGB(0.85 + t * 0.55, 0.9 + t * 0.25, 0.85 + t * 0.2).multiplyScalar(1 - Math.min(0.5, wd * 0.8)); M.setColorAt(n++, F);
       } M.count = n; M.instanceMatrix.needsUpdate = true; M.instanceColor.needsUpdate = true; };
     // Kraeuter in Gruppen: jede Art waechst in eigenen Flecken
-    const kr = this.kraeuter, st = 1.05, bis = R * 1.7; for (const m of kr) m.count = 0;
+    const kraut = () => { const kr = this.kraeuter, st = 1.05, bis = R * 1.7; for (const m of kr) m.count = 0;
     for (let i = Math.floor((px - bis) / st); i <= (px + bis) / st; i++) for (let j = Math.floor((py - bis) / st); j <= (py + bis) / st; j++) {
-      const h = Math.abs(Math.sin(i * 269.5 + j * 183.3) * 43758.5453) % 1, x = i * st + h * st, y = j * st + (h * 9.7 % 1) * st, art = Math.floor(h * 97) % 4, w = Math.sin(x * (0.07 + art * 0.013) + art * 2.1) + Math.sin(y * (0.083 - art * 0.009) + art * 4.3 + x * 0.02), M = kr[art]; if (w < [1.25, 1.2, 1.0, 1.1][art] - (h * 5.3 % 1) * 0.7 || M.count >= M.instanceMatrix.count) continue; const d = Math.hypot(x - px, y - py); if (d > bis || !this.grasOrt(x, y)) continue;
+      const h = Math.abs(Math.sin(i * 269.5 + j * 183.3) * 43758.5453) % 1, x = i * st + h * st, y = j * st + (h * 9.7 % 1) * st, art = Math.floor(h * 97) % 4, w = Math.sin(x * (0.07 + art * 0.013) + art * 2.1) + Math.sin(y * (0.083 - art * 0.009) + art * 4.3 + x * 0.02), M = kr[art]; if (w < [1.25, 1.2, 1.0, 1.1][art] - (h * 5.3 % 1) * 0.7 || M.count >= M.instanceMatrix.count) continue; const d = Math.hypot(x - px, y - py); if (d > bis || (h * 41.3 % 1) < waldAt(x, y) * 1.6 || !this.grasOrt(x, y)) continue;
       const k = Math.min(1, (bis - d) / 10) * (0.7 + (h * 3.1 % 1) * 0.6); o.position.copy(toV(x, y, this.T.height(x, y) - 0.03)); o.rotation.set(0, h * 40, 0); o.scale.set(k, k, k); o.updateMatrix(); M.setMatrixAt(M.count, o.matrix); F.setScalar((art ? 0.62 : 0.4) + (h * 13.7 % 1) * 0.3); M.setColorAt(M.count++, F);
     }
-    for (const m of kr) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
-    lage(this.grass, 0.42, 0, R, 0.85, 7); lage(this.grasFern, 1.15, R - 8, R * 2.6, 1.3, 18);
+    for (const m of kr) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; } };
+    this._gq = [() => lage(this.grass, 0.42, 0, R, 0.85, 7), () => lage(this.grasFern, 1.5, R - 8, R * 2.6, 1.6, 18), kraut, () => this.holzLage(px, py, R * 3)]; if (sofort) while (this._gq.length) this._gq.shift()(); else this._gq.shift()();
+  }
+
+  /** Unterholz: Farn und Ranken im Bestand, Buschwerk am Waldsaum und in einzelnen Gruppen auf der Wiese */
+  holzLage(px, py, bis) {
+    const U = this.unterholz, o = this._go, F = this._gf, st = 1.7; for (const m of U) m.count = 0;
+    for (let i = Math.floor((px - bis) / st); i <= (px + bis) / st; i++) for (let j = Math.floor((py - bis) / st); j <= (py + bis) / st; j++) {
+      const h = Math.abs(Math.sin(i * 113.5 + j * 271.9) * 43758.5453) % 1, x = i * st + h * st, y = j * st + (h * 11.3 % 1) * st, d = Math.hypot(x - px, y - py); if (d > bis) continue;
+      const wd = waldAt(x, y), v = h * 17.9 % 1, fl = Math.sin(x * 0.083 + 1.7) + Math.sin(y * 0.071 + x * 0.031), saum = wd > 0.05 && wd < 0.42; let art = -1;
+      if (wd >= 0.2 && v < 0.24 + 0.24 * Math.max(0, fl)) art = v * 7.7 % 1 < 0.62 ? 0 : v * 7.7 % 1 < 0.86 ? 2 : 3; else if (saum && v < 0.13 + 0.10 * fl) art = v * 13.1 % 1 < 0.55 ? 1 : v * 13.1 % 1 < 0.8 ? 2 : 0; else if (fl > 1.45 && v < 0.11) art = v * 23.3 % 1 < 0.7 ? 1 : 2;
+      if (art < 0) continue; const M = U[art]; if (M.count >= M.instanceMatrix.count || !this.grasOrt(x, y) || !this.grasOrt(x + 1.2, y) || !this.grasOrt(x - 1.2, y) || !this.grasOrt(x, y + 1.2) || !this.grasOrt(x, y - 1.2)) continue;
+      const k = (0.7 + (h * 5.7 % 1) * 0.65) * Math.min(1, (bis - d) / 14), t = h * 19.3 % 1; o.position.copy(toV(x, y, this.T.height(x, y) - 0.06)); o.rotation.set(0, h * 40, 0); o.scale.set(k, k * (0.85 + t * 0.35), k); o.updateMatrix(); M.setMatrixAt(M.count, o.matrix); F.setRGB(0.78 + t * 0.4, 0.82 + (h * 29.1 % 1) * 0.25, 0.75 + t * 0.15); M.setColorAt(M.count++, F);
+    }
+    for (const m of U) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
   }
 
   /** Bestelltes Feld b x l: art 0 reifes Korn, 1 Blattgemuese, 2 gepfluegt mit Unkraut. Begehbar */

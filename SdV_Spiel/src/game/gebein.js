@@ -103,11 +103,18 @@ export function fluegel() {
 
 /** Zyklopenkopf-Aufsatz: Brauenwulst und Lid in Hautfarbe, ein grosses Auge in der Mitte */
 let ZY = null;
+/** Augapfel als Kugelbild (Blick +z liegt bei u = 1/4): geaedertes Weiss, faserige Iris mit dunklem Rand, Pupille */
+function augenbild() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256; const g = c.getContext('2d'), X = 128, Y = 128; let r = 5; const R = () => (r = (r * 16807) % 2147483647) / 2147483647; g.fillStyle = '#cfc2b2'; g.fillRect(0, 0, 512, 256);
+  for (let i = 0; i < 46; i++) { let a = R() * 6.283, d = 104 - R() * 14; g.strokeStyle = `rgba(150,50,40,${0.18 + R() * 0.3})`; g.lineWidth = 0.6 + R() * 0.9; g.beginPath(); g.moveTo(X + Math.cos(a) * d, Y + Math.sin(a) * d); for (let k = 0; k < 6; k++) { a += (R() - 0.5) * 0.16; d -= 5 + R() * 6; g.lineTo(X + Math.cos(a) * d, Y + Math.sin(a) * d); } g.stroke(); }
+  g.fillStyle = '#2a1408'; g.beginPath(); g.arc(X, Y, 45, 0, 7); g.fill(); for (let i = 0; i < 260; i++) { const a = R() * 6.283, d0 = 17 + R() * 6, d1 = 30 + R() * 12, l = 0.6 + R() * 0.6; g.strokeStyle = `rgba(${170 * l | 0},${98 * l | 0},${36 * l | 0},0.7)`; g.lineWidth = 1.1; g.beginPath(); g.moveTo(X + Math.cos(a) * d0, Y + Math.sin(a) * d0); g.lineTo(X + Math.cos(a) * d1, Y + Math.sin(a) * d1); g.stroke(); }
+  g.fillStyle = '#060302'; g.beginPath(); g.arc(X, Y, 18, 0, 7); g.fill(); const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; return t;
+}
 /** Augapfel und Lider des Einzelauges in Ruhekoordinaten des Koerpernetzes; Hoehle, Brauenwulst und glatte Haut formt der Figuren-Shader (uAuge) */
 export function zyklopenauge(haut) {
-  if (!ZY) ZY = { kugel: new THREE.SphereGeometry(1, 24, 18), lid: new THREE.SphereGeometry(1, 24, 10, 0, 7, 0, 1.12), weiss: new THREE.MeshStandardMaterial({ color: new THREE.Color(0.30, 0.25, 0.20), roughness: 0.2 }), iris: new THREE.MeshStandardMaterial({ color: new THREE.Color(0.12, 0.05, 0.014), roughness: 0.15 }), pupille: new THREE.MeshBasicMaterial({ color: 0x020101 }) };
+  if (!ZY) ZY = { kugel: new THREE.SphereGeometry(1, 24, 18), lid: new THREE.SphereGeometry(1, 24, 10, 0, 7, 0, 0.80), weiss: new THREE.MeshStandardMaterial({ map: augenbild(), color: 0x9a9088, roughness: 0.14 }) };
   const g = new THREE.Group(), lm = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.30, 0.185, 0.115).multiply(new THREE.Color(haut)), roughness: 0.6 }), add = (geo, mat, x, y, z, q) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.scale.set(...q); g.add(o); return o; };
-  add(ZY.kugel, ZY.weiss, 0, 1.7, 0.082, [0.0235, 0.0225, 0.0235]); add(ZY.kugel, ZY.iris, 0, 1.698, 0.0985, [0.0122, 0.0122, 0.0095]); add(ZY.kugel, ZY.pupille, 0, 1.698, 0.1062, [0.0052, 0.0052, 0.0028]);
+  add(ZY.kugel, ZY.weiss, 0, 1.7, 0.082, [0.0235, 0.0225, 0.0235]);
   add(ZY.lid, lm, 0, 1.7, 0.082, [0.0262, 0.0252, 0.0268]).rotation.x = 0.34; add(ZY.lid, lm, 0, 1.7, 0.082, [0.0256, 0.0246, 0.0256]).rotation.x = Math.PI - 0.22; return g;
 }
 
