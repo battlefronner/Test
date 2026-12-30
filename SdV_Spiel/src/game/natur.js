@@ -69,7 +69,7 @@ export function hoehenfeld(D, inside) {
 
 // Fels ohne Kachelraster: drei gegeneinander verdrehte Massstaebe, fleckweise gemischt; je weiter weg, desto groesser der sichtbare Massstab
 const WANDF = `
-  vec4 wandF(vec2 p){ float d = max(fwidth(p.x),fwidth(p.y)), z = n2(p*0.061+13.0), y = n2(p*0.017+41.0); vec2 q = vec2(0.809*p.x-0.588*p.y, 0.588*p.x+0.809*p.y), r = vec2(0.454*p.x+0.891*p.y, -0.891*p.x+0.454*p.y);
+  vec4 wandF(vec2 p, float d){ float z = n2(p*0.061+13.0), y = n2(p*0.017+41.0); vec2 q = vec2(0.809*p.x-0.588*p.y, 0.588*p.x+0.809*p.y), r = vec2(0.454*p.x+0.891*p.y, -0.891*p.x+0.454*p.y);
     vec4 nah = mix(texture2D(tF, p/7.0), texture2D(tF, q/17.3), smoothstep(0.35,0.65,z)), fern = mix(texture2D(tF, q/61.0), texture2D(tF, r/139.0), smoothstep(0.3,0.7,y)); float k = smoothstep(0.02,0.16,d);
     vec4 c = mix(mix(nah, fern, 0.30), fern, k); c.rgb *= mix(1.0, 0.72+0.42*n2(r*0.043)+0.20*n2(q*0.13), 0.35+0.65*k); return c; }\n`;
 
@@ -95,11 +95,11 @@ export function bodenMaterial() {
         g = mix(g, mix(texture2D(tL, w/2.7),texture2D(tL, w.yx/7.9),0.35)*vec4(vec3(mix(0.9,0.76,forst)),1.0), wald*0.88); g.rgb = mix(g.rgb, g.rgb*vec3(0.62,0.80,0.40), forst*smoothstep(0.45,0.75,n2(w*0.55+21.0))*0.85); g.rgb *= 1.0-0.30*forst*smoothstep(0.4,0.7,n2(w*0.23+61.0));
         g = mix(g, mix(texture2D(tS, w/3.2), texture2D(tS, w.yx/9.0), 0.35)*1.15, matsch*0.92);
         { float kraut = smoothstep(0.60,0.76, n2(w*0.33+40.0)*0.6+c*0.4)*lehm; vec3 er = texture2D(tS, w/2.3).rgb*mix(vec3(0.86,0.74,0.60),vec3(1.05,0.96,0.84),b); g.rgb = mix(g.rgb, er*(0.62+0.34*a), lehm*0.85); g.rgb = mix(g.rgb, texture2D(map, w/2.1).rgb*vec3(0.24,0.29,0.13), kraut*0.8); }
-        float pv = n2(w*0.31+60.0)*0.8+b*0.12+c*0.08, ph = dot(mix(texture2D(tP, w/1.9), texture2D(tP, w.yx/2.05), dreh).rgb, vec3(0.33)); pf = stadt*smoothstep(0.796,0.816, pv + (n2(w*2.7)-0.5)*0.035 - pfl*smoothstep(0.05,0.30,ph)*0.055)*(1.0-fels); float pr = stadt*smoothstep(0.70,0.80,pv)*(1.0-fels); // Steinkoepfe ragen am Rand aus der Pfuetze, ringsum ist der Boden nass
-        g = mix(g, mix(texture2D(tP, w/1.9), texture2D(tP, w.yx/2.05), dreh)*mix(0.30,0.52,b)*mix(1.0,0.62,smoothstep(0.55,0.8,n2(w*0.11+77.0)))*vec4(mix(vec3(0.86,0.9,1.0),vec3(1.0,0.95,0.88),n2(w*0.031+3.0)),1.0), pfl);
+        float pv = n2(w*0.31+60.0)*0.8+b*0.12+c*0.08, ph; vec4 pfB = mix(texture2D(tP, w/1.9), texture2D(tP, w.yx/2.05), dreh); ph = dot(pfB.rgb, vec3(0.33)); pf = stadt*smoothstep(0.796,0.816, pv + (n2(w*2.7)-0.5)*0.035 - pfl*smoothstep(0.05,0.30,ph)*0.055)*(1.0-fels); float pr = stadt*smoothstep(0.70,0.80,pv)*(1.0-fels); // Steinkoepfe ragen am Rand aus der Pfuetze, ringsum ist der Boden nass
+        g = mix(g, pfB*mix(0.30,0.52,b)*mix(1.0,0.62,smoothstep(0.55,0.8,n2(w*0.11+77.0)))*vec4(mix(vec3(0.86,0.9,1.0),vec3(1.0,0.95,0.88),n2(w*0.031+3.0)),1.0), pfl);
         float strand = (1.0-smoothstep(2.6,5.5,vW.y+b*1.6))*(1.0-stadt); g = mix(g, texture2D(tS, w/4.1)*vec4(1.25,1.12,0.92,1.0)*(0.75+0.5*c), strand); // Ufersaum
-        { vec3 gn = abs(normalize(cross(dFdx(vW),dFdy(vW)))); vec4 seite = gn.x>gn.z ? wandF(vW.zy) : wandF(vW.xy); float fw = fwidth(vW.y), lage = 0.80+0.34*mix(n2(vec2(vW.y*0.42+a*3.0+b, 4.0)),0.5,smoothstep(0.35,1.1,fw)) + 0.22*(n2(vec2(vW.y*0.045+a*2.0, 9.0))-0.5); seite.rgb = mix(vec3(dot(seite.rgb,vec3(0.33))), seite.rgb, 0.55)*vec3(0.97,0.99,1.0); // Gestein von der Seite, mit Schichten; fern ohne Streifen
-          g = mix(g, mix(vec4(mix(vec3(dot(wandF(w).rgb,vec3(0.33))),wandF(w).rgb,0.55),1.0), seite, smoothstep(0.25,0.5,vHang))*vec4(vec3(lage*0.86),1.0), fels); }
+        vec3 gnR = cross(dFdx(vW),dFdy(vW)); float fwR = fwidth(vW.y), dW = max(max(fwidth(vW.x),fwidth(vW.y)),fwidth(vW.z)); if (fels > 0.004) { vec3 gn = abs(normalize(gnR)); vec4 seite = wandF(gn.x>gn.z ? vW.zy : vW.xy, dW), obenF = wandF(w, dW); /* nur wo Fels liegt */ float fw = fwR, lage = 0.80+0.34*mix(n2(vec2(vW.y*0.42+a*3.0+b, 4.0)),0.5,smoothstep(0.35,1.1,fw)) + 0.22*(n2(vec2(vW.y*0.045+a*2.0, 9.0))-0.5); seite.rgb = mix(vec3(dot(seite.rgb,vec3(0.33))), seite.rgb, 0.55)*vec3(0.97,0.99,1.0); // Gestein von der Seite, mit Schichten; fern ohne Streifen
+          g = mix(g, mix(vec4(mix(vec3(dot(obenF.rgb,vec3(0.33))),obenF.rgb,0.55),1.0), seite, smoothstep(0.25,0.5,vHang))*vec4(vec3(lage*0.86),1.0), fels); }
         { float schnee = smoothstep(395.0,470.0, vW.y+(a-0.5)*60.0+(b-0.5)*24.0)*(1.0-smoothstep(0.16,0.42,vHang+(b-0.5)*0.10)); g.rgb = mix(g.rgb, vec3(0.60,0.64,0.70)*(0.94+0.08*b), schnee); gS = schnee; }
         g.rgb *= 0.82 + 0.36*n2(w*0.013); g.rgb *= (1.0-0.55*pf)*(1.0-0.38*pr*(1.0-pf)); gG = vec4(matsch,pfl,fels,wald); gN = c; g.rgb *= 1.0 - 0.32*uNass; diffuseColor *= g;`)
       .replace('#include <normal_fragment_maps>', `
