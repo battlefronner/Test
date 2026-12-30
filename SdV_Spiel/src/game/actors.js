@@ -3,7 +3,7 @@
 import { mat, toV } from './scene.js';
 import { TEX, makeTextures } from './look.js';
 import { FIG, disposeFigure } from './figuren.js';
-import { makePerson, bewege } from './gestalt.js';
+import { makePerson, bewege, geste } from './gestalt.js';
 import { makeFighter, startAttack, startBlock, stopBlock, startReload, startParry, startCast, applySpell, update as updFighter, meleeHit, receiveHit, weaponOf } from '../core/combat.js';
 import { decide, canSee, reactionTime } from '../core/ai.js';
 import { drehe, drehrate, winkel, imHieb, abwehr, darfSchlagen } from '../core/kampftaktik.js';
@@ -78,6 +78,7 @@ export function animate(h, moving, dt, attacking, blocking) {
   if (h.group.position && moving) h.torso.rotation.y = Math.sin(h.phase) * 0.12;
 }
 
+const LAUNE = { stehen: ['arme', 'stehen', 'nein', 'reden'], arme: ['stehen', 'stehen', 'nein'], ernten: ['saeen', 'giessen', 'stehen'], hacken: ['stehen', 'arme'], trinken: ['stehen', 'reden', 'arme'], reden: ['arme', 'ja', 'nein', 'rufen'] };
 export class Actors {
   constructor(game) {
     this.g = game; this.live = new Map(); // entityId -> actor
@@ -269,7 +270,7 @@ export class Actors {
     const v = dt > 0 && a.lx !== undefined ? Math.min(9, Math.hypot(f.x - a.lx, f.y - a.ly) / dt) : 0; const gw = v > 0.2 ? Math.atan2(f.x - a.lx, f.y - a.ly) : 0; a.lx = f.x; a.ly = f.y; a.v = (a.v || 0) + (v - (a.v || 0)) * Math.min(1, dt * 10);
     const c = this.g.camera.position, G = this.g, st = this.stS || (this.stS = {});
     st.v = a.v; st.kampf = a.intent === 'engage' && !!a.target; st.crouch = false; { const wi = (x) => x - Math.round(x / 6.2831853) * 6.2831853; st.rel = v > 0.2 ? wi(gw - a.kyaw) : 0; const alt = a.ky0 ?? a.kyaw; a.ky0 = a.kyaw; a.kurve = (a.kurve || 0) + ((dt > 0 ? wi(a.kyaw - alt) / dt : 0) - (a.kurve || 0)) * Math.min(1, dt * 6); st.kurve = a.kurve; const p = this.g.player.f, d = Math.hypot(p.x - f.x, p.y - f.y); st.blickX = 0; st.blickY = 0; if (d < 6 && d > 0.4 && f.state !== 'downed') { const b = wi(Math.atan2(p.x - f.x, p.y - f.y) - a.kyaw); if (Math.abs(b) < 1.5) st.blickX = -b; } }
-    st.routine = a.sitzt ? (G.dialogOpen && G.dialogWith === a.e.id && a.sitzt.art === 'stuhl' ? 'sitzreden' : a.sitzt.pose) : G.dialogOpen && G.dialogWith === a.e.id ? 'reden' : a.taetig && a.werk ? a.werk.haltung : this.pose(a); if (a.liegt) st.blickX = 0; st.sitzt = !!a.sitzt || !!a.liegt; st.schlaf = !!a.liegt; st.rede = f.state === 'idle' && !st.kampf && (G.dialogOpen && G.dialogWith === a.e.id ? G.redeRest > 0 : st.routine === 'reden' || st.routine === 'sitzreden');
+    st.routine = a.sitzt ? (G.dialogOpen && G.dialogWith === a.e.id && a.sitzt.art === 'stuhl' ? 'sitzreden' : a.sitzt.pose) : G.dialogOpen && G.dialogWith === a.e.id ? 'reden' : this.laune(a, a.taetig && a.werk ? a.werk.haltung : this.pose(a)); { const red = G.dialogOpen && G.dialogWith === a.e.id; if (red && !a.sprach && !a.sitzt && !a.liegt) geste(h, 'ja', 1.6); a.sprach = red; } if (a.liegt) st.blickX = 0; st.sitzt = !!a.sitzt || !!a.liegt; st.schlaf = !!a.liegt; st.rede = f.state === 'idle' && !st.kampf && (G.dialogOpen && G.dialogWith === a.e.id ? G.redeRest > 0 : st.routine === 'reden' || st.routine === 'sitzreden');
     bewege(h, f, st, dt, Math.hypot(c.x - f.x, c.z + f.y));
   }
   /** Verfolgung in Haeuser hinein, hinaus und ueber Treppen; Menschen stossen geschlossene Tueren auf */
@@ -277,6 +278,10 @@ export class Actors {
     const w = this.g.world, H = w.stadt.wohnungen; if (!a.haus && (!w.raum || !w.raum.haus)) return false; const p = H.weg(a.f, w.fuss(a.f), t.x, t.y, w.fuss(t)); if (!p) return false;
     if (!p.h.offen && Math.hypot(p.x - a.f.x, p.y - a.f.y) < 2.6) { a.tuerZeit = (a.tuerZeit || 0) + (this.g._dt || 0.016); if (a.tuerZeit < 1.1) { a.moving = false; return true; } a.tuerZeit = 0; H.tuer(p.h, true); this.g.klang.spiel('tuer', p, 1); }
     go(p.x, p.y, a.run, 0.12); return true;
+  }
+  /** Niemand steht stundenlang gleich: die Haltung wechselt alle paar Sekunden im Rahmen der Taetigkeit */
+  laune(a, p) {
+    const L = LAUNE[p], t = this.g.now; if (!L) return p; if (a.launeP !== p || !(t < a.launeBis)) { a.launeBis = t + 5 + Math.random() * 11; a.laune = a.launeP !== p || Math.random() < 0.55 ? p : L[Math.floor(Math.random() * L.length)]; a.launeP = p; } return a.laune;
   }
   // Ruhehaltung je Rolle, fest je Person
   pose(a) {

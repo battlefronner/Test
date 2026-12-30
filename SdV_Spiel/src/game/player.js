@@ -325,7 +325,7 @@ export class Player {
     this._ripo = f.riposte;
     if (this.h.real) {
       const v = dt > 0 && this.lx !== undefined ? Math.min(12, Math.hypot(f.x - this.lx, f.y - this.ly) / dt) : 0; this.lx = f.x; this.ly = f.y; this.v = (this.v || 0) + (v - (this.v || 0)) * Math.min(1, dt * 12);
-      const s = this.stS || (this.stS = {}); s.v = this.v; s.crouch = this.crouch; s.luft = !!this.satz || this.z > ground + 0.25; s.mounted = !!this.mounted; s.kampf = f.weaponId !== 'fists' && (now - (f.lastActionAt || -99) < 6 || !!this.lock); s.routine = 'stehen'; s.rel = this.rel; s.kurve = this.kurve; s.blickX = this.blickX; s.blickY = -this.pitch * 0.6; if (s.luft) this.fallV = Math.max(0, -this.vz); s.fall = this.fallV || 0;
+      const s = this.stS || (this.stS = {}); s.v = this.v; s.crouch = this.crouch; s.luft = !!this.satz || this.z > ground + 0.25; s.satz = this.satz ? this.satz.d : 0; s.mounted = !!this.mounted; s.kampf = f.weaponId !== 'fists' && (now - (f.lastActionAt || -99) < 6 || !!this.lock); s.routine = 'stehen'; s.rel = this.rel; s.kurve = this.kurve; s.blickX = this.blickX; s.blickY = -this.pitch * 0.6; if (s.luft) this.fallV = Math.max(0, -this.vz); s.fall = this.fallV || 0;
       bewege(this.h, f, s, dt);
     } else animate(this.h, this.moving, dt, f.state === 'windup' || f.state === 'active', f.state === 'block');
     this.updateCamera(dt);
@@ -351,7 +351,7 @@ export class Player {
   /** Waehrend eines Gespraechs: stehen, atmen, das Gegenueber ansehen */
   zuhoeren(dt, ziel) {
     if (!this.h.real || this.mounted) return; const P2 = Math.PI * 2, d = ziel - (this.kyaw ?? ziel); this.kyaw = (this.kyaw ?? ziel) + (d - Math.round(d / P2) * P2) * Math.min(1, dt * 7); this.h.group.rotation.y = -this.kyaw + Math.PI;
-    const s = this.stS || (this.stS = {}); s.v = 0; s.kampf = false; s.crouch = false; s.luft = false; s.routine = 'stehen'; s.rel = 0; s.kurve = 0; s.blickX = 0; s.blickY = 0; bewege(this.h, this.f, s, dt);
+    const s = this.stS || (this.stS = {}); s.v = 0; s.kampf = false; s.crouch = false; s.luft = false; s.satz = 0; s.routine = 'stehen'; s.rel = 0; s.kurve = 0; s.blickX = 0; s.blickY = 0; bewege(this.h, this.f, s, dt);
   }
 
   updateCamera(dt) {

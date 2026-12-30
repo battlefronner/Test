@@ -17,6 +17,7 @@ import { trainingCost } from '../core/rules.js';
 import { ACTIONS, taste } from './keys.js';
 import { dingName } from './namen.js';
 import { Karte, symbol, figurBild } from './menue.js';
+import { geste } from './gestalt.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -337,7 +338,7 @@ export class UI {
           if (r.ok && c === 'j') { const an2 = D.raw.ecology.animals.find((x) => x.id === id); if (an2.behavior === 'territorial' && Math.random() < 0.3) { this.g.player.f.hp = Math.max(1, this.g.player.f.hp - 8); r = { ok: true, item: r.item, hurt: true }; } }
           draw(r.ok ? (r.item ? 'Erhalten: ' + D.itemName(r.item) : 'Nichts Verwertbares') + (r.qty ? ' ×' + r.qty : '') + (r.hurt ? ' (das Tier hat sich gewehrt: −8 Leben)' : '') : r.why);
         });
-      this.kind = 'gather';
+      this.kind = 'gather'; if (msg) geste(this.g.player.h, 'saeen', 2);
     };
     draw();
   }

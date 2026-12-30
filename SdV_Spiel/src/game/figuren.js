@@ -9,15 +9,29 @@ const BASE = new URL('../../assets/', import.meta.url).href;
 
 export const FIG = { ready: false, rigs: {}, teile: {}, clips: {}, atlas: null, gear: {}, tier: {} };
 
+/** Seitenverkehrter Ablauf: Drehungen im Koerperrahmen an der Mittelebene spiegeln und zwischen links und rechts tauschen */
+function spiegeln(c) {
+  const N = FIG.names, n = N.length, R = FIG.rigs.m, Q = THREE.Quaternion, ruhe = R.rest.map(([, q]) => new Q().fromArray(q)), welt = [], W = N.map(() => new Q()), S = N.map(() => new Q()), a = new Q(), v = new THREE.Vector3(), q = new Int16Array(c.q.length), p = new Float32Array(c.p.length);
+  const paarB = N.map((x) => { const i = N.indexOf(x.replace(/_([lr])$/, (_, s) => (s === 'l' ? '_r' : '_l'))); return i < 0 ? N.indexOf(x) : i; }); for (let i = 0; i < n; i++) welt.push(R.parent[i] < 0 ? ruhe[i].clone() : welt[R.parent[i]].clone().multiply(ruhe[i]));
+  for (let f = 0; f < c.bilder; f++) {
+    for (let i = 0; i < n; i++) { if (i) a.fromArray(c.q, (f * n + i) * 4).normalize(); else a.copy(ruhe[0]); if (R.parent[i] < 0) W[i].copy(a); else W[i].copy(W[R.parent[i]]).multiply(a); }
+    for (let i = 0; i < n; i++) { const b = paarB[i]; S[i].copy(W[b]).multiply(a.copy(welt[b]).invert()); S[i].y *= -1; S[i].z *= -1; S[i].multiply(welt[i]); }
+    for (let i = 0; i < n; i++) { if (R.parent[i] < 0) a.copy(S[i]); else a.copy(S[R.parent[i]]).invert().multiply(S[i]); a.normalize(); const o = (f * n + i) * 4; q[o] = a.x * 32767; q[o + 1] = a.y * 32767; q[o + 2] = a.z * 32767; q[o + 3] = a.w * 32767; if (f) { const u = o - n * 4; if (q[o] * q[u] + q[o + 1] * q[u + 1] + q[o + 2] * q[u + 2] + q[o + 3] * q[u + 3] < 0) for (let k = 0; k < 4; k++) q[o + k] = -q[o + k]; } }
+    v.fromArray(c.p, f * 3).applyQuaternion(ruhe[0]); v.x *= -1; v.applyQuaternion(a.copy(ruhe[0]).invert()).toArray(p, f * 3);
+  }
+  return { ...c, q, p };
+}
 export async function loadFiguren(onStep = () => {}) {
-  const [meta, bin, atlas] = await Promise.all([
-    fetch(BASE + 'chars/figuren.json').then((r) => r.json()), fetch(BASE + 'chars/figuren.bin').then((r) => r.arrayBuffer()),
+  const [meta, bin, clips2, bin2, atlas] = await Promise.all([
+    fetch(BASE + 'chars/figuren.json').then((r) => r.json()), fetch(BASE + 'chars/figuren.bin').then((r) => r.arrayBuffer()), fetch(BASE + 'chars/clips2.json').then((r) => r.json()), fetch(BASE + 'chars/clips2.bin').then((r) => r.arrayBuffer()),
     new Promise((ok, no) => new THREE.TextureLoader().load(BASE + 'chars/atlas.jpg', ok, undefined, no))]);
   atlas.flipY = false; atlas.encoding = THREE.sRGBEncoding; atlas.anisotropy = 4; FIG.atlas = atlas;
   const T = { pos: Float32Array, nor: Int8Array, uv: Uint16Array, j: Uint8Array, w: Uint8Array, z: Uint8Array, idx: Uint16Array, fern: Uint16Array };
   for (const [n, t] of Object.entries(meta.teile)) { const o = { n: t.n }; for (const k in T) o[k] = new T[k](bin, t[k][0], t[k][1]); if (/_brust/.test(n)) { o.idx = ohneInseln(o.pos, o.idx, 110); o.fern = ohneInseln(o.pos, o.fern, 24); } FIG.teile[n] = /_brust/.test(n) ? brustplatte(o, n[0]) : o; }
   FIG.rigs = meta.rigs; FIG.names = meta.rigs.m.names;
   for (const [n, c] of Object.entries(meta.clips)) FIG.clips[n] = { ...c, q: new Int16Array(bin, c.q[0], c.q[1]), p: new Float32Array(bin, c.p[0], c.p[1]) };
+  for (const [n, c] of Object.entries(clips2)) { const C = FIG.clips[n] = { ...c, q: new Int16Array(bin2, c.q[0], c.q[1]), p: new Float32Array(bin2, c.p[0], c.p[1]) }; if (/anlehnen|rufen/.test(n)) for (let i = 1; i < C.p.length; i += 3) C.p[i] -= 0.38; } // Vorlage steht einen halben Meter hinter ihrem Ursprung
+  for (const n of ['tod', 'treffer', 'treffer2', 'umgeworfen', 'stehen', 'arme', 'reden']) FIG.clips[n + '_s'] = spiegeln(FIG.clips[n]);
   FIG.pelvis = meta.animPelvis;
   onStep(); await loadGear(); FIG.ready = true;
 }
@@ -263,7 +277,7 @@ export function ziehe(h, an) { if (!h.platz || h.gezogen === an) return; h.gezog
 export const SHIELD = { rot: [0, Math.PI, 0], z: 0.05, y: 0 };
 
 // Zeitpunkt des linken Fersenaufsatzes je Gangart (Anteil am Zyklus), an den Fussbahnen der Ablaeufe gemessen
-export const GANG = { gehen: 0.05, laufen: 0.03, rennen: 0.03, schleichen: 0, ztgehen: 0.05 };
+export const GANG = { gehen: 0.05, schreiten: 0.05, laufen: 0.03, rennen: 0.03, schleichen: 0, ztgehen: 0.05 };
 /** Spielt einen Ablauf; lage 'u' Beine, 'o' Oberkoerper, ohne Angabe beides. dauer streckt den Ablauf auf diese Zeit. */
 export function play(h, name, { fade = 0.18, once = false, dauer = 0, t = 0, neu = false, rate = 1, lage = null } = {}) {
   if (!lage) { play(h, name, { fade, once, dauer, t, neu, rate, lage: 'u' }); return play(h, name, { fade, once, dauer, t, neu, rate, lage: 'o' }); }

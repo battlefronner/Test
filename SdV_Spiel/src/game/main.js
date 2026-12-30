@@ -32,6 +32,7 @@ import { richte, NAHBREITE } from './schatten.js';
 import { FIG, loadFiguren, disposeFigure } from './figuren.js';
 import { Player } from './player.js';
 import { Actors } from './actors.js';
+import { geste } from './gestalt.js';
 import { UI, ESSEN } from './ui.js';
 import { ACTIONS, taste } from './keys.js';
 import { dingName } from './namen.js';
@@ -276,21 +277,21 @@ class Game {
     const D = this.D, W = this.W, P = W.player;
     if (this.player.mounted) this.player.mounted = false;
     if (c.kind === 'downed') { this.ui.downed(c.a); return; }
-    if (c.kind === 'tier') { this.ui.notify(this.tiere.ausnehmen(c.tier)); this.klang.spiel('fleisch', null, 0.5, 0.8); return; }
+    if (c.kind === 'tier') { geste(this.player.h, 'saeen', 1.8); this.ui.notify(this.tiere.ausnehmen(c.tier)); this.klang.spiel('fleisch', null, 0.5, 0.8); return; }
     if (c.kind === 'steal') {
       const r = pickpocket(D, W, c.a.e.id, this.detect || 0);
       if (r.ok) { practice(W, 'stealth', 'steal'); this.ui.notify(r.copper ? 'Gestohlen: ' + r.copper + ' Kupfer' : 'Leere Taschen'); }
       else { this.ui.notify(r.why); if (r.caught) { remember(W, c.a.e.id, { rel: -20, what: 'beim Stehlen ertappt' }); this.crime('theft', c.a); } }
       return;
     }
-    if (c.kind === 'tuer') { this.world.stadt.wohnungen.tuer(c.h); this.klang.spiel('tuer', null, 0.7); return; }
-    if (c.kind === 'hausTruhe') { const r = hausTruhe(D, W, c.h.id, c.h); if (r.ok) { practice(W, 'stealth', 'steal'); this.ui.notify(r.copper ? 'Gestohlen: ' + r.copper + ' Kupfer' : 'Die Truhe ist leer'); this.crime('theft', null); } else this.ui.notify(r.why); return; }
+    if (c.kind === 'tuer') { geste(this.player.h, 'greifen', 0.9); this.world.stadt.wohnungen.tuer(c.h); this.klang.spiel('tuer', null, 0.7); return; }
+    if (c.kind === 'hausTruhe') { geste(this.player.h, 'truhe'); const r = hausTruhe(D, W, c.h.id, c.h); if (r.ok) { practice(W, 'stealth', 'steal'); this.ui.notify(r.copper ? 'Gestohlen: ' + r.copper + ' Kupfer' : 'Die Truhe ist leer'); this.crime('theft', null); } else this.ui.notify(r.why); return; }
     if (c.kind === 'npc') { this.actors.flush(c.a); c.a.f.yaw = Math.atan2(this.player.f.x - c.a.f.x, this.player.f.y - c.a.f.y); this.ui.dialogue(c.a); return; }
-    if (c.kind === 'fixture') { const r = useFixture(D, W, c.fx, { held, location: P.location }); this.ui.notify(r.text); this.afterQuestChange(); return; }
+    if (c.kind === 'fixture') { geste(this.player.h, 'aufheben'); const r = useFixture(D, W, c.fx, { held, location: P.location }); this.ui.notify(r.text); this.afterQuestChange(); return; }
     const it = c.it;
     switch (it.kind) {
       case 'sign': this.ui.notify(it.data.text); break;
-      case 'q02crate': this.ui.notify(takeQ02Food(D, W)); break;
+      case 'q02crate': geste(this.player.h, 'truhe'); this.ui.notify(takeQ02Food(D, W)); break;
       case 'bed': this.ui.open('<h2>Ausruhen</h2><div class="opts"><button data-a="2">2 Stunden</button><button data-a="8">8 Stunden</button><button data-a="x">Abbrechen</button></div>', (a) => {
         this.ui.close(); if (a === 'x') return;
         this.actors.flushAll(); this.player.syncToWorld();
@@ -593,7 +594,7 @@ class Game {
   }
   useItem(k) {
     const W = this.W, P = W.player, f = this.player.f;
-    if (!removeItem(W, k, 1)) return 'Nicht vorhanden';
+    if (!removeItem(W, k, 1)) return 'Nicht vorhanden'; if (k === 'bandage') geste(this.player.h, 'greifen', 1.8); else if (['food', 'fish', 'fruit', 'meat', 'water'].includes(k)) geste(this.player.h, 'trinken');
     if (['food', 'fish', 'fruit', 'meat'].includes(k)) { this.player.addRegen('food', f.hpMax * 0.1, 50); return 'Gegessen (10 % Leben über 10 Spielminuten)'; }
     if (k === 'water') { f.stamina = f.staminaMax; return 'Getrunken'; }
     if (k === 'bandage') { this.player.addRegen('bandage', 20, 4); P.injuries.forEach((i) => { if (i.kind === 'heavy') i.until = Math.min(i.until, W.time + 6 * 3600); }); return 'Verband wird angelegt (20 Leben in 4 s, ein Treffer unterbricht)'; }

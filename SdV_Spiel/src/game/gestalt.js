@@ -47,10 +47,13 @@ export function maschine(p) {
 export function starrArt(e, p) { const r = e.role || p.name || ''; if (/Skelett/.test(r)) return 'knochen'; if (p.body_kind !== 'construct') return null; if (/Inkasso-Golem/.test(r)) return 'inkasso'; if (/Golem/.test(r)) return /Torwächter/.test(r) ? 'tor' : 'stein'; return /Titan|Mech/.test(r) ? 'titan' : 'blech'; }
 export function makePerson(e, p, look) {
   if (['ballista', 'ram'].includes(p.weapon_id)) return maschine(p, look);
-  const o = optionen(e, p, look), art = starrArt(e, p), h = makeFigure(art ? { ...o, glut: null, hunch: false } : o); if (art) { starr(h, art, art === 'knochen' ? 0x9ad0a0 : o.glut); h.grundblut = 0; return h; } h.grundblut = o.blut; setBlut(h, o.blut); if (!o.hunch) tragePlatz(h); kleide(h, e.role || p.name); return h;
+  const o = optionen(e, p, look), art = starrArt(e, p), h = makeFigure(art ? { ...o, glut: null, hunch: false } : o); if (art) { starr(h, art, art === 'knochen' ? 0x9ad0a0 : o.glut); h.grundblut = 0; return h; } h.grundblut = o.blut; setBlut(h, o.blut); if (!o.hunch) tragePlatz(h); kleide(h, e.role || p.name); h.wuerde = !o.hunch && WUERDE.test(e.role || p.name || ''); h.links = h.group.id % 2 === 1; return h;
 }
 
 const FERN = new Set(['bow', 'crossbow', 'arquebus', 'musket', 'shieldmusket', 'sling', 'ballista']), STANGE = new Set(['spear', 'pike', 'halberd', 'glaive', 'staff']), ZWEI = new Set(['greatsword', 'flamberge', 'hammer']);
+/** Einmalige Handlung am Koerper (greifen, trinken, zustimmen). Im Gehen nur mit dem Oberkoerper; Kampf und Sprung brechen sie ab */
+export function geste(h, name, dauer = 0) { if (h && h.lay && FIG.clips[name]) h.gst = { n: name, d: dauer || FIG.clips[name].dauer, t: 0, neu: true }; }
+const WUERDE = /Graf|Gräfin|Präfekt|Kommandant|Ritter|König|Hof|Adel|Adlig|Richter|Kanzler|Meister|Magier|Priester|Mönch|Prälat|Garde/, AUS = { hieb: 'hieb_aus', hieb2: 'hieb2_aus', haken: 'haken_aus' };
 /** s: {v: Tempo m/s, crouch, sprint, luft, mounted, kampf, routine} */
 const schlaegt0 = (st) => st === 'windup' || st === 'active' || st === 'recovery';
 export function bewege(h, f, s, dt, dist) {
@@ -63,10 +66,14 @@ export function bewege(h, f, s, dt, dist) {
   if (h.umhang) wehe(h, f.state === 'downed' ? 0 : s.v, dt, f.state === 'downed');
   const w = h.weaponId || 'fists', st = f.state, neu = h.st !== st || (st === 'windup' && f.t < h.stT); h.stT = f.t; h.st = st;
   if (f.hpMax) { const b = Math.max(h.grundblut || 0, Math.min(0.72, (1 - f.hp / f.hpMax) * 0.8)); if (Math.abs(b - (h.blut || 0)) > 0.03) { h.blut = b; setBlut(h, b); } }
-  if (st === 'downed') { if (neu) { play(h, 'tod', { once: true, dauer: 1.5, fade: 0.12 }); h.lag = true; } tick(h, dt); return; }
+  if (st === 'downed') { if (neu) { play(h, Math.sin(f.hitFrom === undefined ? h.group.id : f.hitFrom - f.yaw) > 0 ? 'tod_s' : 'tod', { once: true, dauer: 1.5, fade: 0.12 }); h.gst = null; h.lag = true; } tick(h, dt); return; }
   if (h.lag) { h.lag = false; h.auf = 1.2; play(h, 'aufstehen', { once: true, dauer: 1.2, fade: 0.2 }); }
   if (h.auf > 0) { h.auf -= dt; tick(h, dt); return; }
   if (st === 'dodge') { if (neu) play(h, 'rolle', { once: true, dauer: 0.62, fade: 0.06 }); tick(h, dt); return; }
+  if (h.sitz0 !== undefined && s.sitzt && !h.sitz0 && !s.schlaf) geste(h, 'hinsetzen', 1.1); h.sitz0 = !!s.sitzt;
+  h.luftT = s.luft ? (h.luftT || 0) + dt : 0; if (s.luft) h.fallH = s.fall || 0; else { if (h.fallH > 4.2 && s.v < 1.5 && !s.mounted) geste(h, 'landen', 0.95); h.fallH = 0; }
+  if (h.gst && ((h.gst.t += dt) > h.gst.d - 0.12 || st !== 'idle' || s.luft || s.mounted)) h.gst = null;
+  const ruhe = h.links && FIG.clips[(s.routine || 'stehen') + '_s'] ? (s.routine || 'stehen') + '_s' : s.routine || 'stehen';
   // Beine
   const v = s.v, geht = v > (h.ging ? 0.18 : 0.32), k = h.scale; h.ging = geht; let bein;
   // Laufrichtung gegen Blickrichtung: Huefte dreht mit, ab rund 100 Grad laufen die Beine rueckwaerts
@@ -75,14 +82,15 @@ export function bewege(h, f, s, dt, dist) {
   { const bes = dt > 0 ? (v - (h.v0 ?? v)) / dt : 0; h.v0 = v; h.zNeigX = s.mounted ? 0 : Math.max(-0.2, Math.min(0.24, bes * 0.022 + (v > 5.3 ? 0.07 : 0))) * vz; h.zNeigZ = Math.max(-0.2, Math.min(0.2, (s.kurve || 0) * v * 0.012)); }
   h.zBlickX = Math.max(-1, Math.min(1, s.blickX || 0)); h.zBlickY = Math.max(-0.5, Math.min(0.5, s.blickY || 0));
   const g = h.gang = !geht ? 0 : h.gang === 2 ? (v < 1.8 ? 1 : v > 5.5 ? 3 : 2) : h.gang === 3 ? (v < 4.9 ? 2 : 3) : v > 5.5 ? 3 : v > 2.15 ? 2 : 1;
-  if (s.mounted) bein = ['reiten', 1]; else if (s.luft) bein = ['sprung', 1]; else if (h.hunch) bein = geht ? ['ztgehen', Math.min(2.6, v / (1.05 * k)) * vz] : ['ztstehen', 1];
+  if (s.mounted) bein = ['reiten', 1]; else if (s.luft) bein = s.satz ? ['klettern', 0, s.satz] : h.luftT < 0.5 && !(s.fall > 0.5) ? ['absprung', 0, 0.75] : ['sprung', 1]; else if (h.hunch) bein = geht ? ['ztgehen', Math.min(2.6, v / (1.05 * k)) * vz] : ['ztstehen', 1];
   else if (s.crouch) bein = geht ? ['schleichen', Math.min(2.2, v / (0.78 * k)) * vz] : ['ducken', 1];
   else if (!geht && Math.abs(s.kurve || 0) > 1.1 && !schlaegt0(st)) { bein = ['gehen', Math.min(1.5, 0.55 + Math.abs(s.kurve) * 0.2)]; h.dreht = 0.25; } /* auf der Stelle drehen: Schritte statt Rutschen */
   else if (!geht && (h.dreht = (h.dreht || 0) - dt) > 0) bein = ['gehen', 0.7];
-  else bein = !geht ? [s.kampf ? 'kampf' : s.routine || 'stehen', 1] : g === 1 ? ['gehen', v / (1.06 * k) * vz] : g === 2 ? ['laufen', v / (4.9 * k) * vz] : ['rennen', v / (7.6 * k) * vz];
-  const ober = (n, o) => play(h, n, { lage: 'o', ...o });
+  else bein = !geht ? [s.kampf ? 'kampf' : ruhe, 1] : g === 1 ? [h.wuerde && !s.kampf ? 'schreiten' : 'gehen', v / (1.06 * k) * vz] : g === 2 ? ['laufen', v / (4.9 * k) * vz] : ['rennen', v / (7.6 * k) * vz];
+  const G = h.gst; if (G && !geht) bein = [G.n, 0, G.d];
+  const ober = (n, o) => play(h, n, { lage: 'o', ...o }), einmal = { once: true, neu: !!(G && G.neu), dauer: bein[2] || (G ? G.d : 0), fade: s.luft ? 0.08 : 0.2, t: bein[0] === 'absprung' ? 0.16 : 0 };
   const schlaegt = (st === 'windup' || st === 'active' || st === 'recovery') && !geht && h.st0 !== undefined && !(neu && st === 'windup'); // im Stand fuehrt der Hieb auch die Beine
-  if (!schlaegt) play(h, bein[0], { lage: 'u', rate: bein[1], fade: bein[0] === 'kampf' || bein[0] === 'stehen' ? 0.28 : 0.2 });
+  if (!schlaegt && bein[2]) play(h, bein[0], { lage: 'u', ...einmal }); else if (!schlaegt) play(h, bein[0], { lage: 'u', rate: bein[1], fade: bein[0] === 'kampf' || bein[0] === 'stehen' ? 0.28 : 0.2 });
   // Oberkoerper
   const voll = !geht; let akt = true;
   const beide = (n, o) => { ober(n, o); if (voll) play(h, n, { lage: 'u', ...o }); };
@@ -91,7 +99,7 @@ export function bewege(h, f, s, dt, dist) {
     const A = f.attack; if (A && (neu && st === 'windup' || !h.schlag || !h.angriff && !h.aus)) {
       h.kombo = ((h.kombo ?? -1) + 1) % 3; if (f.t < 0.05 && h.letzter && h.uhrS - h.letzter > 1.6) h.kombo = 0; h.aus = false;
       // [Ablauf, Zeitpunkt der hoechsten Handgeschwindigkeit, Rumpfdrehung beim Ausholen, Beugung]: an den Handbahnen gemessen
-      const X = h.hunch ? ['zthieb', 0.56, 0.35, 0.2] : FERN.has(w) ? ['schuss', 0.1, 0, 0] : w === 'fists' || w === 'claws' || w === 'golem_fist' ? (h.kombo % 2 ? ['faust', 0.19, 0.4, 0.06] : ['faust2', 0.16, -0.4, 0.06]) : A.heavy ? ['schwer', 0.42, -0.6, 0.24] : STANGE.has(w) ? ['hieb2', 0.27, 0.45, 0.08] : h.kombo === 2 ? ['hieb3', 0.62, -0.45, 0.2] : h.kombo === 1 && !ZWEI.has(w) ? ['hieb2', 0.27, 0.5, 0.08] : ['hieb', 0.23, -0.5, 0.1];
+      const X = h.hunch ? ['zthieb', 0.56, 0.35, 0.2] : FERN.has(w) ? ['schuss', 0.1, 0, 0] : w === 'fists' || w === 'claws' || w === 'golem_fist' ? (h.kombo === 2 && w === 'fists' ? ['haken', 0.27, 0.3, 0.1] : h.kombo % 2 ? ['faust', 0.19, 0.4, 0.06] : ['faust2', 0.16, -0.4, 0.06]) : A.heavy ? ['schwer', 0.42, -0.6, 0.24] : STANGE.has(w) ? ['hieb2', 0.27, 0.45, 0.08] : h.kombo === 2 ? ['hieb3', 0.62, -0.45, 0.2] : h.kombo === 1 && !ZWEI.has(w) ? ['hieb2', 0.27, 0.5, 0.08] : ['hieb', 0.23, -0.5, 0.1];
       h.angriff = X[0]; h.treff = X[1]; h.holt = X[2]; h.beugt = X[3];
       h.schlag = [ober(X[0], { once: true, neu: true, fade: 0.08 }), voll && play(h, X[0], { lage: 'u', once: true, neu: true, fade: 0.08 })]; for (const x of h.schlag) if (x) x.timeScale = 0; h.at = 0;
     }
@@ -103,14 +111,17 @@ export function bewege(h, f, s, dt, dist) {
       } else { h.at = Math.max(h.at, vor) + dt * (st === 'active' ? 1.15 : 1); const z = st === 'active' ? 1 : Math.max(0, 1 - f.t / Math.max(0.1, A.recovery * 0.75)); h.zDreh = -h.holt * 0.85 * z; h.zBeug = h.beugt * z; }
       for (const x of h.schlag) if (x) x.time = Math.min(h.at, x.getClip().duration - 0.001);
       // Ausschwingen: in die Kampfhaltung uebergehen statt im letzten Bild stehen zu bleiben
-      const D = h.schlag[0].getClip().duration; if (st === 'recovery' && (h.at > D - 0.06 || f.t > A.recovery * 0.6)) { h.aus = true; h.angriff = null; const n = h.hunch ? 'ztstehen' : FERN.has(w) ? 'zielen' : 'kampf'; ober(n, { fade: 0.3 }); if (voll) play(h, h.hunch ? 'ztstehen' : 'kampf', { lage: 'u', fade: 0.3 }); }
+      const D = h.schlag[0].getClip().duration; if (st === 'recovery' && (h.at > D - 0.06 || f.t > A.recovery * 0.6)) { const aus = h.at > D - 0.12 && AUS[h.angriff]; h.aus = true; h.angriff = null; const n = h.hunch ? 'ztstehen' : FERN.has(w) ? 'zielen' : 'kampf'; if (aus) beide(aus, { once: true, neu: true, fade: 0.12 }); else { ober(n, { fade: 0.3 }); if (voll) play(h, h.hunch ? 'ztstehen' : 'kampf', { lage: 'u', fade: 0.3 }); } }
     }
   } else if (st === 'block') { if (h.schild) beide('schild', { fade: 0.1 }); else if (neu) { const a = [ober('block', { once: true, neu: true, fade: 0.08, t: 0.35 }), voll && play(h, 'block', { lage: 'u', once: true, neu: true, fade: 0.08, t: 0.35 })]; for (const x of a) if (x) x.timeScale = 0.02; } }
   else if (st === 'parry' || st === 'parry_recovery') { if (h.st0 !== 'parry' && st === 'parry') ober(h.schild ? 'schildstoss' : 'block', { once: true, neu: true, fade: 0.05, dauer: 0.55 }); }
-  else if (st === 'stagger') { if (neu) beide(f.staggerFor > 0.8 ? 'umgeworfen' : h.kombo ? 'treffer' : 'treffer2', { once: true, neu: true, fade: 0.05, dauer: Math.max(0.35, f.staggerFor || 0.4) }); }
+  else if (st === 'stagger') { if (neu) beide((h.schild && h.st0 === 'block' ? 'schildbruch' : f.staggerFor > 0.8 ? 'umgeworfen' : h.kombo ? 'treffer' : 'treffer2') + (!(h.schild && h.st0 === 'block') && Math.sin((f.hitFrom ?? f.yaw) - f.yaw) > 0 ? '_s' : ''), { once: true, neu: true, fade: 0.05, dauer: Math.max(0.35, f.staggerFor || 0.4) }); }
   else if (st === 'reload') { if (neu) ober('laden', { once: false, neu: true, fade: 0.15, rate: 0.9 }); }
-  else if (st === 'cast') { if (neu) ober('zauber', { once: true, neu: true, fade: 0.1, dauer: Math.max(0.4, (f.cast && f.cast.spell.cast_s) || 0.6) }); }
-  else { akt = false; if (FERN.has(w) && s.kampf && !h.hunch) ober('zielen', { fade: 0.2 }); else if (s.kampf && !geht && !h.hunch) ober(w === 'fists' ? 'kampf' : h.schild ? 'schild' : 'kampf', { fade: 0.28 }); else if (s.kampf && h.schild) ober('schild', { fade: 0.25 }); else if (!geht && bein[0] === 'gehen') ober(s.kampf ? 'kampf' : s.routine || 'stehen', { fade: 0.25 }); else ober(bein[0], { rate: bein[1], fade: 0.2 }); }
+  else if (st === 'cast') { // Kraft sammeln, halten, entladen
+    const D = Math.max(0.4, (f.cast && f.cast.spell.cast_s) || 0.6), n = D < 1 ? 'zauber' : f.t < 0.5 ? 'zauber_an' : f.t < D - 0.3 ? 'zauber_halt' : 'zauber'; if (neu || h.zn !== n) ober(n, { once: n !== 'zauber_halt', neu: true, fade: 0.1, dauer: n !== 'zauber' ? 0 : D < 1 ? D : 0.45 }); h.zn = n; }
+  else if (G) { ober(G.n, einmal); G.neu = false; }
+  else if (bein[2]) ober(bein[0], einmal);
+  else { akt = false; if (FERN.has(w) && s.kampf && !h.hunch) ober('zielen', { fade: 0.2 }); else if (s.kampf && !geht && !h.hunch) ober(w === 'fists' ? 'kampf' : h.schild ? 'schild' : 'kampf', { fade: 0.28 }); else if (s.kampf && h.schild) ober('schild', { fade: 0.25 }); else if (!geht && bein[0] === 'gehen') ober(s.kampf ? 'kampf' : ruhe, { fade: 0.25 }); else ober(bein[0], { rate: bein[1], fade: 0.2 }); }
   h.st0 = st;
   // Klingen stecken im Frieden an Huefte oder Ruecken, Stangenwaffen stehen aufrecht
   { const blank = s.kampf || (st !== 'idle' && st !== 'stagger') || s.routine === 'hacken'; h.blank = blank ? 2.5 : Math.max(0, (h.blank || 0) - dt); if (h.platz && !h.steckt) ziehe(h, h.blank > 0); }
