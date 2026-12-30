@@ -1,5 +1,5 @@
 // Haeuser, Mauern, Marktstaende und Einrichtung: Bauteile in Ortskoordinaten (x Ost, y Hoehe, z = -Nord), je Material zu einem Netz verschmolzen.
-import { pbr, setFor } from './material.js';
+import { pbr, setFor, wandMat } from './material.js';
 import { GLTFLoader } from './lib/GLTFLoader.js';
 const THREE = window.THREE;
 const BASE = new URL('../../assets/', import.meta.url).href;
@@ -9,10 +9,27 @@ export function worldUV(geo, w, h, d, unit = 3) {
   for (let f = 0; f < 6; f++) for (let k = 0; k < 4; k++) { const i = f * 4 + k; uv.setXY(i, uv.getX(i) * dims[f][0] / unit, uv.getY(i) * dims[f][1] / unit); }
   uv.needsUpdate = true; return geo;
 }
+// Balken: Maserung laengs, je Balken genau ein Brett der Aufnahme (Mitte und Breite der neun Bretter in Kachelanteilen), sonst liefen die Bretterfugen quer ueber das Holz
+const BRETT = [0.06, 0.18, 0.295, 0.405, 0.515, 0.615, 0.72, 0.83, 0.94], KACHEL = 2.2 / 3;
+function balkenUV(geo, w, h, d, s) {
+  const uv = geo.attributes.uv, D = [w, h, d], L = w >= h && w >= d ? 0 : h >= d ? 1 : 2, ACHSE = [[2, 1], [2, 1], [0, 2], [0, 2], [0, 1], [0, 1]], n = Math.floor(s * 97) % 9;
+  for (let f = 0; f < 6; f++) { const [a, b] = ACHSE[f], m = BRETT[(n + (f >> 1)) % 9]; for (let k = 0; k < 4; k++) { const i = f * 4 + k, x = uv.getX(i), y = uv.getY(i), quer = a === L ? y : x, l = a === L ? x * D[L] : b === L ? y * D[L] : y * 0.12; uv.setXY(i, (m + (quer - 0.5) * 0.08) * KACHEL, l / 3 + s * 5.3); } }
+  uv.needsUpdate = true; return geo;
+}
+/** Schmales, langes Holz? */
+export const istBalken = (mat, w, h, d) => { if (!mat.userData || mat.userData.pbr !== 'bretter') return false; const l = Math.max(w, h, d), k = Math.min(w, h, d), m = w + h + d - l - k; return m <= 0.36 && l > m * 1.6; };
 export const FENSTER = new THREE.MeshStandardMaterial({ color: 0x14161a, roughness: 0.18, metalness: 0.1, emissive: 0xff9a3c, emissiveIntensity: 0 });
 // Innenseite der Scheiben: tags Himmelslicht (Staerke setzt die Lichtsteuerung)
 export const FENSTER_INNEN = new THREE.MeshBasicMaterial({ color: 0xffffff });
-export const EISEN = new THREE.MeshStandardMaterial({ color: 0x2e2d2e, roughness: 0.6, metalness: 0.7 });
+// Schmiedeeisen: dunkel, narbig, mit Rost in den Mulden
+export const EISEN = new THREE.MeshStandardMaterial({ color: 0x1f1d1c, roughness: 0.82, metalness: 0.45 });
+EISEN.onBeforeCompile = (s) => {
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vEp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvEp=(modelMatrix*vec4(position,1.0)).xyz;');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vEp; float eh(vec3 p){ return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453); } float en(vec3 x){ vec3 i=floor(x),f=fract(x); f=f*f*(3.0-2.0*f); return mix(mix(mix(eh(i),eh(i+vec3(1,0,0)),f.x),mix(eh(i+vec3(0,1,0)),eh(i+vec3(1,1,0)),f.x),f.y),mix(mix(eh(i+vec3(0,0,1)),eh(i+vec3(1,0,1)),f.x),mix(eh(i+vec3(0,1,1)),eh(i+vec3(1,1,1)),f.x),f.y),f.z); }')
+    .replace('#include <map_fragment>', '#include <map_fragment>\nfloat rost = smoothstep(0.45,0.72,en(vEp*3.1)*0.55+en(vEp*13.0)*0.45); diffuseColor.rgb = mix(diffuseColor.rgb*(0.65+0.7*en(vEp*27.0)), vec3(0.085,0.036,0.016), rost*0.75);')
+    .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0-0.8*rost; roughnessFactor = mix(roughnessFactor,0.95,rost);');
+};
+EISEN.customProgramCacheKey = () => 'eisen1';
 /** Wettergegerbtes Tuch: gedeckte Farbe, Webstreifen, Flecken und dunkle Saeume in Weltkoordinaten */
 function plane(c) {
   const m = new THREE.MeshStandardMaterial({ color: new THREE.Color(c).convertSRGBToLinear().multiplyScalar(1.15), roughness: 0.97, side: THREE.DoubleSide });
@@ -35,7 +52,10 @@ export class Satz {
   constructor() { this.m = new Map(); this.o = new THREE.Object3D(); this.versatz = 0; }
   add(geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) { const o = this.o; o.position.set(x, y, z); o.rotation.set(rx, ry, rz, 'YXZ'); o.scale.set(sx, sy, sz); o.updateMatrix(); return this.roh(geo, mat, o.matrix); }
   roh(geo, mat, matrix) { if (!this.m.has(mat)) this.m.set(mat, []); this.m.get(mat).push([geo, matrix.clone()]); return this; }
-  box(mat, w, h, d, x, y, z, ry = 0, rx = 0, rz = 0) { const g = worldUV(new THREE.BoxGeometry(w, h, d), w, h, d); const uv = g.attributes.uv, s = (this.versatz = (this.versatz + 0.37) % 1); for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) + s, uv.getY(i) + s * 0.6); return this.add(g, mat, x, y, z, rx, ry, rz); }
+  box(mat, w, h, d, x, y, z, ry = 0, rx = 0, rz = 0) {
+    const g = new THREE.BoxGeometry(w, h, d), s = (this.versatz = (this.versatz + 0.37) % 1); if (istBalken(mat, w, h, d)) return this.add(balkenUV(g, w, h, d, s), mat, x, y, z, rx, ry, rz);
+    worldUV(g, w, h, d); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) + s, uv.getY(i) + s * 0.6); return this.add(g, mat, x, y, z, rx, ry, rz);
+  }
   /** Teile eines anderen Satzes versetzt uebernehmen */
   uebernehme(z, x, y, zz) { const v = new THREE.Matrix4().makeTranslation(x, y, zz); for (const [m, l] of z.m) { if (!this.m.has(m)) this.m.set(m, []); const t = this.m.get(m); for (const [g, q] of l) t.push([g, q.premultiply(v)]); } }
   /** -> [[material, geometrie]] */
@@ -69,7 +89,7 @@ export function satteldach(s, w, d, h, dach, wand, { quer = d > w, k = 1 } = {})
   // Giebelwand (0,3 m stark, von innen sichtbar), unter dem Walm gekappt, und Balken
   const oben = k < 1 ? Math.max(0.05, yk + (u / c) * dy - h - 0.2) : f; if (oben > 0.1) { const b = B / 2, bo = Math.max(0, b * (1 - oben / f)); for (const e of [1, -1]) { ex.set(0, 0, -e); ey.set(0, 1, 0); ez.set(e, 0, 0); tafel(bo > 0.05 ? [[-b, 0], [b, 0], [bo, oben], [-bo, oben]] : [[-b, 0], [b, 0], [0, f]], wand, 0.3, e * (L / 2 - 0.3), h, 0); } }
   const ry = quer ? Math.PI / 2 : 0; if (A - c > 0.3) s.box(bh, 2 * (A - c) + 0.1, 0.16, 0.16, 0, h + f + 0.12, 0, ry);
-  if (k > 0.1) for (const q of [1, -1]) for (const e of [1, -1]) { const l = sl * k, m = new THREE.Matrix4().makeRotationX(e * win).premultiply(new THREE.Matrix4().makeTranslation(q * A, ye + (l / 2) * Math.sin(win) + 0.02, e * (zA - (l / 2) * Math.cos(win)))).premultiply(R); s.roh(worldUV(new THREE.BoxGeometry(0.07, 0.26, l), 0.07, 0.26, l), bh, m); }
+  if (k > 0.1) for (const q of [1, -1]) for (const e of [1, -1]) { const l = sl * k, m = new THREE.Matrix4().makeRotationX(e * win).premultiply(new THREE.Matrix4().makeTranslation(q * A, ye + (l / 2) * Math.sin(win) + 0.02, e * (zA - (l / 2) * Math.cos(win)))).premultiply(R); s.roh(balkenUV(new THREE.BoxGeometry(0.07, 0.26, l), 0.07, 0.26, l, (q + 1) * 0.2 + (e + 1) * 0.13), bh, m); }
   return f;
 }
 /** Verziert ein Haus: Sockel, Fachwerk oder Eckquader, Fenster, Tuer, Dach, Schornstein.
@@ -86,7 +106,7 @@ export function hausdach(s, w, d, h, dach, wm, { giebel = false, walm = 1, vor =
 }
 export function hausDeko(s, o) {
   const { w, d, floors, wand, dach, tuer = 's', offen = true, vor = 0 } = o; let r = (o.seed || 1) * 9301 + 49297; const R = () => ((r = (r * 16807) % 2147483647) / 2147483647); for (let i = 0; i < 3; i++) R();
-  const h = floors * 3, set = setFor(wand), wm = pbr(set, wand), fach = set === 'putz' || set === 'bretter' || (floors <= 2 && ((wand >> 16) & 255) - (wand & 255) >= 0x14), st = pbr('mauer', 0x6b655c), bh = R() < 0.5 ? holz() : dunkel(), T = 0.25;
+  const h = floors * 3, set = setFor(wand), wm = wandMat(wand), fach = set === 'putz' || set === 'bretter' || (floors <= 2 && ((wand >> 16) & 255) - (wand & 255) >= 0x14), st = pbr('mauer', 0x6b655c), bh = R() < 0.5 ? holz() : dunkel(), T = 0.25;
   const seiten = { n: [w, 0, -d / 2 - 0, 0], s: [w, 0, d / 2, Math.PI], e: [d, w / 2, 0, -Math.PI / 2], w: [d, -w / 2, 0, Math.PI / 2] };
   for (const [k, [len, x, z, ry]] of Object.entries(seiten)) {
     // Seitensystem: a laengs der Wand, y Hoehe, v nach aussen

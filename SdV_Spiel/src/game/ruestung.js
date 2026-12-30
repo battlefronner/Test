@@ -62,6 +62,7 @@ const BAU = { topf: bauTopf, huthelm: bauHut, nasal: bauNasal };
 export function helm(art, farbe) {
   const g = new THREE.Group(); if (!BAU[art]) return g; const B = G[art] || (G[art] = BAU[art]()), t = blech(), k = farbe ? farbe.getHex() : 'blank';
   const stahl = M[k] || (M[k] = new THREE.MeshStandardMaterial({ color: farbe || new THREE.Color(0.50, 0.51, 0.54), map: t.farbe, roughnessMap: t.rau, roughness: 0.78, metalness: 0.9, side: THREE.DoubleSide, shadowSide: THREE.BackSide }));
+  stahl.defines = { STANDARD: '', LUFT: '0.0012' }; // gewoelbtes duennes Blech: rund 35 cm Abstand zum eigenen Schatten, sonst Stufen auf der Krempe
   M.dunkel = M.dunkel || new THREE.MeshBasicMaterial({ color: 0x020202 }); if (!M.kette) { const m = kette(); m.repeat.set(26, 7); m.encoding = THREE.sRGBEncoding; M.kette = new THREE.MeshStandardMaterial({ map: m, color: 0x85868c, roughness: 0.5, metalness: 0.75, alphaTest: 0.4, side: THREE.DoubleSide }); }
   for (const [geo, m] of [[B.stahl, stahl], [B.dunkel, M.dunkel], [B.kette, M.kette]]) if (geo) { const o = new THREE.Mesh(geo, m); o.position.set(0, B.y, B.z); o.scale.z = B.sz; o.castShadow = m !== M.dunkel; o.receiveShadow = true; g.add(o); }
   return g;

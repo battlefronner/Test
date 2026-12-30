@@ -12,14 +12,14 @@ export function tex(name, srgb = false, wrap = true) {
   const t = loader.load(BASE + name, done, undefined, done); if (wrap) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.encoding = THREE.sRGBEncoding; cache.set(k, t); return t;
 }
 // Kantenlaenge einer Kachel in Metern; Welt-UVs sind auf 3 m je Einheit gelegt (worldUV)
-const SIZE = { mauer: 2.6, burg: 3.6, bruch: 2.8, putz: 3.2, quader: 3.2, bretter: 2.2, schiefer: 3, ziegel: 2.6, platten: 2.4, dielen: 2.2, pflaster: 1.9, acker: 4, schlamm: 3, weg: 3.2, fels: 4, rinde: 1.4, wiese: 3, laub: 3 };
+const SIZE = { mauer: 2.6, burg: 3.6, bruch: 2.8, putz: 3.2, quader: 3.2, haus: 3.2, bretter: 2.2, schiefer: 3, ziegel: 2.6, platten: 2.4, dielen: 2.2, pflaster: 1.9, acker: 4, schlamm: 3, weg: 3.2, fels: 4, rinde: 1.4, wiese: 3, laub: 3 };
 const mats = new Map();
 // Mauerwerk auf langen Flaechen: zweite, versetzte Abtastung derselben Aufnahme je Steinlage mischt sich fleckweise ein
-const WAND = new Set(['quader', 'mauer', 'burg', 'bruch', 'putz']);
+const WAND = new Set(['quader', 'mauer', 'burg', 'bruch', 'putz', 'haus']);
 // Texturen mit neutraler Helligkeit werden mit der Bauteilfarbe getoent, die uebrigen nur leicht
-const TINT = new Set(['quader', 'rinde', 'mauer', 'burg', 'bruch', 'putz', 'bretter', 'schiefer', 'ziegel', 'platten', 'dielen']);
+const TINT = new Set(['quader', 'haus', 'rinde', 'mauer', 'burg', 'bruch', 'putz', 'bretter', 'schiefer', 'ziegel', 'platten', 'dielen']);
 export function pbr(name, color = 0x808080, { side = THREE.FrontSide, unit = 3, metal = false } = {}) {
-  const bild = name === 'quader' ? 'putz' : name; // Quaderwerk: glatter Grund, Fugen aus dem Shader
+  const bild = name === 'quader' || name === 'haus' ? 'putz' : name, zweit = name === 'haus' ? 'bruch' : name === 'mauer' ? 'burg' : null; // Quaderwerk: glatter Grund, Fugen aus dem Shader; zweit: durchscheinendes Mauerwerk
   const key = name + ':' + color + ':' + side + ':' + unit; if (mats.has(key)) return mats.get(key);
   const c = new THREE.Color(color), l = Math.max(0.01, 0.3 * c.r + 0.59 * c.g + 0.11 * c.b), o = new THREE.Color(1, 1, 1);
   if (TINT.has(name)) { const k = Math.min(1, 0.07 + l * 1.12); o.setRGB(c.r / l, c.g / l, c.b / l).lerp(new THREE.Color(1, 1, 1), 0.45).multiplyScalar(k); }
@@ -27,13 +27,14 @@ export function pbr(name, color = 0x808080, { side = THREE.FrontSide, unit = 3, 
   const wand = WAND.has(name), arm = tex('tex/' + bild + '_r.jpg'), m = new THREE.MeshStandardMaterial({ color: o, map: d, normalMap: tex('tex/' + bild + '_n.jpg'), roughnessMap: arm, roughness: 1, metalness: metal ? 1 : 0, side });
   // Grossflaechige Helligkeitsschwankung und Schmutzfahnen in Weltkoordinaten: bricht die Kachelwiederholung
   m.onBeforeCompile = (s) => {
+    if (zweit) s.uniforms.tZweit = { value: tex('tex/' + zweit + '_d.jpg', true) };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvec4 wpP=vec4(position,1.0);\n#ifdef USE_INSTANCING\nwpP=instanceMatrix*wpP;\n#endif\nvWp=(modelMatrix*wpP).xyz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWp; float mh(vec3 p){ p=fract(p*vec3(0.1031,0.1030,0.0973)); p+=dot(p,p.yxz+33.33); return fract((p.x+p.y)*p.z); }
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${zweit ? 'uniform sampler2D tZweit; ' : ''}varying vec3 vWp; float mh(vec3 p){ p=fract(p*vec3(0.1031,0.1030,0.0973)); p+=dot(p,p.yxz+33.33); return fract((p.x+p.y)*p.z); }
       float mn(vec3 x){ vec3 i=floor(x),f=fract(x); f=f*f*(3.0-2.0*f); return mix(mix(mix(mh(i),mh(i+vec3(1,0,0)),f.x),mix(mh(i+vec3(0,1,0)),mh(i+vec3(1,1,0)),f.x),f.y),mix(mix(mh(i+vec3(0,0,1)),mh(i+vec3(1,0,1)),f.x),mix(mh(i+vec3(0,1,1)),mh(i+vec3(1,1,1)),f.x),f.y),f.z); }`)
-      .replace('#include <map_fragment>', (wand ? BRUCH : '#include <map_fragment>') + (name === 'quader' ? QUADER : '') + '\n{ float g=mn(vWp*0.35)*0.6+mn(vWp*1.3)*0.4; float s=mn(vec3(vWp.x*1.6,vWp.y*0.22,vWp.z*1.6)); diffuseColor.rgb*=(0.62+0.7*g)*mix(1.0,0.72,smoothstep(0.5,0.85,s)); diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(0.80,0.86,0.66),smoothstep(0.55,0.8,mn(vWp*0.22+7.0))*0.6); }');
+      .replace('#include <map_fragment>', (name === 'mauer' ? MAUER : wand ? BRUCH : '#include <map_fragment>') + (name === 'haus' ? ABGEPLATZT : '') + (name === 'quader' ? QUADER : '') + '\n{ float g=mn(vWp*0.35)*0.6+mn(vWp*1.3)*0.4; float s=mn(vec3(vWp.x*1.6,vWp.y*0.22,vWp.z*1.6)); diffuseColor.rgb*=(0.62+0.7*g)*mix(1.0,0.72,smoothstep(0.5,0.85,s)); diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(0.80,0.86,0.66),smoothstep(0.55,0.8,mn(vWp*0.22+7.0))*0.6); }');
   };
   if (wand || name === 'bretter') { const vor = m.onBeforeCompile; m.onBeforeCompile = (s) => { vor(s); s.fragmentShader = s.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = max( roughnessFactor, 0.86 ); // Verwittertes glaenzt nicht'); }; m.customProgramCacheKey = () => 'bretter1'; }
-  if (wand) { const k = name === 'quader' ? 'quader1' : 'wand1'; m.customProgramCacheKey = () => k; } m.normalScale.set(1.15, 1.15); m.userData.pbr = name; m.userData.sammel = [name, side, unit, metal].join(':'); mats.set(key, m); return m;
+  if (wand) { const k = { quader: 'quader1', haus: 'haus1', mauer: 'mauer1' }[name] || 'wand1'; m.customProgramCacheKey = () => k; } m.normalScale.set(1.15, 1.15); m.userData.pbr = name; m.userData.sammel = [name, side, unit, metal].join(':'); mats.set(key, m); return m;
 }
 // vUv2/vNormalMapUv kennt diese Fassung nicht: vUv gilt fuer alle Karten. Die Normale bleibt bei der ersten Abtastung, ihr Beitrag ist auf Entfernung klein.
 // Quaderlagen in Weltkoordinaten: Fugen und Tonwert je Stein, dazu Regenfahnen
@@ -43,6 +44,17 @@ const QUADER = `
         diffuseColor.rgb *= 1.0-0.35*smoothstep(0.55,0.85,mn(vec3(vWp.x*0.9,vWp.y*0.05,vWp.z*0.9))); }`;
 const BRUCH = `vec2 uB = vUv*0.731+vec2(0.37,0.19); float mB = smoothstep(0.42,0.58,mn(vWp*vec3(0.21,0.34,0.21)+3.0)*0.65+mn(vWp*0.9)*0.35);
       vec4 tA = texture2D(map,vUv), tB = texture2D(map,uB); diffuseColor *= mix(tA,tB,mB);`;
+// Bruchsteinmauer: Fugen aufgehellt, jeder Fleck mit eigenem Ton, helle Einzelsteine gedaempft (sie verraten das Raster), dazwischen Flickstellen aus Schichtmauerwerk
+const MAUER = `vec4 tA = texture2D(map,vUv), tB = texture2D(tZweit,vUv*0.722); float lA = dot(tA.rgb,vec3(0.3,0.59,0.11)); float lB = dot(tB.rgb,vec3(0.3,0.59,0.11)); tB.rgb *= min(1.0,0.34/max(lB,0.01));
+      tA.rgb = mix(tA.rgb, vec3(0.200,0.180,0.150), (1.0-smoothstep(0.10,0.26,lA))*0.62); tA.rgb *= mix(vec3(0.70,0.66,0.60),vec3(1.0,0.96,0.88),mn(vWp*vec3(1.9,2.6,1.9)+11.0));
+      float mB = smoothstep(0.50,0.60,mn(vWp*vec3(0.23,0.36,0.23)+3.0)*0.72+mn(vWp*1.7)*0.28); diffuseColor *= mix(tA,tB*vec4(1.0,0.97,0.92,1.0),mB);`;
+// Buergerhaus: Putz blaettert fleckweise ab, darunter Mauerwerk mit dunkler Bruchkante
+const ABGEPLATZT = `
+      { float ab = mn(vWp*vec3(0.42,0.55,0.42)+21.0)*0.66+mn(vWp*2.3+5.0)*0.24+mn(vWp*7.0)*0.10, f = smoothstep(0.635,0.650,ab), k = smoothstep(0.605,0.640,ab)*(1.0-f); vec3 st = texture2D(tZweit,vUv*1.143).rgb; float g = dot(diffuseColor.rgb,vec3(0.3,0.59,0.11));
+        diffuseColor.rgb = mix(diffuseColor.rgb, st*mix(0.62,0.95,smoothstep(0.650,0.70,ab)), f); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(g*1.25+0.03), k*0.45); }`;
+/** Aussenwand eines Hauses: fest aus der Bauteilfarbe, damit Mauerhaeuser einer Strasse verschieden aussehen */
+const HAUSMAUER = { 0x5c5248: 'burg', 0x544a42: 'bruch' };
+export const wandMat = (c) => { const n = setFor(c); return pbr(n === 'putz' ? 'haus' : n === 'mauer' && HAUSMAUER[c] || n, c); };
 // Materialwahl nach Bauteilfarbe (gleiche Heuristik wie die frueheren Platzhalter): Brauntoene Holz, helle Toene Putz, sonst Mauerwerk
 export function setFor(color, role) {
   if (role === 'roof') { const r = (color >> 16) & 255, b = color & 255; return r > b + 14 && r > 0x44 ? 'ziegel' : 'schiefer'; }
