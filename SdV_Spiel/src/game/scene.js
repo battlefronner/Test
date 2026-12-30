@@ -8,7 +8,7 @@ import { wegrand } from './wegrand.js';
 import { hallen } from './hallen.js';
 import { pbr, setFor } from './material.js';
 import { EISEN, Satz, Einrichtung, hausDeko, zinnen, marktstand, zelt, FENSTER, FENSTER_INNEN, wehr, ruinenwand, kessel, amboss, esse, zelle, grabstein, fels } from './bau.js';
-import { hoehenfeld, gelaende, weg, wegfleck, wegMaterial, wasser, tanne, tannenkarten, kahl, nadelMaterial, rindenMaterial, grasMaterial, grasBueschel, laub, laubMaterial, krautMaterial, krautKarten, acker, waldDichte, waldAt, holzKarten, holzMaterial } from './natur.js';
+import { hoehenfeld, gelaende, weg, wegfleck, wegMaterial, wasser, tanne, tannenkarten, kahl, nadelMaterial, rindenMaterial, grasMaterial, grasBueschel, laub, laubMaterial, krautMaterial, krautKarten, acker, ackerboden, tuempelMat, waldDichte, waldAt, holzKarten, holzMaterial } from './natur.js';
 import { Stadt, schiff } from './stadt.js';
 import { gruende, hausKoerper, trittHoehe } from './wohnung.js';
 import { MASSE, moebliere } from './moebel.js';
@@ -155,9 +155,9 @@ export class WorldScene {
   }
 
   // Instanzen in 500-m-Bloecke teilen, damit Kamera und Schattenlicht ganze Bloecke verwerfen; ab 1300 m ausgeblendet (updateChunks)
-  chunked(geo, m, list, place, shadow = true) {
+  chunked(geo, m, list, place, shadow = true, feld = 500) {
     const cells = new Map(), o = new THREE.Object3D(), v = new THREE.Vector3();
-    for (const e of list) { const k = Math.floor(e[0] / 500) + ':' + Math.floor(e[1] / 500); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(e); }
+    for (const e of list) { const k = Math.floor(e[0] / feld) + ':' + Math.floor(e[1] / feld); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(e); }
     for (const c of cells.values()) {
       const g = geo.clone(), im = new THREE.InstancedMesh(g, m, c.length), box = new THREE.Box3();
       c.forEach((e, i) => { place(o, e); o.updateMatrix(); im.setMatrixAt(i, o.matrix); box.expandByPoint(v.copy(o.position)); });
@@ -194,7 +194,7 @@ export class WorldScene {
     for (const c of cross) if (Math.hypot(c[0] - wg.x_m, c[1] - wg.y_m) > 20) for (const s of [-1, 1]) { const seg = P.findIndex((p, i) => { const q = P[(i + 1) % P.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]); return Math.abs((q[0] - p[0]) * (c[1] - p[1]) - (q[1] - p[1]) * (c[0] - p[0])) / l < 1; }), p = P[seg], q = P[(seg + 1) % P.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]); towers.push([c[0] + (q[0] - p[0]) / l * 6.5 * s, c[1] + (q[1] - p[1]) / l * 6.5 * s]); }
     const inst = (list, w, h, d, color) => {
       const m = mat(color, 0.92, 'burg'), z = new Satz(); z.box(m, w, h + 1.5, d, 0, -0.75, 0); if (w > 6) for (const q of [0, 1]) zinnen(z, m, w, d, h / 2, !!q); else { zinnen(z, m, w, d, h / 2, true); wehr(z, m, w, d, h, true, -h / 2 + 0.4, 2.5); }
-      this.chunked(z.bauen()[0][1], m, list, (o, [x, y, yaw = 0, sx = w]) => { o.position.copy(toV(x, y, this.T.height(x, y) + h / 2 - 0.4)); o.rotation.set(0, yaw, 0); o.scale.set(sx / w, 1, 1); });
+      this.chunked(z.bauen()[0][1], m, list, (o, [x, y, yaw = 0, sx = w]) => { o.position.copy(toV(x, y, this.T.height(x, y) + h / 2 - 0.4)); o.rotation.set(0, yaw, 0); o.scale.set(sx / w, 1, 1); }, true, 160); /* Mauer mit vielen Zinnen: kleine Bloecke, damit der Teil hinter der Kamera entfaellt */
       list.forEach(([x, y, yaw = 0, sx = w]) => { const g0 = this.T.height(x, y);
         const ex = Math.abs(Math.cos(yaw)) * sx / 2 + Math.abs(Math.sin(yaw)) * d / 2, ey = Math.abs(Math.sin(yaw)) * sx / 2 + Math.abs(Math.cos(yaw)) * d / 2; this.colliders.push({ minX: x - ex, maxX: x + ex, minY: y - ey, maxY: y + ey, bottom: g0 - 1, top: g0 + h - 0.4 }); });
     };
@@ -283,7 +283,7 @@ export class WorldScene {
     const o = this._go || (this._go = new THREE.Object3D()), R = this.grasWeite || 34, F = this._gf || (this._gf = new THREE.Color());
     const lage = (M, st, von, bis, gr, ein) => { let n = 0; const max = M.instanceMatrix.count;
       for (let i = Math.floor((px - bis) / st); i <= (px + bis) / st && n < max; i++) for (let j = Math.floor((py - bis) / st); j <= (py + bis) / st && n < max; j++) {
-        const h = Math.abs(Math.sin(i * 127.1 + j * 311.7) * 43758.5453) % 1; if (h > 0.9) continue; const x = i * st + h * st, y = j * st + (h * 7.3 % 1) * st, d = Math.hypot(x - px, y - py), w = Math.sin(x * 0.11) + Math.sin(y * 0.13 + x * 0.05);
+        const h = Math.abs(Math.sin(i * 127.1 + j * 311.7) * 43758.5453) % 1; if (h > 0.9) continue; const h2 = Math.abs(Math.sin(i * 269.5 + j * 183.3) * 24634.6345) % 1, h3 = Math.abs(Math.sin(i * 113.5 + j * 271.9) * 31415.9265) % 1, x = (i + h2) * st, y = (j + h3) * st, d = Math.hypot(x - px, y - py), w = Math.sin(x * 0.11) + Math.sin(y * 0.13 + x * 0.05);
         if (d > bis || d < von || w + h * 1.6 < -1.15) continue; const wd = waldAt(x, y); if ((h * 31.7 % 1) < wd * 0.95 - 0.05 || !this.grasOrt(x, y)) continue; const k = Math.min(1, (bis - d) / ein) * (von ? Math.min(1, (d - von) / 5 + 0.25) : 1), hoch = (0.75 + 0.35 * Math.max(-0.6, Math.min(1, w * 0.6))) * Math.min(1, 0.5 + (w + h * 1.6 + 1.15) * 0.6) * (1 - wd * 0.5); /* zum Rand der Flaeche hin niedriger */
         o.position.copy(toV(x, y, this.T.height(x, y) - 0.03)); o.rotation.set(0, h * 40, 0); o.scale.set((0.8 + h * 0.5) * gr, (0.6 + h * 0.7) * hoch * k * (von ? 1.05 : 1), (0.8 + h * 0.5) * gr); o.updateMatrix(); M.setMatrixAt(n, o.matrix);
         const t = 0.5 + 0.5 * Math.sin(x * 0.045 + 2) * Math.sin(y * 0.052); F.setRGB(0.85 + t * 0.55, 0.9 + t * 0.25, 0.85 + t * 0.2).multiplyScalar(1 - Math.min(0.5, wd * 0.8)); M.setColorAt(n++, F);
@@ -295,7 +295,7 @@ export class WorldScene {
       const k = Math.min(1, (bis - d) / 10) * (0.7 + (h * 3.1 % 1) * 0.6); o.position.copy(toV(x, y, this.T.height(x, y) - 0.03)); o.rotation.set(0, h * 40, 0); o.scale.set(k, k, k); o.updateMatrix(); M.setMatrixAt(M.count, o.matrix); F.setScalar((art ? 0.62 : 0.4) + (h * 13.7 % 1) * 0.3); M.setColorAt(M.count++, F);
     }
     for (const m of kr) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; } };
-    this._gq = [() => lage(this.grass, 0.42, 0, R, 0.85, 7), () => lage(this.grasFern, 1.5, R - 8, R * 2.6, 1.6, 18), kraut, () => this.holzLage(px, py, R * 3)]; if (sofort) while (this._gq.length) this._gq.shift()(); else this._gq.shift()();
+    this._gq = [() => lage(this.grass, 0.42, 0, R, 1.0, 7), () => lage(this.grasFern, 1.5, R - 8, R * 2.6, 1.6, 18), kraut, () => this.holzLage(px, py, R * 3)]; if (sofort) while (this._gq.length) this._gq.shift()(); else this._gq.shift()();
   }
 
   /** Unterholz: Farn und Ranken im Bestand, Buschwerk am Waldsaum und in einzelnen Gruppen auf der Wiese */
@@ -314,7 +314,7 @@ export class WorldScene {
   /** Bestelltes Feld b x l: art 0 reifes Korn, 1 Blattgemuese, 2 gepfluegt mit Unkraut. Begehbar */
   feld(g, x, y, b, l, art) {
     this.felder.push([x, y, b / 2, l / 2]);
-    const h0 = this.T.height(x, y), m = new THREE.Mesh(acker(b, l, (dx, dz) => this.T.height(x + dx, y - dz) - h0), pbr('acker', 0x33271c)); m.position.set(x - g.userData.x, h0, g.userData.y - y); m.receiveShadow = true; g.add(m);
+    const h0 = this.T.height(x, y), m = new THREE.Mesh(acker(b, l, (dx, dz) => this.T.height(x + dx, y - dz) - h0), ackerboden()); m.position.set(x - g.userData.x, h0, g.userData.y - y); m.receiveShadow = true; g.add(m);
     let s = 7 + Math.round(x * 3 + y); const R = () => ((s = (s * 16807) % 2147483647) / 2147483647), o = new THREE.Object3D(), F = new THREE.Color(), L = [];
     const reihen = Math.floor((b - 1) / 0.76), dicht = [0.42, 0.62, 2.6][art]; for (let i = 0; i <= reihen; i++) for (let z = -l / 2 + 0.8; z < l / 2 - 0.8; z += dicht) { if (R() < [0.06, 0.14, 0.45][art]) continue; L.push([(i - reihen / 2) * 0.76 + (R() - 0.5) * 0.16, z + (R() - 0.5) * 0.2]); }
     const im = new THREE.InstancedMesh(krautKarten(art === 1 ? 3 : 2, art === 1 ? 0.62 : 0.95, art === 0 ? 1.05 : 0.5), krautMaterial(), L.length); L.forEach(([dx, dz], i) => { const k = 0.8 + R() * 0.4; o.position.copy(toV(x + dx, y - dz, this.T.height(x + dx, y - dz) + 0.08)); o.rotation.set(0, R() * 6.28, 0); o.scale.set(k, k, k); o.updateMatrix(); im.setMatrixAt(i, o.matrix); const t = 0.85 + R() * 0.3; if (art === 0) F.setRGB(t * 0.86, t * 0.84, t * 0.8); else F.setRGB(t * 0.8, t * 0.78, t * 0.7); im.setColorAt(i, F); });
@@ -482,6 +482,12 @@ export class WorldScene {
       s.uebernehme(z, px, g0, pz); });
     this.colliders.push({ minX: x - r, maxX: x + r, minY: y - r, maxY: y + r, bottom: g0, top: g0 + h });
   }
+  /** Moortuempel: dunkles, ruhiges Wasser mit ausgefranstem, schlammigem Rand, am Ufer Riedgras */
+  tuempel(g, x, y, r, i) {
+    this.satz(g, x, y, (s, px, pz) => s.add(new THREE.CircleGeometry(r, 36), tuempelMat(), px, this.T.height(x, y) + 0.06, pz, -Math.PI / 2)); let z = 91 + i * 137; const R = () => ((z = (z * 16807) % 2147483647) / 2147483647), n = 26, o = new THREE.Object3D(), im = new THREE.InstancedMesh(krautKarten(2, 0.9, 1.35), krautMaterial(), n), F = new THREE.Color();
+    for (let k = 0; k < n; k++) { const a = Math.floor(k / 4) * 0.97 + R() * 0.5, d = r * (0.72 + R() * 0.3), qx = x + Math.cos(a) * d, qy = y + Math.sin(a) * d, m = this.grasOrt && !this.grasOrt(qx, qy) ? 0 : 0.7 + R() * 0.6; o.position.set(qx - g.userData.x, this.T.height(qx, qy), g.userData.y - qy); o.rotation.set(0, R() * 6.28, 0); o.scale.setScalar(m); o.updateMatrix(); im.setMatrixAt(k, o.matrix); im.setColorAt(k, F.setRGB(0.46 + R() * 0.14, 0.52, 0.42)); }
+    im.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(x - g.userData.x, this.T.height(x, y), g.userData.y - y), r + 2); im.receiveShadow = true; g.add(im);
+  }
   disc(g, x, y, r, color, lift = 0.05) {
     this.satz(g, x, y, (s, px, pz) => s.add(new THREE.CircleGeometry(r, 28), mat(color, 0.28, 'plain'), px, this.T.height(x, y) + lift, pz, -Math.PI / 2));
   }
@@ -574,7 +580,7 @@ export class WorldScene {
       }
       case 'wood': case 'marsh': case 'north_pass': case 'south_hills': {
         this.trees(g, x, y, l.id === 'wood' ? 170 : l.id === 'marsh' ? 18 : 10, l.id === 'wood' ? 210 : 80, l.id.length);
-        if (l.id === 'marsh') for (let i = 0; i < 6; i++) this.disc(g, x - 30 + i * 12, y + ((i * 17) % 30) - 15, 4 + (i % 3), 0x2a3428, 0.08);
+        if (l.id === 'marsh') for (let i = 0; i < 6; i++) this.tuempel(g, x - 30 + i * 12, y + ((i * 17) % 30) - 15, 4.6 + (i % 3), i);
         if (l.id !== 'wood' && l.id !== 'marsh') for (let i = 0; i < 8; i++) this.felsblock(g, x - 30 + i * 9, y + ((i * 13) % 20) - 10, 3 + (i % 3), 3, 1.5 + (i % 3), i);
         return true;
       }

@@ -90,7 +90,7 @@ export function bodenMaterial() {
         float matsch = clamp(smoothstep(0.55,0.72, n2(w*0.075+31.0)*0.7 + b*0.3), 0.0, 1.0);
         float pfl = stadt * smoothstep(0.40,0.56, n2(w*0.041+5.0)*0.55+b*0.33+c*0.12); float dreh = smoothstep(0.47,0.53, n2(w*0.024+17.0)+(b-0.5)*0.06); gD = dreh; // Pflaster liegt in Feldern mit wechselnder Richtung, dazwischen festgetretener Lehm
         float lehm = stadt*(1.0-pfl); matsch *= 1.0-forst*0.75; matsch = max(matsch, stadt*(1.0-pfl));
-        vec4 g = mix(texture2D(map, w/3.1), texture2D(map, w.yx/11.3), 0.4); g.rgb *= mix(vec3(0.21,0.27,0.13), vec3(0.42,0.38,0.22), a)*(1.0 - vErde.y*vec3(-0.15,0.06,0.3));
+        vec4 g = mix(texture2D(map, w/3.1), texture2D(map, w.yx/11.3), 0.4); g.rgb *= mix(vec3(0.21,0.27,0.13), vec3(0.33,0.34,0.17), a)*(1.0 - vErde.y*vec3(-0.15,0.06,0.3));
         { float hang = smoothstep(70.0,200.0,vW.y+(b-0.5)*40.0)*(1.0-stadt), hd = smoothstep(0.42,0.66, n2(w*0.0071+3.0)*0.55+a*0.30+b*0.15); g.rgb = mix(g.rgb, mix(vec3(dot(g.rgb,vec3(0.33))),g.rgb,0.62)*mix(vec3(0.86,0.84,0.78),vec3(0.60,0.47,0.38),hd), hang); } // Bergwiesen: kurzes, fahles Gras und braune Heide
         g = mix(g, mix(texture2D(tL, w/2.7),texture2D(tL, w.yx/7.9),0.35)*vec4(vec3(mix(0.9,0.76,forst)),1.0), wald*0.88); g.rgb = mix(g.rgb, g.rgb*vec3(0.62,0.80,0.40), forst*smoothstep(0.45,0.75,n2(w*0.55+21.0))*0.85); g.rgb *= 1.0-0.30*forst*smoothstep(0.4,0.7,n2(w*0.23+61.0));
         g = mix(g, mix(texture2D(tS, w/3.2), texture2D(tS, w.yx/9.0), 0.35)*1.15, matsch*0.92);
@@ -103,7 +103,7 @@ export function bodenMaterial() {
         { float schnee = smoothstep(395.0,470.0, vW.y+(a-0.5)*60.0+(b-0.5)*24.0)*(1.0-smoothstep(0.16,0.42,vHang+(b-0.5)*0.10)); g.rgb = mix(g.rgb, vec3(0.60,0.64,0.70)*(0.94+0.08*b), schnee); gS = schnee; }
         g.rgb *= 0.82 + 0.36*n2(w*0.013); g.rgb *= (1.0-0.55*pf)*(1.0-0.38*pr*(1.0-pf)); gG = vec4(matsch,pfl,fels,wald); gN = c; g.rgb *= 1.0 - 0.32*uNass; diffuseColor *= g;`)
       .replace('#include <normal_fragment_maps>', `
-        vec3 mN = mix(texture2D(normalMap, vW.xz/3.1).xyz, texture2D(nS, vW.xz/3.2).xyz, gG.x); mN = mix(mN, mix(texture2D(nP, vW.xz/1.9).xyz, texture2D(nP, vW.zx/2.05).yxz, gD), gG.y); mN = mix(mN, texture2D(nF, vW.xz/6.0).xyz, gG.z*0.9); mN = mN*2.0-1.0; mN.xy *= (1.25+gG.z*0.9)*(1.0-0.94*pf)*(1.0-0.7*gS);
+        vec3 mN = mix(texture2D(normalMap, vW.xz/3.1).xyz, texture2D(nS, vW.xz/3.2).xyz, gG.x); mN = mix(mN, mix(texture2D(nP, vW.xz/1.9).xyz, texture2D(nP, vW.zx/2.05).yxz, gD), gG.y); mN = mix(mN, texture2D(nF, vW.xz/6.0).xyz, gG.z*0.9); mN = mN*2.0-1.0; mN.xy *= (1.25+gG.z*0.9)*mix(0.45,1.0,max(max(gG.x,gG.y),max(gG.z,gG.w)))*(1.0-0.94*pf)*(1.0-0.7*gS);
         normal = perturbNormal2Arb(-vViewPosition, normal, mN, faceDirection);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.97, 0.86, gG.y); roughnessFactor = mix(roughnessFactor, mix(0.42,0.24,smoothstep(0.45,0.7,gN)*max(gG.x,gG.y)), uNass*max(gG.x,gG.y*0.8)); roughnessFactor = mix(roughnessFactor, 0.16, pf);')
       .replace('#include <output_fragment>', '#ifdef USE_FOG\n{ float fr = 0.04+0.96*pow(1.0-clamp(dot(normalize(vViewPosition),normal),0.0,1.0),4.6); outgoingLight = mix(outgoingLight, fogColor*vec3(0.98,0.93,0.86), pf*fr*0.8); }\n#endif\n#include <output_fragment>')
@@ -249,9 +249,18 @@ export function krautKarten(art, breite = 0.8, hoehe = 0.85) {
   const g = grasBueschel(2, breite, hoehe), u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setX(i, (art + 0.01 + u.getX(i) * 0.98) / 4); return g;
 }
 /** Acker: gewoelbte Furchen laengs z auf unebenem Boden; hoehe(x, z) liefert die Bodenhoehe relativ zur Mitte */
+/** Gepfluegte Erde, dunkler als die Aufnahme; liegt knapp ueber der Wiese und gewinnt gegen sie */
+let ackerM = null; export function ackerboden() { if (ackerM) return ackerM; const v = pbr('acker', 0x33271c); ackerM = v.clone(); ackerM.onBeforeCompile = v.onBeforeCompile; ackerM.customProgramCacheKey = v.customProgramCacheKey; ackerM.color.setRGB(0.50, 0.42, 0.35); ackerM.polygonOffset = true; ackerM.polygonOffsetFactor = -2; ackerM.polygonOffsetUnits = -4; return ackerM; }
+let tuempelM = null; export function tuempelMat() {
+  if (tuempelM) return tuempelM; const m = tuempelM = new THREE.MeshStandardMaterial({ color: 0x11130c, roughness: 0.14, metalness: 0, transparent: true, depthWrite: false, envMapIntensity: 0.32, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }); m.userData.sammel = 'tuempel';
+  m.onBeforeCompile = (s) => { s.uniforms.uT = ZEIT; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vTp; varying vec2 vTu;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTp=(modelMatrix*vec4(position,1.0)).xyz; vTu=uv;').replace('#include <uv_vertex>', '#include <uv_vertex>');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uT; varying vec3 vTp; varying vec2 vTu;\n' + NOISE).replace('#include <map_fragment>', 'float rd=length(vTu-0.5)*2.0, zn=n2(vTp.xz*0.55)*0.6+n2(vTp.xz*2.1)*0.28+n2(vTp.xz*7.0)*0.12, tief=1.0-smoothstep(0.52,0.98,rd+(zn-0.5)*0.85); float grn=smoothstep(0.55,0.68,n2(vTp.xz*1.3+9.0)*0.6+n2(vTp.xz*6.0)*0.4)*(1.0-smoothstep(0.35,0.9,tief)); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.055,0.075,0.018),grn); diffuseColor.a=smoothstep(0.02,0.30,tief)*mix(0.86,0.97,tief);')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(roughness,0.85,grn);').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n{ vec2 q=vTp.xz*2.2+vec2(uT*0.12,uT*0.09); normal=normalize(normal+(viewMatrix*vec4(n2(q)-0.5,0.0,n2(q+17.0)-0.5,0.0)).xyz*0.05); }'); };
+  m.customProgramCacheKey = () => 'tuempel1'; return m;
+}
 export function acker(b, l, hoehe) {
   const nx = Math.round(b / 0.19), nz = Math.round(l / 1.5), P = [], U = [], I = [];
-  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const x = (i / nx - 0.5) * b, z = (j / nz - 0.5) * l, rand = Math.min(1, (b / 2 - Math.abs(x)) / 0.5, (l / 2 - Math.abs(z)) / 0.8), v = vnoise(x * 1.7 + 50, z * 1.3 + 50); P.push(x + (v - 0.5) * 0.1, hoehe(x, z) - 0.06 + rand * (0.1 + 0.1 * Math.cos(x / 0.76 * 6.283) + (v - 0.5) * 0.07), z + (rand <= 0 ? (vnoise(x * 0.8, z * 0.8) - 0.5) * 0.9 : 0)); U.push(x / 2.4, z / 2.4); }
+  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const x = (i / nx - 0.5) * b, z = (j / nz - 0.5) * l, rand = Math.min(1, (b / 2 - Math.abs(x)) / 0.5, (l / 2 - Math.abs(z)) / 0.8), v = vnoise(x * 1.7 + 50, z * 1.3 + 50); P.push(x + (v - 0.5) * 0.1, hoehe(x, z) - 0.06 + rand * (0.145 + 0.06 * Math.cos(x / 0.76 * 6.283) + (v - 0.5) * 0.035), z + (rand <= 0 ? (vnoise(x * 0.8, z * 0.8) - 0.5) * 0.9 : 0)); U.push(x / 2.4, z / 2.4); }
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i, c = a + nx + 1; I.push(a, c, a + 1, c, c + 1, a + 1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); g.computeVertexNormals(); return g;
 }

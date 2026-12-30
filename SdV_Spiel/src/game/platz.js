@@ -11,8 +11,8 @@ const rund = (g, r, h) => { if (r > 0.3) { const u = g.attributes.uv; for (let i
 const zyl = (a, b, h, n = 10) => (G[[a, b, h, n]] = G[[a, b, h, n]] || rund(new THREE.CylinderGeometry(a, b, h, n), Math.max(a, b), h)), kugel = () => (G.k = G.k || new THREE.SphereGeometry(1, 10, 7)), sack = () => (G.s = G.s || sackForm()), ring = () => (G.r = G.r || new THREE.TorusGeometry(0.5, 0.045, 6, 18));
 /** Gefuellter Sack: Bauch sackt durch, unter der Schnur laufen Falten zusammen, der Zipfel oben steht unregelmaessig ab */
 const sackForm = () => {
-  const n = 18, g = new THREE.LatheGeometry([[0.001, 0], [0.19, 0], [0.255, 0.05], [0.285, 0.15], [0.275, 0.29], [0.235, 0.42], [0.165, 0.52], [0.085, 0.585], [0.052, 0.615], [0.075, 0.655], [0.115, 0.71], [0.06, 0.695], [0.001, 0.66]].map(([r, y]) => new THREE.Vector2(r, y)), n), p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), a = Math.atan2(x, z), oben = Math.max(0, (y - 0.3) / 0.3), f = 1 + 0.045 * Math.sin(a * 2 + 0.7 + y * 5) + 0.03 * Math.sin(a * 3 - y * 9) + Math.min(1, oben) * 0.10 * Math.sin(a * 6 + y * 3); p.setXYZ(i, x * f, y + (y > 0.64 ? 0.035 * Math.sin(a * 3 + 1) : 0) - (y > 0.02 && y < 0.5 ? 0.012 * Math.sin(a * 2) : 0), z * f); }
+  const n = 10, g = new THREE.LatheGeometry([[0.20, 0], [0.285, 0.12], [0.265, 0.34], [0.165, 0.52], [0.056, 0.62], [0.115, 0.71]].map(([r, y]) => new THREE.Vector2(r, y)), n), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), a = Math.atan2(x, z), oben = Math.max(0, (y - 0.3) / 0.3), f = 1 + 0.045 * Math.sin(a * 2 + 0.7 + y * 5) + 0.03 * Math.sin(a * 3 - y * 9) + Math.min(1, oben) * 0.10 * Math.sin(a * 4 + y * 3); p.setXYZ(i, x * f, y + (y > 0.64 ? 0.035 * Math.sin(a * 3 + 1) : 0) - (y > 0.02 && y < 0.5 ? 0.012 * Math.sin(a * 2) : 0), z * f); }
   g.computeVertexNormals(); const N = g.attributes.normal, k = p.count / (n + 1); for (let j = 0; j < k; j++) { const b = n * k + j, v = new THREE.Vector3(N.getX(j) + N.getX(b), N.getY(j) + N.getY(b), N.getZ(j) + N.getZ(b)).normalize(); N.setXYZ(j, v.x, v.y, v.z); N.setXYZ(b, v.x, v.y, v.z); } // Naht der Drehform schliessen
   return g;
 };
@@ -20,7 +20,7 @@ const sackForm = () => {
 let LEINEN = null; const leinen = () => {
   if (LEINEN) return LEINEN; const c = document.createElement('canvas'), S = 256; c.width = c.height = S; const g = c.getContext('2d'), b = g.createImageData(S, S), n = 64; let q = 11; const R = () => ((q = (q * 16807) % 2147483647) / 2147483647), ke = Array.from({ length: n }, () => 0.78 + R() * 0.3), sc = Array.from({ length: n }, () => 0.78 + R() * 0.3);
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const i = Math.floor(x / 4), j = Math.floor(y / 4), u = Math.sin((x % 4 + 0.5) / 4 * Math.PI), v = Math.sin((y % 4 + 0.5) / 4 * Math.PI), auf = (i + j) % 2, h = (auf ? u * ke[i] : v * sc[j]) * (0.62 + 0.38 * (auf ? v : u)), f = 1 + 0.10 * Math.sin(x / S * 6.283 + Math.sin(y / S * 6.283) * 2) + 0.07 * Math.sin(y / S * 12.566 + 1), w = (0.30 + 0.70 * h) * f * (0.94 + R() * 0.12), o = (y * S + x) * 4; b.data[o] = 146 * w; b.data[o + 1] = 120 * w; b.data[o + 2] = 82 * w; b.data[o + 3] = 255; }
-  g.putImageData(b, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(4, 2); t.anisotropy = 8; t.encoding = THREE.sRGBEncoding; return (LEINEN = new THREE.MeshStandardMaterial({ map: t, roughness: 1, bumpMap: t, bumpScale: 0.004, color: 0xb8b0a4 }));
+  g.putImageData(b, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(4, 2); t.anisotropy = 8; t.encoding = THREE.sRGBEncoding; return (LEINEN = new THREE.MeshStandardMaterial({ map: t, roughness: 1, bumpMap: t, bumpScale: 0.004, color: 0xb8b0a4, side: THREE.DoubleSide }));
 };
 /** Strohoberflaeche: Halme auf dunklem Grund, einmal erzeugt */
 let STROH = null; const stroh = () => {
