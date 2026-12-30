@@ -17,7 +17,8 @@ async function cellImage(name, buf) {
   for (let i = 0; i < data.length; i += info.channels) {
     let [r, g, b] = [data[i], data[i + 1], data[i + 2]]; const l = 0.35 * r + 0.5 * g + 0.15 * b;
     if (name === 'MI_Ranger') { if (g > r * 1.12 && g > b * 1.05) { const v = Math.min(215, 95 + l * 0.95); r = g = b = v; } else { r = l + (r - l) * 0.55; g = l + (g - l) * 0.55; b = l + (b - l) * 0.55; } }
-    else if (name === 'MI_Peasant') { if (l > 118 || (b > g * 1.02 && l > 30)) { const v = Math.min(205, l > 118 ? l * 0.95 : 60 + l * 1.4); r = g = b = v; } else { r = 8 + l + (r - l) * 0.6; g = 8 + l + (g - l) * 0.6; b = 8 + l + (b - l) * 0.6; } }
+    else if (name === 'MI_Peasant') { const gl = (v, a, e) => { const q = Math.max(0, Math.min(1, (v - a) / (e - a))); return q * q * (3 - 2 * q); }, mx = Math.max(r, g, b, 1), tuch = gl(l, 58, 88) * (1 - gl((mx - Math.min(r, g, b)) / mx, 0.42, 0.54)); // Leinen samt schattierter Borte weich trennen, sonst fransen die Kanten aus
+      if (b > g * 1.02 && l > 30 && l < 118) { const v = Math.min(205, 60 + l * 1.4); r = g = b = v; } else if (tuch > 0) { const v = Math.min(205, l * 0.95), u = [r, g, b].map((x) => 8 + l + (x - l) * 0.6); [r, g, b] = u.map((x) => x + (v - x) * tuch); } else { r = 8 + l + (r - l) * 0.6; g = 8 + l + (g - l) * 0.6; b = 8 + l + (b - l) * 0.6; } }
     else if (zone(name) === 1) { r = l + (r - l) * 0.62; g = l + (g - l) * 0.62; b = l + (b - l) * 0.62; }
     else if (name === 'MI_Eyes') { r = l + (r - l) * 0.5; g = l + (g - l) * 0.5; b = l + (b - l) * 0.5; }
     data[i] = r; data[i + 1] = g; data[i + 2] = b;
@@ -118,5 +119,12 @@ for (const [lib, map] of Object.entries(CLIPS)) {
   }
 }
 fs.writeFileSync(path.join(out, 'figuren.bin'), Buffer.concat(bufs)); fs.writeFileSync(path.join(out, 'figuren.json'), JSON.stringify(meta));
-await sharp({ create: { width: 2048, height: 2048, channels: 3, background: '#808080' } }).composite([...atlasImg].map(([n, input]) => ({ input, left: CELL[n][0], top: CELL[n][1] }))).jpeg({ quality: 84, chromaSubsampling: '4:4:4' }).toFile(path.join(out, 'atlas.jpg'));
+const roh = await sharp({ create: { width: 2048, height: 2048, channels: 3, background: '#808080' } }).composite([...atlasImg].map(([n, input]) => ({ input, left: CELL[n][0], top: CELL[n][1] }))).removeAlpha().raw().toBuffer();
+// Kachelraender auffuellen: nur Bildpunkte, die sicher in einem Dreieck liegen, gelten; alles andere uebernimmt die naechste gueltige Farbe. Sonst scheint der Rand als Naht durch
+{ const G = 2048, innen = new Uint8Array(G * G), alle = Buffer.concat(bufs); for (const t of Object.values(meta.teile)) { const uv = new Uint16Array(alle.buffer.slice(alle.byteOffset + t.uv[0], alle.byteOffset + t.uv[0] + t.uv[1] * 2)), I = new Uint16Array(alle.buffer.slice(alle.byteOffset + t.idx[0], alle.byteOffset + t.idx[0] + t.idx[1] * 2));
+    for (let i = 0; i < I.length; i += 3) { const P = [0, 1, 2].map((k) => [uv[I[i + k] * 2] / 65535 * G - 0.5, uv[I[i + k] * 2 + 1] / 65535 * G - 0.5]), F = (P[1][0] - P[0][0]) * (P[2][1] - P[0][1]) - (P[1][1] - P[0][1]) * (P[2][0] - P[0][0]); if (Math.abs(F) < 1e-6) continue; const x0 = Math.max(0, Math.ceil(Math.min(...P.map((p) => p[0])))), x1 = Math.min(G - 1, Math.floor(Math.max(...P.map((p) => p[0])))), y0 = Math.max(0, Math.ceil(Math.min(...P.map((p) => p[1])))), y1 = Math.min(G - 1, Math.floor(Math.max(...P.map((p) => p[1]))));
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { let ok = true; for (let k = 0; k < 3 && ok; k++) { const a = P[k], b = P[(k + 1) % 3]; if (((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) * Math.sign(F) < -1e-6) ok = false; } if (ok) innen[y * G + x] = 1; } } }
+  let kern = innen.slice(); for (let r = 0; r < 2; r++) { const k2 = kern.slice(); for (let i = G; i < G * (G - 1); i++) if (kern[i] && !(kern[i - 1] && kern[i + 1] && kern[i - G] && kern[i + G])) k2[i] = 0; kern = k2; } // zwei Bildpunkte Rand gelten als verfaelscht
+  for (let r = 0; r < 14; r++) { const k2 = kern.slice(); for (let i = G; i < G * (G - 1); i++) { if (kern[i]) continue; let n = 0, s = [0, 0, 0]; for (const o of [-1, 1, -G, G, -G - 1, -G + 1, G - 1, G + 1]) if (kern[i + o]) { n++; for (let c = 0; c < 3; c++) s[c] += roh[(i + o) * 3 + c]; } if (n) { for (let c = 0; c < 3; c++) roh[i * 3 + c] = s[c] / n; k2[i] = 1; } } kern = k2; }
+  await sharp(roh, { raw: { width: G, height: G, channels: 3 } }).jpeg({ quality: 86, chromaSubsampling: '4:4:4' }).toFile(path.join(out, 'atlas.jpg')); }
 console.log(Object.entries(meta.clips).map(([k, c]) => k + ' ' + c.dauer).join(', '), JSON.stringify(rigs.m.top), 'Becken', meta.animPelvis, rigs.m.rest[1][0], rigs.f.rest[1][0]);

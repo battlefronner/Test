@@ -110,12 +110,12 @@ function augenbild() {
   g.fillStyle = '#2a1408'; g.beginPath(); g.arc(X, Y, 45, 0, 7); g.fill(); for (let i = 0; i < 260; i++) { const a = R() * 6.283, d0 = 17 + R() * 6, d1 = 30 + R() * 12, l = 0.6 + R() * 0.6; g.strokeStyle = `rgba(${170 * l | 0},${98 * l | 0},${36 * l | 0},0.7)`; g.lineWidth = 1.1; g.beginPath(); g.moveTo(X + Math.cos(a) * d0, Y + Math.sin(a) * d0); g.lineTo(X + Math.cos(a) * d1, Y + Math.sin(a) * d1); g.stroke(); }
   g.fillStyle = '#060302'; g.beginPath(); g.arc(X, Y, 18, 0, 7); g.fill(); const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; return t;
 }
-/** Augapfel und Lider des Einzelauges in Ruhekoordinaten des Koerpernetzes; Hoehle, Brauenwulst und glatte Haut formt der Figuren-Shader (uAuge) */
-export function zyklopenauge(haut) {
-  if (!ZY) ZY = { kugel: new THREE.SphereGeometry(1, 24, 18), lid: new THREE.SphereGeometry(1, 24, 10, 0, 7, 0, 0.80), weiss: new THREE.MeshStandardMaterial({ map: augenbild(), color: 0x9a9088, roughness: 0.14 }) };
-  const g = new THREE.Group(), lm = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.30, 0.185, 0.115).multiply(new THREE.Color(haut)), roughness: 0.6 }), add = (geo, mat, x, y, z, q) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.scale.set(...q); g.add(o); return o; };
+/** Augapfel des Einzelauges in Ruhekoordinaten des Koerpernetzes; Hoehle, Brauenwulst und glatte Haut formt der Figuren-Shader (uAuge), die Lider lidring() in figuren.js */
+export function zyklopenauge() {
+  if (!ZY) ZY = { kugel: new THREE.SphereGeometry(1, 24, 18), weiss: new THREE.MeshStandardMaterial({ map: augenbild(), color: 0x9a9088, roughness: 0.14 }) };
+  const g = new THREE.Group(), add = (geo, mat, x, y, z, q) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.scale.set(...q); g.add(o); return o; };
   add(ZY.kugel, ZY.weiss, 0, 1.7, 0.082, [0.0235, 0.0225, 0.0235]);
-  add(ZY.lid, lm, 0, 1.7, 0.082, [0.0262, 0.0252, 0.0268]).rotation.x = 0.34; add(ZY.lid, lm, 0, 1.7, 0.082, [0.0256, 0.0246, 0.0256]).rotation.x = Math.PI - 0.22; return g;
+  return g;
 }
 
 // ---------------------------------------------------------------- Kriegsmaschinen (Konstrukteure): Blick +z, wie die Figuren
