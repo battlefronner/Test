@@ -1,4 +1,5 @@
 // Weltsimulation v17 (06_NPC, 07_WIRTSCHAFT, 08_KRIEG, 09_WELTJOURNAL). Deterministisch, ohne Darstellung.
+import { talent } from './herkunft.js';
 import { rand, randInt } from './rng.js';
 import { addEvent, learn, DAY, dayOf, hourOf, relKey } from './world.js';
 import { marketPrice, clamp } from './rules.js';
@@ -204,6 +205,7 @@ export function tradeQuote(D, W, loc, item, side) {
   const base = priceAt(D, W, loc, item), L = W.locations[loc], P = W.player;
   let markup = D.sim.economy.merchant_sell_multiplier - 1;
   if ((P.rep[L.controller] || 0) > 50) markup -= 0.05;
+  markup -= talent(P, 'feilscher', 0.05, 0);
   markup = Math.max(0.05, markup - (P.skills.trade - 5) * 0.001);
   return side === 'buy' ? Math.max(1, Math.round(base * (1 + markup))) : Math.max(1, Math.round(base * D.sim.economy.merchant_buy_multiplier));
 }

@@ -6,7 +6,7 @@ import { winkel } from '../core/kampftaktik.js';
 import { makeHumanoid, animate } from './actors.js';
 import { toV } from './scene.js';
 import { FIG, disposeFigure } from './figuren.js';
-import { herkunftVon } from '../core/herkunft.js';
+import { farbeVon, talent } from '../core/herkunft.js';
 import { ichKoerper } from './ichwaffe.js';
 import { makeSpieler, bewege, ichAnsicht } from './gestalt.js';
 import { makePferd } from './pferd.js';
@@ -39,7 +39,7 @@ export class Player {
 
   figur(weapon) {
     const P = this.W.player, berserk = P.transformed === 'blood_berserker';
-    if (FIG.ready) return makeSpieler({ armor: berserk ? 'light' : P.armor, weapon: weapon === 'fists' && !berserk ? P.weapon : weapon, shield: P.shield, berserk, steckt: weapon === 'fists' && P.weapon !== 'fists' && !berserk, farbe: P.herkunft ? herkunftVon(P.herkunft).farbe : 0 });
+    if (FIG.ready) return makeSpieler({ armor: berserk ? 'light' : P.armor, weapon: weapon === 'fists' && !berserk ? P.weapon : weapon, shield: P.shield, berserk, steckt: weapon === 'fists' && P.weapon !== 'fists' && !berserk, farbe: farbeVon(P.herkunft) });
     return makeHumanoid({ cloth: berserk ? 0x3a0a0a : 0x5a5048, accent: berserk ? 0x6a0a0a : 0x7a5a3a, weapon, shield: P.shield, scale: berserk ? 1.3 : 1 });
   }
 
@@ -67,7 +67,7 @@ export class Player {
     const P = this.W.player, f = this.f;
     this.mounted = false; this.lock = null; this.regen = [];
     f.x = P.pos.x; f.y = P.pos.y; this.yaw = f.yaw = P.yaw; f.hp = P.hp; f.hpMax = P.hpMax; f.stamina = P.stamina; f.staminaMax = P.staminaMax * (P.injuries.some((i) => i.kind === 'heavy') ? 0.8 : 1); f.stamina = Math.min(f.stamina, f.staminaMax);
-    f.mana = P.mana; f.manaMax = P.manaMax; f.state = 'idle'; f.loaded = !!P.loaded; f.knownSpells = new Set(P.spells); f.skills = P.skills;
+    f.mana = P.mana; f.manaMax = P.manaMax; f.state = 'idle'; f.loaded = !!P.loaded; f.knownSpells = new Set(P.spells); f.skills = P.skills; f.atem = talent(P, 'atem', 1.15); f.geist = talent(P, 'geist', 1.25);
     this.underground = P.location === 'schinder';
     this.g.world.stadt.wohnungen.update(f.x, f.y); this.z = Number.isFinite(P.pos.z) ? P.pos.z : -1e9; this.z = this.groundAt(f.x, f.y); this.vz = 0;
     this.setWeapon(P.drawn ? P.weapon : 'fists');
@@ -205,7 +205,7 @@ export class Player {
     P.drawn = P.weapon !== 'fists'; this.setWeapon(P.weapon); this.g.ui.notify('Waffensatz: ' + this.D.itemName(P.weapon) + (P.shield !== 'none' ? ' + ' + this.D.itemName(P.shield) : ''));
   }
   // Heilung ueber Zeit: Verband 20 HP/4 s (Treffer unterbricht), Mahlzeit 10 % in 10 Spielminuten
-  addRegen(kind, hp, secs) { this.regen = (this.regen || []).filter((r) => r.kind !== kind); this.regen.push({ kind, rate: hp / secs, left: secs }); }
+  addRegen(kind, hp, secs) { this.regen = (this.regen || []).filter((r) => r.kind !== kind); this.regen.push({ kind, rate: hp * talent(this.W.player, 'zaeh', 1.25) / secs, left: secs }); }
   toggleDraw() {
     const P = this.W.player;
     if (this.f.state !== 'idle') return;

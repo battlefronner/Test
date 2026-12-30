@@ -141,14 +141,14 @@ export function update(D, f, dt, now, cb = {}) {
   // Ausdauer (keine negativen Werte)
   if (f.state !== 'downed' && now - f.lastActionAt >= C.regen_delay_s && !['windup', 'active', 'dodge'].includes(f.state)) {
     const rate = f.state === 'block' ? C.stamina_regen_blocking_s : (f.inCombat ? C.stamina_regen_combat_s : C.stamina_regen_out_s);
-    f.stamina = Math.min(f.staminaMax, f.stamina + rate * dt);
+    f.stamina = Math.min(f.staminaMax, f.stamina + rate * (f.atem || 1) * dt);
   }
   // Haltung: 2 s nach letztem Treffer 18/s
   if (now - f.lastHitAt >= 2) f.poise = Math.min(f.poiseMax, f.poise + 18 * dt);
   // Mana: ausserhalb Kampf 3/s nach 4 s ohne Zauber, im Kampf 0,5/s
   if (f.state !== 'downed') {
-    if (!f.inCombat && now - f.lastCastAt >= 4) f.mana = Math.min(f.manaMax, f.mana + 3 * dt);
-    else if (f.inCombat) f.mana = Math.min(f.manaMax, f.mana + 0.5 * dt);
+    if (!f.inCombat && now - f.lastCastAt >= 4) f.mana = Math.min(f.manaMax, f.mana + 3 * (f.geist || 1) * dt);
+    else if (f.inCombat) f.mana = Math.min(f.manaMax, f.mana + 0.5 * (f.geist || 1) * dt);
   }
   for (const k of Object.keys(f.effects)) if (f.effects[k].until <= now) delete f.effects[k];
   if (now - Math.max(f.lastActionAt, f.lastHitAt) > 6) f.inCombat = false;

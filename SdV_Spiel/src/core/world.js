@@ -1,5 +1,6 @@
 // Weltzustand v17 (06_NPC, 01_WELTKARTE, 02_FRAKTIONEN). Reine Daten + Transaktionen, ohne Darstellung.
 // Weltzustand und Spielerwissen sind strikt getrennt (09_WELTJOURNAL).
+import { talent } from './herkunft.js';
 import { rand, randInt } from './rng.js';
 
 export const SCHEMA_VERSION = 17;
@@ -233,6 +234,7 @@ export function grantXp(W, D, xp) {
   }
 }
 
+export const praxisZiel = (P, skill) => Math.ceil((30 + P.skills[skill]) * talent(P, 'gelehrig', 0.8));
 // Praxis: pro sinnvoller Aktion 1 Punkt, max. 1 je Ziel/Aktionsart pro 30 s; ab 30+Skill +1 Skill; ab 75 nur Herausforderung.
 export function practice(W, skill, targetKey) {
   const P = W.player, k = skill + ':' + targetKey;
@@ -240,7 +242,7 @@ export function practice(W, skill, targetKey) {
   P.practiceAt[k] = W.time / 12;
   if (P.skills[skill] >= 75) return false;
   P.practice[skill] = (P.practice[skill] || 0) + 1;
-  if (P.practice[skill] >= 30 + P.skills[skill]) { P.practice[skill] = 0; P.skills[skill] = Math.min(100, P.skills[skill] + 1); }
+  if (P.practice[skill] >= praxisZiel(P, skill)) { P.practice[skill] = 0; P.skills[skill] = Math.min(100, P.skills[skill] + 1); }
   return true;
 }
 export { randInt };

@@ -1,6 +1,6 @@
 // Oberflaeche (09_WELTJOURNAL_UI): HUD, Dialog, Journal, Karte, Inventar, Handel, Lehrer, Speichern, Einstellungen.
 // Reines DOM, keine Spiellogik: alle Aenderungen laufen ueber Kernfunktionen.
-import { HERKUNFT, herkunftVon } from '../core/herkunft.js';
+import { ETAPPEN, ergebnis, wahlVon, wegGueltig } from '../core/herkunft.js';
 import { dayOf, hourOf, removeItem, changeRep } from '../core/world.js';
 import { ST, currentStep } from '../core/quests.js';
 import { activeSystemic, systemicObjective } from '../core/systemic.js';
@@ -13,7 +13,7 @@ import { advanceTime } from '../core/sim.js';
 import { propertiesFor, buyProperty, collectProperty, delegate, upgradeProperty, PROPERTY_TYPES, travelPlan, bounty } from '../core/politics.js';
 import { listSlots } from '../core/save.js';
 import { joinRequirements, joinFaction, leaveFaction, nextRank, promote, RANK_NAMES, factionSuccesses, stationOf, recipesAt, craftNow } from '../core/career.js';
-import { practice } from '../core/world.js';
+import { practice, praxisZiel } from '../core/world.js';
 import { trainingCost } from '../core/rules.js';
 import { ACTIONS, taste } from './keys.js';
 import { dingName } from './namen.js';
@@ -388,8 +388,8 @@ export class UI {
     } else if (tab === 'recipes') {
       body = D.raw.items.recipes.filter((r) => r.skill <= P.skills.craft + 10).sort((a, b) => a.skill - b.skill).map((r) => row(esc(D.itemName(r.output)) + ' ×' + r.quantity + dim(Object.entries(r.inputs).map(([k, n]) => esc(D.itemName(k)) + ' ' + n).join(', ') + ' · ' + { smith: 'Schmiede', healer: 'Heilstube', machine: 'Maschinenwerkstatt' }[r.station]), 'Handwerk ' + r.skill)).join('');
     } else {
-      const N = FERTIGKEIT, hk = herkunftVon(P.herkunft);
-      body = '<h3>' + esc(P.name) + '</h3>' + (P.herkunft ? dim(esc(hk.name) + ' – ' + esc(hk.text)) : '') + row('Stufe ' + P.level + ' · Erfahrung ' + P.xp + '/' + (150 + 50 * (P.level - 1)), 'Lernpunkte ' + P.learnPoints) + Object.entries(P.skills).map(([k, v]) => row(N[k] || k, v + ' <span class="dim">(' + (P.practice[k] || 0) + '/' + (30 + v) + ' Praxis)</span>')).join('') +
+      const N = FERTIGKEIT, hk = wegGueltig(P.herkunft) ? ergebnis(P.herkunft).wahlen : null;
+      body = '<h3>' + esc(P.name) + '</h3>' + (hk ? dim(hk.map((w, i) => esc(ETAPPEN[i].name) + ': ' + esc(w.name)).join(' · ')) + dim(esc(hk[5].name) + ' – ' + esc(hk[5].text)) : '') + row('Stufe ' + P.level + ' · Erfahrung ' + P.xp + '/' + (150 + 50 * (P.level - 1)), 'Lernpunkte ' + P.learnPoints) + Object.entries(P.skills).map(([k, v]) => row(N[k] || k, v + ' <span class="dim">(' + (P.practice[k] || 0) + '/' + praxisZiel(P, k) + ' Praxis)</span>')).join('') +
         '<h3>Zauber</h3>' + (P.spells.map((s) => esc(D.spellById.get(s).name)).join(', ') || none('keine')) + '<h3>Verletzungen</h3>' + (P.injuries.map((i) => (i.kind === 'heavy' ? 'schwer (Ausdauer und Tempo −20 %)' : 'leicht (Sprint und Haltung −10 %)') + ' bis ' + when(i.until)).join('<br>') || none('keine'));
     }
     this.open('<h2>Journal</h2><div class="tabs">' + tabs.map(([k, n]) => '<button data-a="tab:' + k + '" class="' + (k === tab ? 'on' : '') + '">' + n + '</button>').join('') + '<button data-a="close">Schließen (' + this.t('KeyJ') + ')</button></div><input id="jsearch" type="search" placeholder="Suchen" aria-label="Journal durchsuchen" value="' + esc(filter) + '">' + body,
@@ -453,7 +453,7 @@ export class UI {
   inventory() {
     const D = this.D, W = this.W, P = W.player, w0 = D.weaponById.get(P.weapon), a0 = D.armorById.get(P.armor), s0 = D.shieldById.get(P.shield);
     const art = (k) => D.weaponById.has(k) ? 'waffen' : D.armorById.has(k) || D.shieldById.has(k) ? 'schutz' : ['food', 'fish', 'fruit', 'meat', 'water', 'bandage', 'herbs'].includes(k) ? 'vorrat' : 'material';
-    const TAB = { alles: 'Alles', waffen: 'Waffen', schutz: 'Rüstung', vorrat: 'Vorräte', material: 'Material' }, tab = this.invTab || 'alles', load = this.g.carryLoad(), kap = D.combat.inventory_capacity_kg;
+    const TAB = { alles: 'Alles', waffen: 'Waffen', schutz: 'Rüstung', vorrat: 'Vorräte', material: 'Material' }, tab = this.invTab || 'alles', load = this.g.carryLoad(), kap = this.g.tragkraft();
     const inv = Object.entries(P.inventory).filter(([, n]) => n > 0).sort((a, b) => Object.keys(TAB).indexOf(art(a[0])) - Object.keys(TAB).indexOf(art(b[0])) || D.itemName(a[0]).localeCompare(D.itemName(b[0]), 'de')), zeig = inv.filter(([k]) => tab === 'alles' || art(k) === tab);
     const an = (k) => P.weapon === k || P.armor === k || P.shield === k; if (!P.inventory[this.invWahl] || !zeig.some(([k]) => k === this.invWahl)) this.invWahl = zeig.length ? zeig[0][0] : null; const k = this.invWahl;
     const wert = (n, v, alt, e = '', gut = 1) => { const d = alt === undefined || alt === null ? 0 : v - alt; return '<div class="row"><span>' + n + '</span><span>' + zahl(v) + e + (Math.abs(d) > 1e-6 ? ' <span class="' + (d * gut > 0 ? 'good' : 'bad') + '">(' + (d > 0 ? '+' : '−') + zahl(Math.abs(d)) + ')</span>' : '') + '</span></div>'; }, zahl = (v) => String(Math.round(v * 100) / 100).replace('.', ',');
@@ -560,23 +560,29 @@ export class UI {
   }
 
   /** Neues Spiel: Name und Vorgeschichte. Links die Wahl, rechts, was sie wirklich aendert */
-  herkunftWahl(id = 'bauer', name = '') {
-    const D = this.D, h = herkunftVon(id), F = FERTIGKEIT, B = D.raw.initial_world.player, z = (n) => (n > 0 ? '+' : '−') + Math.abs(n), ton = (n) => (n > 0 ? 'good' : 'bad');
-    const balken = (t, v, max, d) => '<div class="wert"><span>' + t + '</span><i><b style="width:' + Math.round(v / max * 100) + '%"></b></i><em class="' + (d ? ton(d) : 'dim') + '">' + v + (d ? ' (' + z(d) + ')' : '') + '</em></div>';
-    const hab = [h.waffe, h.schild, h.ruestung].filter(Boolean).map((k) => [k, 1]).concat(Object.entries(h.gegenstaende));
-    this.open('<h2>Wer bist du?</h2><label class="row"><span>Name</span><input id="heldname" type="text" maxlength="24" autocomplete="off" placeholder="Reisender" value="' + esc(name) + '"></label><div class="herkunft"><div class="opts" role="group" aria-label="Vorgeschichte">' +
-      HERKUNFT.map((x) => '<button data-a="w:' + x.id + '" aria-pressed="' + (x === h) + '"' + (x === h ? ' class="on"' : '') + '>' + esc(x.name) + '<small>' + esc(x.kurz) + '</small></button>').join('') + '</div><div class="blatt"><h3>' + esc(h.name) + '</h3><p>' + esc(h.text) + '</p>' +
-      balken('Leben', B.hp + (h.werte.hp || 0), 130, h.werte.hp) + balken('Ausdauer', B.stamina + (h.werte.stamina || 0), 130, h.werte.stamina) + balken('Mana', B.mana + (h.werte.mana || 0), 60, h.werte.mana) +
-      '<h3>Fertigkeiten</h3>' + (Object.entries(h.skills).map(([k, n]) => balken(F[k], B.skills[k] + n, 25, n)).join('') || '<div class="dim">Alle Fertigkeiten auf 5</div>') + (Object.keys(h.skills).length ? '<div class="dim">Alle übrigen auf 5</div>' : '') +
-      '<h3>Du trägst bei dir</h3><div class="habe">' + hab.map(([k, n]) => '<span>' + symbol(k) + esc(D.itemName(k)) + (n > 1 ? ' ×' + n : '') + '</span>').join('') + '<span class="dim">einfache Kleidung, 2 Nahrung, 1 Wasser, kein Geld</span></div>' +
-      (h.zauber ? '<h3>Zauber</h3>' + h.zauber.map((s) => esc(D.spellById.get(s).name)).join(', ') : '') +
-      (Object.keys(h.ruf).length ? '<h3>Dein Ruf</h3>' + Object.entries(h.ruf).map(([f, n]) => '<div class="wert"><span>' + esc(D.factionById.get(Number(f)).name) + '</span><em class="' + ton(n) + '">' + z(n) + '</em></div>').join('') : '') +
-      '</div></div><div class="row"><button data-a="zurueck">Zurück</button><button data-a="los" class="on">Beginnen</button></div>', (a) => {
-        const n = this.panel.querySelector('#heldname').value;
-        if (a === 'zurueck') return this.mainMenu();
-        if (a === 'los') { this.close(); return this.g.newGame({ herkunft: h.id, name: n }); }
-        const oben = this.panel.querySelector('.herkunft .opts').scrollTop; this.herkunftWahl(a.slice(2), n); this.panel.querySelector('.herkunft .opts').scrollTop = oben; const b = this.panel.querySelector('[aria-pressed=true]'); if (b) b.focus({ preventScroll: true });
-      });
+  /** Vorgeschichte in Etappen: weg = bisherige Wahlen, i = offene Etappe; nach der letzten folgt das fertige Blatt mit Namen */
+  herkunftWahl(weg = [], i = 0, name = '') {
+    const D = this.D, F = FERTIGKEIT, B = D.raw.initial_world.player, S = ETAPPEN[i], w = S && wahlVon(i, weg[i]), voll = weg.slice(0, i + 1), E = ergebnis(voll), vor = ergebnis(weg.slice(0, i)), z = (n) => (n > 0 ? '+' : '−') + Math.abs(n);
+    const balken = (t, v, max, d) => '<div class="wert"><span>' + t + '</span><i><b style="width:' + Math.round(v / max * 100) + '%"></b></i><em class="' + (d ? (d > 0 ? 'good' : 'bad') : 'dim') + '">' + v + (d ? ' (' + z(d) + ')' : '') + '</em></div>';
+    const neu = (a, k) => (S ? (a(E)[k] || 0) - (a(vor)[k] || 0) : 0), sk = Object.keys(F).filter((k) => E.skills[k]), W1 = (x) => x.werte, S1 = (x) => x.skills;
+    const blatt = '<h3>Körper und Geist</h3>' + balken('Leben', B.hp + E.werte.hp, 130, neu(W1, 'hp')) + balken('Ausdauer', B.stamina + E.werte.stamina, 130, neu(W1, 'stamina')) + balken('Mana', B.mana + E.werte.mana, 70, neu(W1, 'mana')) +
+      '<h3>Fertigkeiten</h3><div class="zwei">' + sk.map((k) => balken(F[k], Math.min(25, B.skills[k] + E.skills[k]), 25, neu(S1, k))).join('') + '</div><div class="dim">' + (sk.length ? 'Alle übrigen auf 5' : 'Alle Fertigkeiten auf 5') + '</div>' +
+      '<h3>Ausrüstung</h3><div class="habe">' + Object.entries(E.habe).map(([k, n]) => '<span' + (S && n > (vor.habe[k] || 0) ? ' class="good"' : '') + '>' + symbol(k) + esc(D.itemName(k)) + (n > 1 ? ' ×' + n : '') + (k === E.waffe || k === E.schild || k === E.ruestung ? ' <small class="dim">angelegt</small>' : '') + '</span>').join('') + '<span class="dim">dazu einfache Kleidung, 2 Nahrung, 1 Wasser</span></div><div class="wert"><span>Startgeld</span><em class="' + (E.geld > vor.geld && S ? 'good' : '') + '">' + money(E.geld) + '</em></div>' +
+      (E.zauber.length ? '<h3>Magie</h3><div>' + E.zauber.map((s) => esc(D.spellById.get(s).name)).join(', ') + '</div>' : '') +
+      (Object.keys(E.ruf).length ? '<h3>Ruf</h3>' + Object.entries(E.ruf).map(([f, n]) => '<div class="wert"><span>' + esc(D.factionById.get(Number(f)).name) + '</span><em class="' + (n > 0 ? 'good' : 'bad') + '">' + z(n) + '</em></div>').join('') : '') +
+      (E.talent ? '<h3>Talent</h3><div>' + esc(wahlVon(5, E.talent).name) + ' <span class="dim">' + esc(wahlVon(5, E.talent).text) + '</span></div>' : '');
+    const leiste = '<ol class="etappen">' + [...ETAPPEN.map((x) => x.name), 'Dein Blatt'].map((n, k) => '<li' + (k === i ? ' class="on" aria-current="step"' : k < i ? ' class="fertig"' : '') + '>' + esc(n) + '</li>').join('') + '</ol>';
+    const links = S ? '<div class="opts" role="group" aria-label="' + esc(S.name) + '">' + S.wahl.map((x) => '<button data-a="w:' + x.id + '" aria-pressed="' + (x === w) + '"' + (x === w ? ' class="on"' : '') + '>' + esc(x.name) + '<small>' + esc(x.text) + '</small></button>').join('') + '</div>'
+      : '<div class="blatt"><label class="wert"><span>Name</span><input id="heldname" type="text" maxlength="24" autocomplete="off" placeholder="Reisender" value="' + esc(name) + '"></label>' + E.wahlen.slice(0, 5).map((x, k) => '<h3>' + esc(ETAPPEN[k].name) + ': ' + esc(x.name) + '</h3><p>' + esc(x.text) + '</p>').join('') + '</div>';
+    this.open('<h2>' + (S ? esc(S.frage) : 'Das bist du') + '</h2>' + leiste + '<div class="herkunft">' + links + '<div class="blatt" id="blatt">' + blatt + '</div></div><div class="row"><button data-a="zurueck">Zurück</button>' + (i === 0 ? '<button data-a="ohne">Ohne Vorgeschichte beginnen</button>' : '') + (S ? '<button data-a="zufall">Auswürfeln</button><button data-a="weiter" class="on"' + (w ? '' : ' disabled') + '>Weiter</button>' : '<button data-a="los" class="on">Beginnen</button>') + '</div>', (a) => {
+      const feld = this.panel.querySelector('#heldname'), n = feld ? feld.value : name;
+      if (a === 'zurueck') return i ? this.herkunftWahl(weg, i - 1, n) : this.mainMenu();
+      if (a === 'ohne') { this.close(); return this.g.newGame({ name: '' }); }
+      if (a === 'zufall') return this.herkunftWahl(ETAPPEN.map((e, k) => (k < i ? weg[k] : e.wahl[Math.floor(Math.random() * e.wahl.length)].id)), ETAPPEN.length, n);
+      if (a === 'weiter') return this.herkunftWahl(weg, i + 1, n);
+      if (a === 'los') { this.close(); return this.g.newGame({ weg, name: n }); }
+      const liste = this.panel.querySelector('.opts'), oben = liste.scrollTop, w2 = weg.slice(); w2[i] = a.slice(2); this.herkunftWahl(w2, i, n); this.panel.querySelector('.opts').scrollTop = oben; const b = this.panel.querySelector('[aria-pressed=true]'); if (b) b.focus({ preventScroll: true });
+    });
     this.panel.querySelector('.panel').classList.add('breit'); this.kind = 'herkunft';
   }
 
@@ -585,7 +591,7 @@ export class UI {
     this.open('<h1>STADT DER VERLORENEN</h1><div class="sub">Asche und Blut</div><div class="opts">' +
       (has ? '<button data-a="continue">Fortsetzen (neuester Spielstand)</button>' : '') +
       '<button data-a="new">Neues Spiel</button><button data-a="load"' + (has ? '' : ' disabled') + '>Laden</button><button data-a="settings">Einstellungen</button><div class="row"><span>Schwierigkeit für ein neues Spiel</span><select id="grad" aria-label="Schwierigkeit">' + [['easy', 'leicht'], ['normal', 'normal'], ['hard', 'schwer']].map(([k, n]) => '<option value="' + k + '"' + (this.g.settings.difficulty === k ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></div><div class="dim" id="gradtext"></div>' + (location.protocol === 'spiel:' ? '<button data-a="ende">Spiel beenden</button>' : '') + '</div>' +
-      '<div class="dim" style="margin-top:14px">Du bist ein mittelloser Reisender vor den Toren der Metropole. Die Plage frisst die Straßen, neunzehn Mächte ringen um die Stadt. Niemand wird dich retten.</div>' +
+      '<div class="dim" style="margin-top:14px">Du bist ein Reisender vor den Toren der Metropole. Die Plage frisst die Straßen, neunzehn Mächte ringen um die Stadt. Niemand wird dich retten.</div>' +
       '', (a) => {
         if (a === 'new') this.herkunftWahl();
         if (a === 'continue') { this.close(); this.g.loadLatest(); }

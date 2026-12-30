@@ -18,6 +18,7 @@ import { remember, resolveDowned } from '../core/social.js';
 import { battleAt, localizeBattle, foldLocal } from '../core/war.js';
 import { pickpocket, hausTruhe, hasMount } from '../core/services.js';
 import { makeEntity, practice } from '../core/world.js';
+import { talent } from '../core/herkunft.js';
 import { canSee, updateDetection } from '../core/ai.js';
 import { Terrain, WorldScene, toV, mat } from './scene.js';
 import { makeRain, updateRain } from './look.js';
@@ -422,7 +423,9 @@ class Game {
     const D = this.D, P = this.W.player;
     let kg = 0;
     for (const [k, n] of Object.entries(P.inventory)) kg += D.itemMass(k) * n;
-    return kg / D.combat.inventory_capacity_kg;
+    return kg / this.tragkraft();
+  }
+  tragkraft() { return this.D.combat.inventory_capacity_kg + talent(this.W.player, 'packesel', 10, 0);
   }
   hitFx(f, r, isPlayer, waffe = '') {
     if (!r || r.result === 'ignored') return;
@@ -682,7 +685,7 @@ class Game {
         const l0 = this.detect || 0; if (this.player.crouch && l0 < 100 && vis) practice(W, 'stealth', 'sneak');
         // Anzeige nur, wenn Gesehenwerden etwas ausmacht: Ducken, Verkleidung, verbotener Ort, Beobachtungsauftrag
         this.heimlich = this.player.crouch || !!W.player.disguise || (!!W.player.location && !mayEnter(D, W, W.player.location)) || activeSystemic(W).some((o) => o.kind === 'observe') || D.quests.some((q) => W.quests[q.id].status === ST.ACTIVE && (currentStep(D, W, q.id) || {}).event === 'stealth_observe');
-        this.detect = updateDetection(this.detect || 0, { visible: vis, near, crouch: this.player.crouch, cover: false }, this._detT);
+        this.detect = updateDetection(this.detect || 0, { visible: vis, near, crouch: this.player.crouch, cover: false }, this._detT); if (this.detect > l0) this.detect = l0 + (this.detect - l0) * talent(W.player, 'leise', 0.75);
         this._detT = 0;
       }
       questTick(D, W, W.player.location, dt, { detected: (this.detect || 0) >= 100 || [...this.actors.live.values()].some((a) => a.engagedPlayer && a.intent === 'engage') });
