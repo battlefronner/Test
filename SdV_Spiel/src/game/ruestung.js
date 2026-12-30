@@ -23,7 +23,7 @@ function kette() { // versetzte Ringreihen, Luecken durchsichtig
 }
 const lathe = (p, n = 28, a = 0, l = TAU) => new THREE.LatheGeometry(p.map(([r, y]) => new THREE.Vector2(r, y)), n, a, l);
 /** Band auf der Rundung: Hoehe y0..y1, Bogen a0..a1 (0 = vorn), Dicke d */
-const band = (R, y0, y1, a0, a1, d, n = 14) => lathe([[R(y0), y0], [R(y0) + d, y0 + d * 0.5], [R(y1) + d, y1 - d * 0.5], [R(y1), y1]], n, a0, a1 - a0);
+const band = (R, y0, y1, a0, a1, d, n = 14) => { const gerade = Math.abs(R((y0 + y1) / 2) - (R(y0) + R(y1)) / 2) < 0.0008, m = gerade ? 1 : Math.max(1, Math.round((y1 - y0) / 0.02)), P = [[R(y0), y0]]; for (let i = 0; i <= m; i++) { const y = y0 + d * 0.5 + (y1 - y0 - d) * i / m; P.push([R(y) + d, y]); } P.push([R(y1), y1]); return lathe(P, n, a0, a1 - a0); }; // lange Spangen folgen der Woelbung
 function nieten(R, l, r = 0.0045) { return l.map(([a, y]) => { const g = new THREE.SphereGeometry(r, 6, 4), q = R(y) + 0.002; g.translate(Math.sin(a) * q, y, Math.cos(a) * q); return g; }); }
 const reihe = (n, y, a0 = 0, a1 = TAU) => Array.from({ length: n }, (_, i) => [a0 + (a1 - a0) * (i + 0.5) / n, y]);
 /** Halbmesser an der Hoehe y aus dem Umriss (Punkte von oben nach unten) */
@@ -44,7 +44,7 @@ function bauTopf() {
 function bauHut() {
   const P = [[0.001, 0.152], [0.045, 0.146], [0.084, 0.124], [0.110, 0.086], [0.122, 0.040], [0.125, 0.004]], R = umriss(P), S = [lathe(P), lathe([[0.123, 0.010], [0.150, -0.010], [0.196, -0.044], [0.205, -0.052], [0.203, -0.057], [0.192, -0.050], [0.146, -0.018], [0.119, 0.0]], 30)];
   S.push(band(R, 0.006, 0.026, 0, TAU, 0.0035, 28)); for (const a of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) S.push(band(R, 0.024, 0.146, a - 0.075, a + 0.075, 0.0035, 3)); // Reif und Spangen
-  S.push(...nieten(R, reihe(16, 0.016)), ...nieten(R, [0, 1, 2, 3].flatMap((i) => [[i * Math.PI / 2, 0.055], [i * Math.PI / 2, 0.095]])), ...nieten(() => 0.196, reihe(18, -0.041), 0.0035));
+  S.push(...nieten(R, reihe(16, 0.016)), ...nieten((y) => R(y) + 0.003, [0, 1, 2, 3].flatMap((i) => [[i * Math.PI / 2, 0.055], [i * Math.PI / 2, 0.095]])), ...nieten(() => 0.196, reihe(18, -0.041), 0.0035));
   return { stahl: vereine(S), kette: haube(), y: 0.14, z: 0.004, sz: 1.12 };
 }
 function bauNasal() {
