@@ -1,0 +1,11 @@
+// Regeln der Vorgeschichten (D-192). Aufruf: node tests/herkunft.mjs
+import assert from 'node:assert/strict'; import fs from 'node:fs';
+import { loadData } from '../src/core/data.js'; import { newGame } from '../src/core/game.js'; import { HERKUNFT, reinerName } from '../src/core/herkunft.js';
+const D = await loadData(async (f) => JSON.parse(fs.readFileSync(new URL('../data/' + f, import.meta.url), 'utf8')));
+let n = 0; const t = (name, f) => { f(); n++; console.log('PASS ' + name); }, sum = (o) => Object.values(o).reduce((a, b) => a + b, 0), B = D.raw.initial_world.player;
+t('Ohne Wahl und mit "Ohne Vorgeschichte" bleibt der Start nach 03', () => { const a = newGame(D, 5), b = newGame(D, 5, { herkunft: 'reisender', name: '' }); delete b.player.herkunft; assert.deepEqual(a, b); });
+t('Alle Vorgeschichten sind gleich stark und halten die Grenzen', () => { for (const h of HERKUNFT.slice(1)) { assert.equal(sum(h.skills), 30, h.id); assert.equal(sum(h.werte), 0, h.id); for (const r of Object.values(h.ruf)) assert.ok(Math.abs(r) <= 10, h.id); for (const v of Object.values(h.skills)) assert.ok(5 + v < 25, h.id); } });
+t('Nur Fertigkeiten, Gegenstaende, Zauber und Fraktionen aus den Daten', () => { for (const h of HERKUNFT) { for (const k of Object.keys(h.skills)) assert.ok(k in B.skills, k); for (const k of [...Object.keys(h.gegenstaende), h.waffe, h.schild, h.ruestung].filter(Boolean)) assert.notEqual(D.itemName(k), k, k); for (const z of h.zauber || []) assert.ok(5 + (h.skills.magic || 0) >= (D.spellById.get(z).min_magic_skill || 0), z); for (const f of Object.keys(h.ruf)) assert.ok(D.factionById.get(Number(f)), f); } });
+t('Wirkung im Spielstand, Geld bleibt null', () => { for (const h of HERKUNFT) { const P = newGame(D, 5, { herkunft: h.id, name: 'A' }).player; assert.equal(P.cash, 0); assert.equal(P.name, 'A'); assert.equal(P.hp, P.hpMax); assert.ok(P.weapon === 'fists' || P.inventory[P.weapon] >= 1); assert.equal(sum(P.skills), 60 + sum(h.skills)); } });
+t('Name wird bereinigt', () => { assert.equal(reinerName('  <b>Ida\u0007  Rot '), 'bIda Rot'); assert.equal(reinerName(''), 'Reisender'); assert.equal(reinerName('x'.repeat(60)).length, 24); });
+console.log(n + ' PASS, 0 FAIL');

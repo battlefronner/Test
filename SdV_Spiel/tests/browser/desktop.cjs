@@ -6,7 +6,7 @@ const { _electron } = require('playwright'), fs = require('fs'), os = require('o
   const start = async () => { const a = await _electron.launch({ executablePath: exe, args: ['--pruefen', '--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--user-data-dir=' + heim, '--log-net-log=' + path.join(heim, 'netz.json')], timeout: 40000 }), p = await a.firstWindow(), errs = []; p.on('pageerror', (e) => errs.push(e.message)); await p.waitForFunction(() => window.__sdv, null, { timeout: 60000 }); return { a, p, errs }; };
   let { a, p, errs } = await start();
   ok(p.url().startsWith('spiel://'), 'Programm startet und lädt das Spiel aus dem eigenen Ordner'); ok(await p.locator('button[data-a=ende]').count() === 1, 'Hauptmenü bietet „Spiel beenden“');
-  await p.evaluate(() => { const g = __sdv, z = g.zeichne.bind(g); window.Z = z; g.zeichne = () => {}; }); await p.locator('button[data-a=new]').click();
+  await p.evaluate(() => { const g = __sdv, z = g.zeichne.bind(g); window.Z = z; g.zeichne = () => {}; }); await p.locator('button[data-a=new]').click(); await p.locator('button[data-a=los]').click();
   await p.waitForFunction(() => __sdv.bereit, null, { timeout: 60000 });
   ok(true, 'Neues Spiel läuft, alle Modelle geladen');
   const tor = await p.evaluate(async () => { const o = {}; o.netz = await fetch('https://example.com/').then(() => 'offen', () => 'gesperrt'); o.flucht = (await fetch('spiel://welt/..%2f..%2fpackage.json')).status; o.node = typeof require; const e = document.createElement('canvas').getContext('webgl2'); o.gl = !!e; o.ton = await __sdv.klang.start && 'ja'; return o; });

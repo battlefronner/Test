@@ -6,6 +6,8 @@ import { winkel } from '../core/kampftaktik.js';
 import { makeHumanoid, animate } from './actors.js';
 import { toV } from './scene.js';
 import { FIG, disposeFigure } from './figuren.js';
+import { herkunftVon } from '../core/herkunft.js';
+import { ichKoerper } from './ichwaffe.js';
 import { makeSpieler, bewege, ichAnsicht } from './gestalt.js';
 import { makePferd } from './pferd.js';
 import { practice } from '../core/world.js';
@@ -37,7 +39,7 @@ export class Player {
 
   figur(weapon) {
     const P = this.W.player, berserk = P.transformed === 'blood_berserker';
-    if (FIG.ready) return makeSpieler({ armor: berserk ? 'light' : P.armor, weapon: weapon === 'fists' && !berserk ? P.weapon : weapon, shield: P.shield, berserk, steckt: weapon === 'fists' && P.weapon !== 'fists' && !berserk });
+    if (FIG.ready) return makeSpieler({ armor: berserk ? 'light' : P.armor, weapon: weapon === 'fists' && !berserk ? P.weapon : weapon, shield: P.shield, berserk, steckt: weapon === 'fists' && P.weapon !== 'fists' && !berserk, farbe: P.herkunft ? herkunftVon(P.herkunft).farbe : 0 });
     return makeHumanoid({ cloth: berserk ? 0x3a0a0a : 0x5a5048, accent: berserk ? 0x6a0a0a : 0x7a5a3a, weapon, shield: P.shield, scale: berserk ? 1.3 : 1 });
   }
 
@@ -93,7 +95,7 @@ export class Player {
     if (this.lock) { this.wisch = (this.wisch || 0) + dx * s.sens; dx = 0; } // bei Zielfixierung wechselt ein Wisch das Ziel
     const fein = 1 - 0.5 * (this.zielK || 0); dx *= fein; dy *= fein; // beim Zielen ruhiger
     this.yaw += dx * 0.0022 * s.sens;
-    this.pitch = Math.max(-1.25, Math.min(1.0, this.pitch - dy * 0.0022 * s.sens * (s.invert ? -1 : 1)));
+    this.pitch = Math.max(-1.45, Math.min(1.0, this.pitch - dy * 0.0022 * s.sens * (s.invert ? -1 : 1)));
   }
   /** Nahkampf schlaegt beim Druecken los; wird gehalten, waechst der Hieb zum schweren (Zeit bis zum Treffer wie zuvor). Fernkampf: halten = zielen, loslassen = schiessen */
   lmb(down, now) {
@@ -283,8 +285,8 @@ export class Player {
       const n = Math.hypot(mx, my); mx /= n; my /= n;
     }
     if (f.state === 'dodge' && this.dodgeDir) { const k = this.dodgeDir.back ? -1 : 1; mx = this.dodgeDir.x * k; my = this.dodgeDir.y * k; speed = 6.5 * (1 - (this.D.armorById.get(f.armorId).mobility_penalty || 0)); }
-    // Anlaufen und Auslaufen statt schlagartiger Geschwindigkeit (rund 0,12 s)
-    { const vx = mx * speed, vy = my * speed, k = f.state === 'dodge' ? 1 : this.luft ? Math.min(1, dt * 3) : /* im Sprung kaum lenkbar */ Math.min(1, dt * (this.mounted ? 4 : fwd || side ? 13 : 17)); this.gx = (this.gx || 0) + (vx - (this.gx || 0)) * k; this.gy = (this.gy || 0) + (vy - (this.gy || 0)) * k; if (!vx && !vy && Math.hypot(this.gx, this.gy) < 0.15) this.gx = this.gy = 0; }
+    // Gewicht: schwere Schritte beim Anlaufen, Auslaufen und Richtungswechsel; Ruestung macht traeger. Hoechsttempo bleibt nach Vorgabe
+    { const vx = mx * speed, vy = my * speed, k = f.state === 'dodge' ? 1 : this.luft ? Math.min(1, dt * 3) : /* im Sprung kaum lenkbar */ Math.min(1, dt * (this.mounted ? 2.4 : (fwd || side ? (wantSprint ? 4.6 : 6.5) : 8) * (1 - (D.armorById.get(f.armorId).mobility_penalty || 0) * 1.5))); this.gx = (this.gx || 0) + (vx - (this.gx || 0)) * k; this.gy = (this.gy || 0) + (vy - (this.gy || 0)) * k; if (!vx && !vy && Math.hypot(this.gx, this.gy) < 0.15) this.gx = this.gy = 0; }
     const pos = { x: f.x + this.gx * dt, y: f.y + this.gy * dt };
     { const z = this.zielA, A = f.attack; // Ausfallschritt zum Gegner im letzten Teil des Ausholens
       if (z && A && z.f.state !== 'downed' && (f.state === 'active' || (f.state === 'windup' && f.t > A.windup * 0.45))) { const dx = z.f.x - f.x, dy = z.f.y - f.y, d = Math.hypot(dx, dy), soll = Math.max(0.95, weaponOf(D, f).range_m * 0.72); if (d > soll) { const k = Math.min(d - soll, (A.heavy ? 4.4 : 3.2) * dt) / d; pos.x += dx * k; pos.y += dy * k; } }
@@ -315,7 +317,7 @@ export class Player {
     this.h.group.position.copy(toV(f.x, f.y, this.z + (this.mounted ? 0.72 + sitz : 0)));
     // Koerper: unterwegs in Laufrichtung, im Kampf, beim Zielen und in der Ich-Ansicht zur Kamera
     { const P2 = Math.PI * 2, wi = (a) => a - Math.round(a / P2) * P2, kampf = f.weaponId !== 'fists' && (now - (f.lastActionAt || -99) < 6 && !this.sprinting || !!this.lock), fest = P.fp || !!this.lock || this.mounted || kampf || (f.state !== 'idle' && f.state !== 'dodge'), gw = Math.atan2(this.gx, this.gy), lauf = Math.hypot(this.gx, this.gy) > 0.4;
-      if (this.kyaw === undefined) this.kyaw = this.yaw; const ziel = f.state === 'dodge' && this.dodgeDir ? Math.atan2(this.dodgeDir.x, this.dodgeDir.y) : fest ? f.yaw : lauf ? gw : this.kyaw, d = wi(ziel - this.kyaw), alt = this.kyaw; this.kyaw += d * (P.fp ? 1 : Math.min(1, dt * (f.state === 'dodge' ? 30 : fest ? 18 : 11)));
+      if (this.kyaw === undefined) this.kyaw = this.yaw; const ziel = f.state === 'dodge' && this.dodgeDir ? Math.atan2(this.dodgeDir.x, this.dodgeDir.y) : fest ? f.yaw : lauf ? gw : this.kyaw, d = wi(ziel - this.kyaw), alt = this.kyaw; this.kyaw += d * (P.fp ? 1 : Math.min(1, dt * (f.state === 'dodge' ? 30 : fest ? 14 : 7)));
       this.kurve = (this.kurve || 0) + ((dt > 0 ? wi(this.kyaw - alt) / dt : 0) - (this.kurve || 0)) * Math.min(1, dt * 8); this.rel = lauf ? wi(gw - this.kyaw) : 0; this.blickX = fest ? 0 : -wi(this.yaw - this.kyaw); if (Math.abs(this.blickX) > 1.9) this.blickX = 0; }
     this.h.group.rotation.y = -this.kyaw + Math.PI;
     this.h.root.position.y = this.crouch && !this.h.real ? -0.35 : 0;
@@ -361,7 +363,7 @@ export class Player {
     const sc = this.W.player.transformed === 'blood_berserker' ? 1.3 : 1;
     // Kamera federt der Figur nach: Stufen, Ducken und Richtungswechsel ohne Ruck; in der Ich-Ansicht nur die Hoehe
     const zielH = (this.mounted ? 0.95 : 0) + this.z + (this.crouch ? 1.2 : 1.65) * sc, K = this.kf || (this.kf = { x: f.x, y: f.y, h: zielH }), weg = Math.hypot(K.x - f.x, K.y - f.y) + Math.abs(K.h - zielH);
-    if (weg > 2.5) { K.x = f.x; K.y = f.y; K.h = zielH; } else { const a = 1 - Math.exp(-dt * 20); K.x += (f.x - K.x) * a; K.y += (f.y - K.y) * a; K.h += (zielH - K.h) * (1 - Math.exp(-dt * 13)); }
+    if (weg > 2.5) { K.x = f.x; K.y = f.y; K.h = zielH; } else { const a = 1 - Math.exp(-dt * 11); K.x += (f.x - K.x) * a; K.y += (f.y - K.y) * a; K.h += (zielH - K.h) * (1 - Math.exp(-dt * 13)); }
     const eyeH = K.h, ex = K.x + (f.x - K.x) * this.camBlend, ey = K.y + (f.y - K.y) * this.camBlend;
     const eye = AUGE.set(ex, eyeH, -ey);
     const dir = BLICK.set(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch));
@@ -385,15 +387,19 @@ export class Player {
     if (tp.y < ground) tp.y = ground;
     cam.position.lerpVectors(tp, eye, this.camBlend);
     cam.lookAt(SICHT.copy(eye).addScaledVector(dir, 10).addScaledVector(right, 0.55 * SH * (1 - this.camBlend)));
+    // Schrittgewicht: Kopf senkt sich mit jedem Schritt, wiegt leicht zur Standbeinseite; abschaltbar mit dem Kamerawackeln
+    { const v = this.luft || this.mounted ? 0 : this.v || 0, k = this.schwK = (this.schwK || 0) + ((s.shake === false ? 0 : Math.min(1, v / 5)) - (this.schwK || 0)) * Math.min(1, dt * 6); this.schw = (this.schw || 0) + dt * (4.2 + v * 0.95) * (v > 0.3 ? 1 : 0); if (k > 0.01) { const m = k * (0.25 + 0.75 * this.camBlend); cam.position.y -= Math.abs(Math.sin(this.schw)) * 0.045 * m; cam.position.addScaledVector(right, Math.sin(this.schw) * 0.022 * m); cam.rotateZ(Math.sin(this.schw) * 0.0045 * m); } }
     if (this.g.shake > 0.002) { const k = this.g.shake, t = this.g.now; cam.rotateX(Math.sin(t * 47) * k * 0.05); cam.rotateY(Math.sin(t * 39 + 2) * k * 0.045); cam.rotateZ(Math.sin(t * 31 + 4) * k * 0.06); this.g.shake *= Math.exp(-dt * 7); } else this.g.shake = 0;
     const targetFov = (fp ? s.fovFirst : s.fovThird) + (this.sprinting && this.v > 5 ? 5 : 0) - 24 * zk;
     this.fov += (targetFov - this.fov) * Math.min(1, dt * 8);
-    cam.fov = this.fov; cam.updateProjectionMatrix();
+    cam.fov = Math.atan(Math.tan(this.fov * Math.PI / 360) * 9 / 16) * 360 / Math.PI; cam.updateProjectionMatrix(); // Sichtfeld der Vorgabe ist waagerecht (bei 16:9), die Kamera rechnet senkrecht
     const ich = this.camBlend > 0.85, eng = !ich && this.arm < 0.75 * sc; // Kamera im Ruecken einer Wand: Figur ausblenden statt Hinterkopf zeigen
-    if (this.h.real) { ichAnsicht(this.h, ich); this.h.group.visible = !eng; this.fpArms.visible = false; if (ich) cam.position.addScaledVector(dir, 0.12); }
+    if (this.h.real) { ichAnsicht(this.h, ich); this.h.group.visible = !eng; this.fpArms.visible = false; 
+      const auf = ich && f.state !== 'dodge' && f.state !== 'downed' && !this.mounted && (f.state !== 'idle' || !!this.h.gezogen || (f.weaponId !== 'fists' && !this.h.platz)); this.heb = (this.heb || 0) + ((auf ? 1 : 0) - (this.heb || 0)) * Math.min(1, dt * 9);
+      if (ich) ichKoerper(this.h, cam, VORN.set(Math.sin(this.yaw), 0, -Math.cos(this.yaw)), this.pitch, this.heb, f, dt, this.schw || 0, this.schwK || 0); }
     else { this.h.group.visible = !ich && !eng; this.fpArms.visible = ich; }
     this.fpArms.rotation.x = (this.f.state === 'windup' ? 0.4 : this.f.state === 'active' ? -0.6 : 0);
   }
 }
-const AUGE = new THREE.Vector3(), BLICK = new THREE.Vector3(), RECHTS = new THREE.Vector3(), ARM = new THREE.Vector3(), SICHT = new THREE.Vector3(); // Kamera ohne Speicheranforderung je Bild
+const VORN = new THREE.Vector3(), AUGE = new THREE.Vector3(), BLICK = new THREE.Vector3(), RECHTS = new THREE.Vector3(), ARM = new THREE.Vector3(), SICHT = new THREE.Vector3(); // Kamera ohne Speicheranforderung je Bild
 function skillFor(w) { return ['greatsword', 'flamberge', 'hammer', 'axe'].includes(w.id) ? 'twohand' : ['spear', 'pike', 'halberd', 'glaive', 'staff'].includes(w.id) ? 'polearm' : 'onehand'; }

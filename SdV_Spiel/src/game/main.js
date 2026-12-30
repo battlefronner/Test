@@ -82,8 +82,8 @@ class Game {
   }
 
   // ------------------------------------------------------------ Spielstart / Laden
-  newGame() {
-    this.W = coreNewGame(this.D, this.D.raw.initial_world.seed);
+  newGame(wahl) {
+    this.W = coreNewGame(this.D, this.D.raw.initial_world.seed, wahl);
     this.W.player.difficulty = this.settings.difficulty;
     this.begin();
     this.ui.notify('Vor dir liegt die Metropole. Folge dem Weg nach Osten zum Westtor.');
@@ -166,7 +166,7 @@ class Game {
     // Umbelegung: physische Taste -> Standardaktion (T040). Esc bleibt fest.
     const canon = (code) => { const kb = this.settings.keys || {}; for (const [act, c] of Object.entries(kb)) if (c === code) return act; return Object.values(kb).includes(code) ? null : (kb[code] && kb[code] !== code ? '__unbound' : code); };
     addEventListener('keydown', (ev) => {
-      if (ev.target && ev.target.tagName === 'INPUT' && ev.target.type === 'search' && ev.code !== 'Escape') return;
+      if (ev.target && ev.target.tagName === 'INPUT' && /^(search|text)$/.test(ev.target.type) && ev.code !== 'Escape') return;
       if (ev.isTrusted) this.amPad = false;
       if (this.ui.capture) { ev.preventDefault(); this.ui.capture(ev.code); return; }
       const code = ev.code === 'Escape' ? 'Escape' : canon(ev.code);

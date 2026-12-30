@@ -90,7 +90,7 @@ export function bodenMaterial() {
         float matsch = clamp(smoothstep(0.55,0.72, n2(w*0.075+31.0)*0.7 + b*0.3), 0.0, 1.0);
         float pfl = stadt * smoothstep(0.40,0.56, n2(w*0.041+5.0)*0.55+b*0.33+c*0.12); float dreh = smoothstep(0.47,0.53, n2(w*0.024+17.0)+(b-0.5)*0.06); gD = dreh; // Pflaster liegt in Feldern mit wechselnder Richtung, dazwischen festgetretener Lehm
         float lehm = stadt*(1.0-pfl); matsch *= 1.0-forst*0.75; matsch = max(matsch, stadt*(1.0-pfl));
-        vec4 g = mix(texture2D(map, w/3.1), texture2D(map, w.yx/11.3), 0.4); g.rgb *= mix(vec3(0.21,0.27,0.13), vec3(0.33,0.34,0.17), a)*(1.0 - vErde.y*vec3(-0.15,0.06,0.3));
+        vec4 g = mix(texture2D(map, w/3.1), texture2D(map, w.yx/11.3), 0.4); g.rgb *= mix(vec3(0.165,0.205,0.125), vec3(0.265,0.26,0.165), a)*(1.0 - vErde.y*vec3(-0.15,0.06,0.3));
         { float hang = smoothstep(70.0,200.0,vW.y+(b-0.5)*40.0)*(1.0-stadt), hd = smoothstep(0.42,0.66, n2(w*0.0071+3.0)*0.55+a*0.30+b*0.15); g.rgb = mix(g.rgb, mix(vec3(dot(g.rgb,vec3(0.33))),g.rgb,0.62)*mix(vec3(0.86,0.84,0.78),vec3(0.60,0.47,0.38),hd), hang); } // Bergwiesen: kurzes, fahles Gras und braune Heide
         g = mix(g, mix(texture2D(tL, w/2.7),texture2D(tL, w.yx/7.9),0.35)*vec4(vec3(mix(0.9,0.76,forst)),1.0), wald*0.88); g.rgb = mix(g.rgb, g.rgb*vec3(0.62,0.80,0.40), forst*smoothstep(0.45,0.75,n2(w*0.55+21.0))*0.85); g.rgb *= 1.0-0.30*forst*smoothstep(0.4,0.7,n2(w*0.23+61.0));
         g = mix(g, mix(texture2D(tS, w/3.2), texture2D(tS, w.yx/9.0), 0.35)*1.15, matsch*0.92);

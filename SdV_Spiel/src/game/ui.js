@@ -1,5 +1,6 @@
 // Oberflaeche (09_WELTJOURNAL_UI): HUD, Dialog, Journal, Karte, Inventar, Handel, Lehrer, Speichern, Einstellungen.
 // Reines DOM, keine Spiellogik: alle Aenderungen laufen ueber Kernfunktionen.
+import { HERKUNFT, herkunftVon } from '../core/herkunft.js';
 import { dayOf, hourOf, removeItem, changeRep } from '../core/world.js';
 import { ST, currentStep } from '../core/quests.js';
 import { activeSystemic, systemicObjective } from '../core/systemic.js';
@@ -26,6 +27,7 @@ export const money = (c) => { const g = Math.floor(c / 10000), s = Math.floor(c 
 
 export const ESSEN = ['food', 'fruit', 'fish', 'meat'];
 
+const FERTIGKEIT = { onehand: 'Einhand', twohand: 'Zweihand', polearm: 'Stangenwaffe', shield: 'Schild', bow: 'Bogen', crossbow: 'Armbrust', firearm: 'Feuerwaffe', magic: 'Magie', stealth: 'Heimlichkeit', craft: 'Handwerk', trade: 'Handel', command: 'Führung' };
 export class UI {
   constructor(game) { this.g = game; this.root = $('#ui'); this.panel = null; this.lastNote = {}; }
   get D() { return this.g.D; } get W() { return this.g.W; }
@@ -386,8 +388,8 @@ export class UI {
     } else if (tab === 'recipes') {
       body = D.raw.items.recipes.filter((r) => r.skill <= P.skills.craft + 10).sort((a, b) => a.skill - b.skill).map((r) => row(esc(D.itemName(r.output)) + ' ×' + r.quantity + dim(Object.entries(r.inputs).map(([k, n]) => esc(D.itemName(k)) + ' ' + n).join(', ') + ' · ' + { smith: 'Schmiede', healer: 'Heilstube', machine: 'Maschinenwerkstatt' }[r.station]), 'Handwerk ' + r.skill)).join('');
     } else {
-      const N = { onehand: 'Einhand', twohand: 'Zweihand', polearm: 'Stangenwaffe', shield: 'Schild', bow: 'Bogen', crossbow: 'Armbrust', firearm: 'Feuerwaffe', magic: 'Magie', stealth: 'Heimlichkeit', craft: 'Handwerk', trade: 'Handel', command: 'Führung' };
-      body = row('Stufe ' + P.level + ' · Erfahrung ' + P.xp + '/' + (150 + 50 * (P.level - 1)), 'Lernpunkte ' + P.learnPoints) + Object.entries(P.skills).map(([k, v]) => row(N[k] || k, v + ' <span class="dim">(' + (P.practice[k] || 0) + '/' + (30 + v) + ' Praxis)</span>')).join('') +
+      const N = FERTIGKEIT, hk = herkunftVon(P.herkunft);
+      body = '<h3>' + esc(P.name) + '</h3>' + (P.herkunft ? dim(esc(hk.name) + ' – ' + esc(hk.text)) : '') + row('Stufe ' + P.level + ' · Erfahrung ' + P.xp + '/' + (150 + 50 * (P.level - 1)), 'Lernpunkte ' + P.learnPoints) + Object.entries(P.skills).map(([k, v]) => row(N[k] || k, v + ' <span class="dim">(' + (P.practice[k] || 0) + '/' + (30 + v) + ' Praxis)</span>')).join('') +
         '<h3>Zauber</h3>' + (P.spells.map((s) => esc(D.spellById.get(s).name)).join(', ') || none('keine')) + '<h3>Verletzungen</h3>' + (P.injuries.map((i) => (i.kind === 'heavy' ? 'schwer (Ausdauer und Tempo −20 %)' : 'leicht (Sprint und Haltung −10 %)') + ' bis ' + when(i.until)).join('<br>') || none('keine'));
     }
     this.open('<h2>Journal</h2><div class="tabs">' + tabs.map(([k, n]) => '<button data-a="tab:' + k + '" class="' + (k === tab ? 'on' : '') + '">' + n + '</button>').join('') + '<button data-a="close">Schließen (' + this.t('KeyJ') + ')</button></div><input id="jsearch" type="search" placeholder="Suchen" aria-label="Journal durchsuchen" value="' + esc(filter) + '">' + body,
@@ -557,6 +559,27 @@ export class UI {
     this.kind = 'pause';
   }
 
+  /** Neues Spiel: Name und Vorgeschichte. Links die Wahl, rechts, was sie wirklich aendert */
+  herkunftWahl(id = 'bauer', name = '') {
+    const D = this.D, h = herkunftVon(id), F = FERTIGKEIT, B = D.raw.initial_world.player, z = (n) => (n > 0 ? '+' : '−') + Math.abs(n), ton = (n) => (n > 0 ? 'good' : 'bad');
+    const balken = (t, v, max, d) => '<div class="wert"><span>' + t + '</span><i><b style="width:' + Math.round(v / max * 100) + '%"></b></i><em class="' + (d ? ton(d) : 'dim') + '">' + v + (d ? ' (' + z(d) + ')' : '') + '</em></div>';
+    const hab = [h.waffe, h.schild, h.ruestung].filter(Boolean).map((k) => [k, 1]).concat(Object.entries(h.gegenstaende));
+    this.open('<h2>Wer bist du?</h2><label class="row"><span>Name</span><input id="heldname" type="text" maxlength="24" autocomplete="off" placeholder="Reisender" value="' + esc(name) + '"></label><div class="herkunft"><div class="opts" role="group" aria-label="Vorgeschichte">' +
+      HERKUNFT.map((x) => '<button data-a="w:' + x.id + '" aria-pressed="' + (x === h) + '"' + (x === h ? ' class="on"' : '') + '>' + esc(x.name) + '<small>' + esc(x.kurz) + '</small></button>').join('') + '</div><div class="blatt"><h3>' + esc(h.name) + '</h3><p>' + esc(h.text) + '</p>' +
+      balken('Leben', B.hp + (h.werte.hp || 0), 130, h.werte.hp) + balken('Ausdauer', B.stamina + (h.werte.stamina || 0), 130, h.werte.stamina) + balken('Mana', B.mana + (h.werte.mana || 0), 60, h.werte.mana) +
+      '<h3>Fertigkeiten</h3>' + (Object.entries(h.skills).map(([k, n]) => balken(F[k], B.skills[k] + n, 25, n)).join('') || '<div class="dim">Alle Fertigkeiten auf 5</div>') + (Object.keys(h.skills).length ? '<div class="dim">Alle übrigen auf 5</div>' : '') +
+      '<h3>Du trägst bei dir</h3><div class="habe">' + hab.map(([k, n]) => '<span>' + symbol(k) + esc(D.itemName(k)) + (n > 1 ? ' ×' + n : '') + '</span>').join('') + '<span class="dim">einfache Kleidung, 2 Nahrung, 1 Wasser, kein Geld</span></div>' +
+      (h.zauber ? '<h3>Zauber</h3>' + h.zauber.map((s) => esc(D.spellById.get(s).name)).join(', ') : '') +
+      (Object.keys(h.ruf).length ? '<h3>Dein Ruf</h3>' + Object.entries(h.ruf).map(([f, n]) => '<div class="wert"><span>' + esc(D.factionById.get(Number(f)).name) + '</span><em class="' + ton(n) + '">' + z(n) + '</em></div>').join('') : '') +
+      '</div></div><div class="row"><button data-a="zurueck">Zurück</button><button data-a="los" class="on">Beginnen</button></div>', (a) => {
+        const n = this.panel.querySelector('#heldname').value;
+        if (a === 'zurueck') return this.mainMenu();
+        if (a === 'los') { this.close(); return this.g.newGame({ herkunft: h.id, name: n }); }
+        const oben = this.panel.querySelector('.herkunft .opts').scrollTop; this.herkunftWahl(a.slice(2), n); this.panel.querySelector('.herkunft .opts').scrollTop = oben; const b = this.panel.querySelector('[aria-pressed=true]'); if (b) b.focus({ preventScroll: true });
+      });
+    this.panel.querySelector('.panel').classList.add('breit'); this.kind = 'herkunft';
+  }
+
   mainMenu() {
     const has = listSlots(this.g.storage).some((s) => !s.empty && !s.broken);
     this.open('<h1>STADT DER VERLORENEN</h1><div class="sub">Asche und Blut</div><div class="opts">' +
@@ -564,7 +587,7 @@ export class UI {
       '<button data-a="new">Neues Spiel</button><button data-a="load"' + (has ? '' : ' disabled') + '>Laden</button><button data-a="settings">Einstellungen</button><div class="row"><span>Schwierigkeit für ein neues Spiel</span><select id="grad" aria-label="Schwierigkeit">' + [['easy', 'leicht'], ['normal', 'normal'], ['hard', 'schwer']].map(([k, n]) => '<option value="' + k + '"' + (this.g.settings.difficulty === k ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></div><div class="dim" id="gradtext"></div>' + (location.protocol === 'spiel:' ? '<button data-a="ende">Spiel beenden</button>' : '') + '</div>' +
       '<div class="dim" style="margin-top:14px">Du bist ein mittelloser Reisender vor den Toren der Metropole. Die Plage frisst die Straßen, neunzehn Mächte ringen um die Stadt. Niemand wird dich retten.</div>' +
       '', (a) => {
-        if (a === 'new') { this.close(); this.g.newGame(); }
+        if (a === 'new') this.herkunftWahl();
         if (a === 'continue') { this.close(); this.g.loadLatest(); }
         if (a === 'ende') window.close();
         if (a === 'load') this.saveLoad('load');

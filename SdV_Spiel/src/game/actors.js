@@ -79,6 +79,7 @@ export function animate(h, moving, dt, attacking, blocking) {
 }
 
 const LAUNE = { stehen: ['arme', 'stehen', 'nein', 'reden'], arme: ['stehen', 'stehen', 'nein'], ernten: ['saeen', 'giessen', 'stehen'], hacken: ['stehen', 'arme'], trinken: ['stehen', 'reden', 'arme'], reden: ['arme', 'ja', 'nein', 'rufen'] };
+const VOLK = { low: 0.6, mid: 0.85, high: 1 };
 export class Actors {
   constructor(game) {
     this.g = game; this.live = new Map(); // entityId -> actor
@@ -88,11 +89,11 @@ export class Actors {
 
   scan(now) {
     const D = this.D, W = this.W, P = W.player;
-    const lod = D.sim.lod;
+    const lod = D.sim.lod, q = VOLK[this.g.settings.quality] || 1; // wie belebt die Orte sind, nach Grafikstufe
     // Personen aus Bevoelkerung materialisieren, wenn Ort in Naehe (persistente IDs)
     for (const l of D.locations) {
       const d = Math.hypot(l.x_m - P.pos.x, l.y_m - P.pos.y);
-      if (d < lod.near_enter_m + 60) { materialize(D, W, l.id, l.type === 'hq' ? 16 : 8); if (l.type === 'market') besucher(D, W, l.id, 16); else if (l.type === 'gate') besucher(D, W, l.id, 5); }
+      if (d < lod.near_enter_m + 60) { materialize(D, W, l.id, Math.round((l.type === 'hq' ? 24 : 18) * q)); if (l.type === 'market') besucher(D, W, l.id, Math.round(34 * q)); else if (l.type === 'gate') besucher(D, W, l.id, Math.round(12 * q)); else if (l.type === 'village' || l.type === 'farm') besucher(D, W, l.id, Math.round(18 * q), 4500); /* Doerfer ohne eigene Einwohnerzahl: Leute aus der Umgebung arbeiten dort */ }
     }
     this.anwohner(now);
     for (const e of Object.values(W.entities)) {
@@ -121,11 +122,11 @@ export class Actors {
     if (this.g.player.underground) return;
     for (const [h, A] of H.aktiv) { if (A.bewohnt === W) continue; A.bewohnt = W; hausBewohner(D, W, h).forEach((e, i) => { if (this.live.has(e.id) || e.hp <= 0) return; const s = this.stelle(h, A, i, hourOf(W.time)); if (!s) return; e.pos = { x: s.x, y: s.y }; const a = this.spawn(e); a.haus = h; a.nr = i; a.f.hz = s.z; a.platz = s; a.wechsel = now + 15 + Math.random() * 30; this.setzen(a); this.place(a); }); }
     // Passanten: tags bis 12, nachts bis 2, nur auf Strassen und Wegen in der Naehe, Auftauchen ausserhalb des Nahbereichs
-    const std = hourOf(W.time), nacht = std >= 21 || std < 6; let n = 0; for (const a of this.live.values()) if (a.e.passant) n++; if (n >= (nacht ? 2 : 16) || this.live.size > 55) return;
+    const std = hourOf(W.time), nacht = std >= 21 || std < 6; let n = 0; for (const a of this.live.values()) if (a.e.passant) n++; const q = VOLK[this.g.settings.quality] || 1; if (n >= (nacht ? 5 : 32) * q || this.live.size > 76 * q) return;
     const nah = []; for (const k of D.edges) { if (k.type === 'tunnel') continue; const A = D.locationById.get(k.a), B = D.locationById.get(k.b), dx = B.x_m - A.x_m, dy = B.y_m - A.y_m, l = Math.hypot(dx, dy), t = Math.max(0, Math.min(1, ((pf.x - A.x_m) * dx + (pf.y - A.y_m) * dy) / (l * l))); if (l > 30 && Math.hypot(A.x_m + dx * t - pf.x, A.y_m + dy * t - pf.y) < 60) nah.push([A, dx / l, dy / l, l, t * l, k.type]); }
-    if (!nah.length) return; const [A, ux, uy, l, t0, typ] = nah[Math.floor(Math.random() * nah.length)]; if (typ !== 'street' && n >= 4) return;
+    if (!nah.length) return; const [A, ux, uy, l, t0, typ] = nah[Math.floor(Math.random() * nah.length)]; if (typ !== 'street' && n >= 8) return;
     const vor = Math.random() < 0.5 ? -1 : 1, t = t0 + vor * (this.warm ? 65 + Math.random() * 35 : 12 + Math.random() * 85); if (t < 14 || t > l - 14) return; const ri = Math.random() < 0.7 ? -vor : vor, sp = ri * (1.3 + Math.random() * 1.6), x = A.x_m + ux * t + uy * sp, y = A.y_m + uy * t - ux * sp;
-    const e = passant(D, W, x, y); if (!e) return; const a = this.spawn(e); a.strasse = { A, ux, uy, l, ri, sp }; a.f.yaw = Math.atan2(ux * ri, uy * ri); a.kyaw = a.f.yaw; if (n > 10) this.warm = true;
+    const e = passant(D, W, x, y); if (!e) return; const a = this.spawn(e); a.strasse = { A, ux, uy, l, ri, sp }; a.f.yaw = Math.atan2(ux * ri, uy * ri); a.kyaw = a.f.yaw; if (n > 18 * q) this.warm = true;
   }
   /** Aufenthaltsort im Haus nach Tageszeit */
   stelle(h, A, i, std) { const l = A.plaetze, bett = l.filter((q) => q.art === 'bett'), rest = l.filter((q) => q.art !== 'bett'); if ((std < 6 || std >= 22) && bett.length) return bett[i % bett.length]; return rest.length ? rest[Math.floor(Math.random() * rest.length)] : null; }

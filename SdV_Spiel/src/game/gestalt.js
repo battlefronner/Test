@@ -152,8 +152,8 @@ export function spielerTeile(armor, ohneKopf) {
   const t = [armor === 'cloth' ? 'm_bauer' : 'm_jaeger']; if (!ohneKopf) t.push('m_kopf', 'm_scheitel', 'm_bart');
   if (['light', 'medium', 'heavy', 'elite', 'shieldheavy', 'berserker_form'].includes(armor)) t.push('m_schulter'); if (['medium', 'heavy', 'elite', 'shieldheavy'].includes(armor)) t.push('m_brust'); if (['heavy', 'elite', 'shieldheavy'].includes(armor)) t.push('m_platte'); return t;
 }
-export function makeSpieler({ armor = 'cloth', weapon, shield, berserk, steckt }) {
-  const h = makeFigure({ form: 'm', teile: spielerTeile(armor), stoff: berserk ? 0x3a0a0a : 0x5a5048, zweit: berserk ? 0x6a0a0a : 0x6a4a34, haut: berserk ? 0xc08a78 : 0xf2dccb, haar: 0x2a1e16, weapon, shield, scale: berserk ? 1.3 : 1, dreck: 0.55, helm: berserk ? null : ['heavy', 'elite', 'shieldheavy'].includes(armor) ? 'huthelm' : null, glut: berserk ? 0xff3a20 : null });
+export function makeSpieler({ armor = 'cloth', weapon, shield, berserk, steckt, farbe }) {
+  const h = makeFigure({ form: 'm', teile: spielerTeile(armor), stoff: berserk ? 0x3a0a0a : farbe || 0x5a5048, zweit: berserk ? 0x6a0a0a : 0x6a4a34, haut: berserk ? 0xc08a78 : 0xf2dccb, haar: 0x2a1e16, weapon, shield, scale: berserk ? 1.3 : 1, dreck: 0.55, helm: berserk ? null : ['heavy', 'elite', 'shieldheavy'].includes(armor) ? 'huthelm' : null, glut: berserk ? 0xff3a20 : null });
   h.ohneKopf = geometry(spielerTeile(armor, true), false); h.grundblut = berserk ? 0.5 : 0; if (steckt && tragePlatz(h, true)) { h.steckt = true; h.weaponId = 'fists'; ziehe(h, false); } return h;
 }
 /** Ich-Ansicht: eigener Koerper bleibt sichtbar, nur Kopf und Helm entfallen */

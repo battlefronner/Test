@@ -346,7 +346,7 @@ function skeleton(form) {
   return new THREE.Skeleton(bones, (R.inv = R.inv || R.ibm.map((m) => new THREE.Matrix4().fromArray(m))).map((m) => m.clone()));
 }
 // Griffbasis in Handkoordinaten: Achse von Kleinfinger- zu Zeigefingerknoechel, Mitte der Faust
-function grip(form, side) {
+export function grip(form, side) {
   const R = FIG.rigs[form], k = 'grip' + side; if (R[k]) return R[k];
   const at = (n) => new THREE.Vector3().fromArray(R.rest[R.names.indexOf(n + '_' + side)][0]), i = at('index_01'), p = at('pinky_01'), m = at('middle_01').add(at('ring_01')).multiplyScalar(0.5);
   const y = i.clone().sub(p).normalize(), f = m.clone().normalize(), x = f.clone().addScaledVector(y, -f.dot(y)).normalize(), z = new THREE.Vector3().crossVectors(x, y); // x: Fingerrichtung, z: Handflaeche/-ruecken
@@ -407,6 +407,7 @@ export function tick(h, dt) {
   h.acc += dt; if (h.acc < (h.takt || 0)) return; const d = h.acc; h.acc = 0;
   // Der Mischer schreibt nur geaenderte Werte: vor ihm die unveraenderte Haltung zuruecklegen
   if (h.roh) for (let i = 0; i < h.kette.length; i++) h.kette[i].quaternion.copy(h.roh[i]);
+  if (h.armRoh) h.armeZurueck();
   if (h.beinRoh) { for (let i = 0; i < 6; i++) h.bein[i].quaternion.copy(h.beinQ[i]); h.kette[0].position.copy(h.beckenP); h.beinRoh = false; }
   h.mixer.update(d); if (!h.isFern) { haltung(h, d); fuesse(h, d); if (!(h.weit > 14)) miene(h, d); } else if (h.roh) { h.roh = null; h.beinRoh = false; }
   const u = h.lay.u, a = u.cur && u.acts[u.cur], g = u.cur && GANG[u.cur];
