@@ -8,7 +8,7 @@ import { wegrand } from './wegrand.js';
 import { hallen } from './hallen.js';
 import { pbr, setFor } from './material.js';
 import { EISEN, Satz, Einrichtung, hausDeko, zinnen, marktstand, zelt, FENSTER, FENSTER_INNEN, wehr, ruinenwand, kessel, amboss, esse, zelle, grabstein, fels } from './bau.js';
-import { hoehenfeld, gelaende, weg, wegfleck, wegMaterial, wasser, tanne, tannenkarten, kahl, nadelMaterial, rindenMaterial, grasMaterial, grasBueschel, laub, laubMaterial, krautMaterial, krautKarten, acker, ackerboden, tuempelMat, waldDichte, waldAt, holzKarten, holzMaterial } from './natur.js';
+import { ZEIT, hoehenfeld, gelaende, weg, wegfleck, wegMaterial, wasser, tanne, tannenkarten, kahl, nadelMaterial, rindenMaterial, grasMaterial, grasBueschel, laub, laubMaterial, krautMaterial, krautKarten, acker, ackerboden, tuempelMat, waldDichte, waldAt, holzKarten, holzMaterial } from './natur.js';
 import { Stadt, schiff } from './stadt.js';
 import { gruende, hausKoerper, trittHoehe } from './wohnung.js';
 import { MASSE, moebliere } from './moebel.js';
@@ -53,6 +53,14 @@ export function mat(color, rough = 0.92, role = null) {
 
 // Einrichtung der begehbaren Haeuser je Ort, in Baureihenfolge; ohne Eintrag: Wohnhaus
 const NUTZUNG = { west_gate: ['wache'], miliz_hq: ['lager', 'kaserne', 'schmiede', 'lager', 'lazarett', 'rat'], merc_hq: ['schank'], prison: ['wache'], harbor: ['lager', 'lager', 'lager'], conclave: ['rat'], castle: ['kaserne', 'thron'], order: ['kirche', 'lazarett'], court: ['rat'], guard: ['kaserne', 'kaserne'], arkaneum: ['bibliothek'], aetherdom: ['kirche'], library: ['bibliothek'], machine: ['schmiede'], graf: ['thron', 'wache'], west_farm: ['wohn', 'lager'], durnach: ['schank'], forge: ['schmiede'], crypt: ['gruft'] };
+
+const HOCH = new THREE.Vector3(0, 1, 0), NEIG = new THREE.Vector3(), DREH = new THREE.Quaternion();
+/** Schutzkuppel: in der Mitte klar, zum Rand hin leuchtend, mit langsam wandernden Schlieren. Alpha des Bildes bleibt unberuehrt (meldet Pfuetzen) */
+const schildMaterial = () => new THREE.ShaderMaterial({ uniforms: { uT: ZEIT }, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+  vertexShader: 'varying vec3 vP, vN, vV; void main(){ vP = position; vN = normalize(normalMatrix*normal); vec4 m = modelViewMatrix*vec4(position,1.0); vV = -m.xyz; gl_Position = projectionMatrix*m; }',
+  fragmentShader: `uniform float uT; varying vec3 vP, vN, vV;
+    void main(){ float d = length(vV), r = pow(1.0-abs(dot(normalize(vN),vV/d)), 4.0), w = sin(vP.y*0.33+sin(vP.x*0.071+uT*0.21)*2.6+sin(vP.z*0.093-uT*0.17)*2.2); float schl = smoothstep(0.86,1.0,w);
+      gl_FragColor = vec4(vec3(0.24,0.42,0.72), (0.015+0.36*r+0.05*schl*(0.3+r))*exp(-d*0.0011)); }` });
 
 export class WorldScene {
   constructor(D, terrain, renderer) {
@@ -150,7 +158,7 @@ export class WorldScene {
     // Kuppel der Koenigsburg (nur innerer Ring, Radius 95 m)
     const dome = D.world.royal_dome;
     const dm = new THREE.Mesh(new THREE.SphereGeometry(dome.radius_m, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2),
-      new THREE.MeshStandardMaterial({ color: 0x9fc4ff, transparent: true, opacity: 0.14, depthWrite: false, roughness: 0.1 }));
+      schildMaterial());
     dm.position.copy(toV(dome.center[0], dome.center[1], dome.base_z_m)); dm.scale.y = (dome.peak_z_m - dome.base_z_m) / dome.radius_m; S.add(dm);
   }
 
@@ -287,15 +295,15 @@ export class WorldScene {
     const lage = (M, st, von, bis, gr, ein) => { let n = 0; const max = M.instanceMatrix.count;
       for (let i = Math.floor((px - bis) / st); i <= (px + bis) / st && n < max; i++) for (let j = Math.floor((py - bis) / st); j <= (py + bis) / st && n < max; j++) {
         const h = Math.abs(Math.sin(i * 127.1 + j * 311.7) * 43758.5453) % 1; if (h > 0.9) continue; const h2 = Math.abs(Math.sin(i * 269.5 + j * 183.3) * 24634.6345) % 1, h3 = Math.abs(Math.sin(i * 113.5 + j * 271.9) * 31415.9265) % 1, x = (i + h2) * st, y = (j + h3) * st, d = Math.hypot(x - px, y - py), w = Math.sin(x * 0.11) + Math.sin(y * 0.13 + x * 0.05);
-        if (d > bis || d < von || w + h * 1.6 < -1.15) continue; const wd = waldAt(x, y); if ((h * 31.7 % 1) < wd * 0.95 - 0.05 || !this.grasOrt(x, y)) continue; const k = Math.min(1, (bis - d) / ein) * (von ? Math.min(1, (d - von) / 5 + 0.25) : 1), hoch = (0.75 + 0.35 * Math.max(-0.6, Math.min(1, w * 0.6))) * Math.min(1, 0.5 + (w + h * 1.6 + 1.15) * 0.6) * (1 - wd * 0.5); /* zum Rand der Flaeche hin niedriger */
-        o.position.copy(toV(x, y, this.T.height(x, y) - 0.03)); o.rotation.set(0, h * 40, 0); o.scale.set((0.8 + h * 0.5) * gr, (0.6 + h * 0.7) * hoch * k * (von ? 1.05 : 1), (0.8 + h * 0.5) * gr); o.updateMatrix(); M.setMatrixAt(n, o.matrix);
+        if (d > bis || d < von || w + h * 1.6 < -1.15) continue; const wd = waldAt(x, y); if ((h * 31.7 % 1) < wd * 0.95 - 0.05 || !this.grasOrt(x, y)) continue; const k = Math.min(1, (bis - d) / ein) * (von ? Math.min(1, (d - von) / 5 + 0.25) : 1), rand = Math.min(1, 0.5 + (w + h * 1.6 + 1.15) * 0.6), hoch = (0.75 + 0.35 * Math.max(-0.6, Math.min(1, w * 0.6))) * rand * (1 - wd * 0.5), br = (0.8 + h2 * 0.5) * gr * Math.min(1, 0.25 + hoch * 0.8); /* zum Rand der Flaeche hin niedriger und schmaler: breite, flache Karten sehen wie Streifen aus */
+        const z0 = this.T.height(x, y); o.position.copy(toV(x, y, z0 - 0.03)); NEIG.set((z0 - this.T.height(x + 0.6, y)) / 0.6, 1, (this.T.height(x, y + 0.6) - z0) / 0.6).normalize(); o.quaternion.setFromUnitVectors(HOCH, NEIG).multiply(DREH.setFromAxisAngle(HOCH, h * 40)); /* am Hang mitgeneigt: sonst steckt die halbe Karte im Boden */ o.scale.set(br, (0.6 + h3 * 0.7) * hoch * k * (von ? 1.05 : 1), br); o.updateMatrix(); M.setMatrixAt(n, o.matrix);
         const t = 0.5 + 0.5 * Math.sin(x * 0.045 + 2) * Math.sin(y * 0.052); F.setRGB(0.66 + t * 0.44, 0.74 + t * 0.2, 0.8 + t * 0.16).multiplyScalar(1 - Math.min(0.5, wd * 0.8)); M.setColorAt(n++, F);
       } M.count = n; M.instanceMatrix.needsUpdate = true; M.instanceColor.needsUpdate = true; };
     // Kraeuter in Gruppen: jede Art waechst in eigenen Flecken
     const kraut = () => { const kr = this.kraeuter, st = 1.05, bis = R * 1.7; for (const m of kr) m.count = 0;
     for (let i = Math.floor((px - bis) / st); i <= (px + bis) / st; i++) for (let j = Math.floor((py - bis) / st); j <= (py + bis) / st; j++) {
-      const h = Math.abs(Math.sin(i * 269.5 + j * 183.3) * 43758.5453) % 1, x = i * st + h * st, y = j * st + (h * 9.7 % 1) * st, art = Math.floor(h * 97) % 4, w = Math.sin(x * (0.07 + art * 0.013) + art * 2.1) + Math.sin(y * (0.083 - art * 0.009) + art * 4.3 + x * 0.02), M = kr[art]; if (w < [1.25, 1.2, 1.0, 1.1][art] - (h * 5.3 % 1) * 0.7 || M.count >= M.instanceMatrix.count) continue; const d = Math.hypot(x - px, y - py); if (d > bis || (h * 41.3 % 1) < waldAt(x, y) * 1.6 || !this.grasOrt(x, y)) continue;
-      const k = Math.min(1, (bis - d) / 10) * (0.7 + (h * 3.1 % 1) * 0.6); o.position.copy(toV(x, y, this.T.height(x, y) - 0.03)); o.rotation.set(0, h * 40, 0); o.scale.set(k, k, k); o.updateMatrix(); M.setMatrixAt(M.count, o.matrix); F.setScalar((art ? 0.62 : 0.4) + (h * 13.7 % 1) * 0.3); M.setColorAt(M.count++, F);
+      const h = Math.abs(Math.sin(i * 269.5 + j * 183.3) * 43758.5453) % 1, x = i * st + h * st, y = j * st + (h * 9.7 % 1) * st, art = Math.floor(h * 97) % 4, w = Math.sin(x * (0.07 + art * 0.013) + art * 2.1) + Math.sin(y * (0.083 - art * 0.009) + art * 4.3 + x * 0.02), M = kr[art]; if (w < [1.5, 1.25, 1.0, 1.1][art] - (h * 5.3 % 1) * 0.7 || M.count >= M.instanceMatrix.count) continue; const d = Math.hypot(x - px, y - py); if (d > bis || (h * 41.3 % 1) < waldAt(x, y) * 1.6 || !this.grasOrt(x, y)) continue;
+      const k = Math.min(1, (bis - d) / 10) * (0.7 + (h * 3.1 % 1) * 0.6); o.position.copy(toV(x, y, this.T.height(x, y) - 0.03)); o.rotation.set(0, h * 40, 0); o.scale.set(k, k, k); o.updateMatrix(); M.setMatrixAt(M.count, o.matrix); F.setScalar((art ? 0.62 : 0.3) + (h * 13.7 % 1) * 0.3); M.setColorAt(M.count++, F);
     }
     for (const m of kr) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; } };
     this._gq = [() => lage(this.grass, 0.42, 0, R, 1.0, 7), () => lage(this.grasFern, 1.5, R - 8, R * 2.6, 1.6, 18), kraut, () => this.holzLage(px, py, R * 3)]; if (sofort) while (this._gq.length) this._gq.shift()(); else this._gq.shift()();

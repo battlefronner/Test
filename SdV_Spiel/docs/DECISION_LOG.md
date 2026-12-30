@@ -174,3 +174,10 @@ Technische Detailentscheidungen, die die Spezifikation v17 offenlässt (CLAUDE.m
 | D-196 | Mehr Menschen, Bäume, Hecken und Gegenstände; Dörfer und Hof bekommen Besucher aus der Umgebung; Zahl nach Grafikstufe | Rückmeldung „Welt wirkt sehr leer“; Bevölkerungszahlen der Simulation unverändert |
 | D-197 | Gras und Wiesen gedämpfter und dunkler | Gelbgrünes, gleichmäßiges Gras passte nicht zum Ton |
 | D-198 | Wälder wechseln je Zelle von 125 m statt je Block von 500 m auf Karten | Dichterer Wald überschritt die Dreiecksgrenze; Grenze bleibt unverändert |
+| D-199 | Pflanzenkarten mit weichen Kanten (Deckung je Abtastpunkt) und vormultiplizierten Bildern | Farn und Laub wirkten ausgefranst; die Bibliothek setzte Alpha auf 1 und schaltete die Deckung damit ab; Alphakanal des Bildes bleibt den Pfützen vorbehalten |
+| D-200 | Farn, Laub, trockene Halme und Dolden neu gemalt; Blumen seltener und fahler | Grobe Blätter und gelbe Büschel fielen aus dem Bild; der Ton bleibt gedämpft |
+| D-201 | Grasbüschel neigen sich mit dem Hang und werden mit der Höhe schmaler | Am Hang steckten Karten halb im Boden und bildeten waagerechte Streifen |
+| D-202 | Berghänge mit Fels, Heide und Gras in feiner Mischung statt Schlammflecken; Schneegrenze ausgefranst | Flecken sahen wie Tarnmuster aus |
+| D-203 | Dachunterseiten zeigen Schalbretter und Sparren | Von innen waren Ziegel zu sehen |
+| D-204 | Schutzkuppel der Königsburg leuchtet am Rand statt gleichmäßig zu deckeln; Lage und Größe unverändert | Sie sah wie eine blasse Scheibe aus; nur Darstellung, kein Eingriff in den Canon |
+| D-205 | Waffenständer mit geformten Axtblättern und Speerspitzen, Quaderwerk ruhiger | Vorher flache graue Platten und fleckige Mauern |
