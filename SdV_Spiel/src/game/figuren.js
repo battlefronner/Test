@@ -340,6 +340,7 @@ function miene(h, dt) {
 // ---------------------------------------------------------------- Fuesse auf dem Gelaende
 const BEIN = ['thigh_l', 'calf_l', 'foot_l', 'thigh_r', 'calf_r', 'foot_r'], bQ = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()], bV = Array.from({ length: 8 }, () => new THREE.Vector3()), bT = new THREE.Quaternion(), bN = new THREE.Vector3(), HOCH = new THREE.Vector3(0, 1, 0);
 /** Gewichtsverlagerung, Federn beim Aufkommen und Fuesse auf der Bodenhoehe unter ihnen (Zweiknochen-Loesung im Koerperrahmen) */
+const STAND = /^(stehen|arme|reden|nein|ja|trinken|greifen|aufheben|fackel)(_s)?$/;
 function fuesse(h, dt) {
   const boden = FIG.boden; if (!boden || h.weit > 22) return; if (!h.bein) { h.bein = BEIN.map((n) => h.body.skeleton.bones[FIG.names.indexOf(n)]); h.beinQ = BEIN.map(() => new THREE.Quaternion()); h.beckenP = new THREE.Vector3(); h.fussH = [0, 0]; }
   const g = h.group, k = (r) => Math.min(1, dt * r); h.fussK = (h.fussK || 0) + ((h.zFuss ? 1 : 0) - (h.fussK || 0)) * k(9); h.feder = Math.max(0, (h.feder || 0) - dt * 3.2);
@@ -348,19 +349,20 @@ function fuesse(h, dt) {
   h.beckenP.copy(h.kette[0].position); for (let i = 0; i < 6; i++) h.beinQ[i].copy(h.bein[i].quaternion); h.beinRoh = true;
   // Ruhe: Gewicht wandert langsam von einem Bein aufs andere
   const ruhig = !h.gang && !h.zWut ? 1 : 0; h.ruhe = (h.ruhe || 0) + (ruhig - (h.ruhe || 0)) * k(2.5); const wieg = Math.sin((h.uhrS || 0) * 0.43 + g.id * 1.9), seit = Math.tanh(wieg * 2.2) * 0.022 * h.ruhe;
+  h.schmal = (h.schmal || 0) + ((STAND.test(h.lay.u.cur) ? 0.42 : 0) - (h.schmal || 0)) * k(5); /* die Vorlage steht breitbeinig */
   h.federG = (h.federG || 0) + (h.feder - (h.federG || 0)) * k(20); let tief = -h.federG * h.federG * 0.24 - Math.abs(seit) * 0.25;
   for (let i = 0; i < 2; i++) { // Bodenhoehe unter jedem Fuss
     const T = h.bein[i * 3], W = h.bein[i * 3 + 1], F = h.bein[i * 3 + 2], f = bV[1 + i]; f.copy(F.position).applyQuaternion(W.quaternion).add(W.position).applyQuaternion(T.quaternion).add(T.position).applyQuaternion(pq).add(P);
     const wx = x0 + (f.x * c + f.z * s) * sk, wz = z0 + (-f.x * s + f.z * c) * sk, d = frei ? Math.max(-0.42, Math.min(0.42, (boden(wx, -wz) - y0) / sk)) : 0; h.fussH[i] += (d - h.fussH[i]) * k(h.gang > 1 ? 24 : 14);
   }
   { const n = Math.min(bV[1].y, bV[2].y), w = h.gang > 1 ? Math.max(0, n - 0.15) * 0.7 : 0; h.flug = (h.flug || 0) + (w - (h.flug || 0)) * k(30); } // Flugphase beim Laufen verkuerzen: sonst schwebt der Schritt
-  tief += Math.min(h.fussH[0], h.fussH[1], 0) + Math.max(0, Math.min(h.fussH[0], h.fussH[1])); tief -= h.flug; tief *= auf; const quer = seit * auf;
+  tief += Math.min(h.fussH[0], h.fussH[1], 0) + Math.max(0, Math.min(h.fussH[0], h.fussH[1])); tief -= h.flug; tief += h.schmal * 0.055; tief *= auf; const quer = seit * auf;
   bV[3].set(quer, tief, 0).applyQuaternion(bT.copy(Q).invert()); h.kette[0].position.add(bV[3]); P.x += quer; P.y += tief;
   if (frei) { const e = 0.3, hx = (boden(x0 + e, -z0) - boden(x0 - e, -z0)) / (2 * e), hz = (boden(x0, -z0 - e) - boden(x0, -z0 + e)) / (2 * e); bN.set(-(hx * c - hz * s), 1, -(hx * s + hz * c)); const q = Math.hypot(bN.x, bN.z); if (q > 0.8) { bN.x *= 0.8 / q; bN.z *= 0.8 / q; } bN.normalize(); } else bN.copy(HOCH);
   bT.setFromUnitVectors(HOCH, bN); h.fussN = (h.fussN || new THREE.Quaternion()).slerp(bT, k(8));
   for (let i = 0; i < 2; i++) {
     const T = h.bein[i * 3], W = h.bein[i * 3 + 1], F = h.bein[i * 3 + 2], ziel = bV[1 + i], H = bV[3].copy(T.position).applyQuaternion(pq).add(P), tq = bQ[2].copy(pq).multiply(T.quaternion), K = bV[4].copy(W.position).applyQuaternion(tq).add(H), wq = bQ[3].copy(tq).multiply(W.quaternion), A = bV[5].copy(F.position).applyQuaternion(wq).add(K);
-    const fq = h.fussQ || (h.fussQ = new THREE.Quaternion()); fq.copy(wq).multiply(F.quaternion); /* Ausrichtung des Fusses bleibt */ const hub = Math.max(0, 1 - Math.max(0, ziel.y - 0.13) * 5); ziel.y += (h.fussH[i] - h.flug) * auf;
+    const fq = h.fussQ || (h.fussQ = new THREE.Quaternion()); fq.copy(wq).multiply(F.quaternion); /* Ausrichtung des Fusses bleibt */ const hub = Math.max(0, 1 - Math.max(0, ziel.y - 0.13) * 5); ziel.y += (h.fussH[i] - h.flug) * auf; ziel.x -= (ziel.x - P.x) * h.schmal * auf;
     const a = K.distanceTo(H), b = A.distanceTo(K), d = Math.min((a + b) * 0.9985, Math.max(0.3, ziel.distanceTo(H))), d0 = A.distanceTo(H); if (Math.abs(d - d0) < 1e-4 && ziel.distanceToSquared(A) < 1e-7 && hub < 0.01) continue;
     // Knie: Winkel auf den neuen Abstand bringen, Achse aus der vorhandenen Beugung
     const u = bV[6].copy(H).sub(K), v = bV[7].copy(A).sub(K), w0 = Math.acos(Math.max(-1, Math.min(1, u.dot(v) / (a * b)))), w1 = Math.acos(Math.max(-1, Math.min(1, (a * a + b * b - d * d) / (2 * a * b)))); u.cross(v); if (u.lengthSq() < 1e-6) u.set(-1, 0, 0); u.normalize();

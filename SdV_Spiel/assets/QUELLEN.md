@@ -40,7 +40,7 @@ Poly Haven, CC0, über die Spiegel `github.com/zuujis-cc0/polyhaven-models-*`. V
 | w_hammer.glb | ornate_war_hammer |
 | w_dolch.glb | ornate_medieval_dagger |
 | w_saebel.glb | wooden_handle_saber |
-| tex/tanne.webp | fir_sapling_medium (gerendert, `tools/assets/tanne.py`) |
+| tex/tanne.webp | fir_sapling_medium (gerendert, `tools/assets/tanne.py`); Zweig unten rechts Eigenbau, `tools/assets/zweig.py` |
 
 ## Oberflächen (`tex/`)
 Poly Haven, CC0, über `github.com/zuujis-cc0/polyhaven-textures-*`, `tools/assets/textures.mjs`.
@@ -70,7 +70,7 @@ Poly Haven, CC0, über `github.com/zuujis-cc0/polyhaven-textures-*`, `tools/asse
 Poly Haven, CC0, über `github.com/zuujis-cc0/polyhaven-hdris-pure-skies`: belfast_sunset_puresky, farm_field_puresky, kloofendal_38d_partly_cloudy_puresky, overcast_soil_puresky, qwantani_moon_noon_puresky (`tools/assets/sky.py`).
 
 ## Figuren (`chars/`)
-Quaternius (quaternius.com), CC0: Universal Animation Library, Universal Base Characters, Modular Character Outfits, über `github.com/Dallolz/moorfall-assets`. Umgebaut mit `tools/assets/chars.mjs`; Plattenteile sind Eigenbau.
+Quaternius (quaternius.com), CC0: Universal Animation Library, Universal Base Characters, Modular Character Outfits, über `github.com/Dallolz/moorfall-assets`. Umgebaut mit `tools/assets/chars.mjs` und `tools/assets/clips.mjs`; Plattenteile sind Eigenbau.
 
 ## Geräusche (`snd/fx.mp3`, `snd/l_*.mp3`)
 OpenGameArt, CC0, über `github.com/zuujis-cc0/opengameart-sound-effect*`. Geschnitten mit `tools/assets/klang.py`. Verwendete Pakete:
