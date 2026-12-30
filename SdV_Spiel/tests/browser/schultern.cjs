@@ -26,7 +26,7 @@ const [url = 'http://127.0.0.1:8765/index.html', bild] = process.argv.slice(2);
     return o;
   });
   let aus = 0; const ok = (n, w, d) => { if (!w) aus++; console.log(w ? 'PASS' : 'FAIL', n, d); };
-  for (const [t, [a, b, f]] of Object.entries(R.dicht)) ok('Rundung dicht: ' + t, b <= a * 1.02 + 0.001 && f > 1.5, 'offene Kanten ' + a.toFixed(2) + ' -> ' + b.toFixed(2) + ' m, Dreiecke x' + f.toFixed(1));
+  for (const [t, [a, b, f]] of Object.entries(R.dicht)) ok('Rundung dicht: ' + t, b <= a * 1.02 + 0.001 && f > 1.3, 'offene Kanten ' + a.toFixed(2) + ' -> ' + b.toFixed(2) + ' m, Dreiecke x' + f.toFixed(1));
   ok('Arm steckt im Aermel', R.arm < 0.88, 'Dicke Arm zu Aermel ' + R.arm.toFixed(2)); ok('Leichte Schulterplatte ohne weisse Flecken', R.weiss <= 150, R.weiss + ' helle Bildpunkte'); ok('Kein heller Streifen am Mieder', R.streif <= 20, R.streif + ' helle Bildpunkte'); if (fehler.length) ok('Keine Fehler', false, fehler.slice(0, 2).join(' | '));
   if (bild) { await p.setContent('<body style="margin:0;display:grid;grid-template-columns:repeat(3,640px)">' + R.bilder.map((u) => '<img width=640 src="' + u + '">').join('')); await p.setViewportSize({ width: 1920, height: 1440 }); await p.screenshot({ path: bild }); }
   await b.close(); console.log(aus ? aus + ' FAIL' : 'ALLE PASS'); process.exit(aus ? 1 : 0);

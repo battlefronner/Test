@@ -251,7 +251,7 @@ class Game {
     const under = this.player.underground, tier = under ? null : this.tiere.naechstes(f.x, f.y); if (tier) out.push({ kind: 'tier', tier, label: 'Ausnehmen: ' + tier.S.name, d: 0.15 });
     for (const fx of activeFixtures(D, W)) {
       if ((fx.location === 'schinder') !== under) continue;
-      if (near(fx.x, fx.y, 2.6)) out.push({ kind: 'fixture', fx, label: (fx.event === 'pickup' ? 'Lieferung aufnehmen' : fx.event === 'interact' ? 'Bedienen (halten)' : fx.event === 'retrieve' ? 'Aufnehmen' : 'Untersuchen') + ': ' + dingName(fx.id), d: wert(fx.x, fx.y), hold: fx.duration });
+      if (near(fx.x, fx.y, 2.6)) out.push({ kind: 'fixture', fx, label: (fx.event === 'pickup' ? 'Lieferung aufnehmen' : fx.event === 'interact' ? 'Bedienen (halten)' : fx.event === 'retrieve' ? 'Aufnehmen' : 'Untersuchen') + ': ' + dingName(fx.id), d: wert(fx.x, fx.y) - 0.5, hold: fx.duration });
     }
     for (const it of this.world.interactables) {
       if (it.kind === 'fixture') continue; // Questobjekte kommen aus activeFixtures
