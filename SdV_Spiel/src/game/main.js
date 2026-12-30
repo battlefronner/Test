@@ -28,6 +28,7 @@ import { LADEN } from './material.js';
 import { ZEIT } from './natur.js';
 import { Klang } from './klang.js';
 import { Tiere } from './tiere.js';
+import { richte, NAHBREITE } from './schatten.js';
 import { FIG, loadFiguren, disposeFigure } from './figuren.js';
 import { Player } from './player.js';
 import { Actors } from './actors.js';
@@ -136,7 +137,7 @@ class Game {
     const q = this.settings.quality;
     this.renderer.setPixelRatio((q === 'low' ? 0.75 : q === 'high' ? Math.min(2, devicePixelRatio || 1) : 1) * (this.settings.autoRes === false ? 1 : this.skala || 1));
     this.renderer.shadowMap.enabled = q !== 'low'; this._sb = 0;
-    const ms = q === 'high' ? 2048 : 1024; if (this.world.sun.shadow.mapSize.x !== ms) { this.world.sun.shadow.mapSize.set(ms, ms); if (this.world.sun.shadow.map) { this.world.sun.shadow.map.dispose(); this.world.sun.shadow.map = null; } }
+    const ms = q === 'high' ? 2048 : 1024; for (const l of [this.world.sun, this.world.sunNah]) if (l.shadow.mapSize.x !== ms) { l.shadow.mapSize.set(ms, ms); l.shadow.normalBias = l === this.world.sun ? 140 / ms * 1.4 : NAHBREITE / ms * 2.4; /* sonst streift die Karte schraeg beleuchtete Rundungen */ if (l.shadow.map) { l.shadow.map.dispose(); l.shadow.map = null; } }
     this.renderer.toneMapping = q === 'low' ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping; this.world.sichtweite = { low: 700, mid: 1100, high: 1700 }[q]; this.world.grasWeite = q === 'high' ? 38 : 28; this.world._gx = undefined; this.resize();
     if (this.settings.bigText) { this.settings.fontScale = 120; this.settings.bigText = false; }
     document.body.style.fontSize = 14 * (this.settings.fontScale || 100) / 100 + 'px';
@@ -152,8 +153,8 @@ class Game {
   /** Ein Bild: niedrig direkt, sonst ueber HDR-Ziel mit Nachbearbeitung */
   zeichne() {
     const r = this.renderer; r.info.reset(); if (this.settings.quality === 'low') { r.setRenderTarget(null); r.render(this.world.scene, this.camera); return; }
-    // Schattenkarte: hoch jedes Bild, mittel jedes zweite (Karte und Lichtmatrix bleiben dabei zusammen)
-    r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = this.settings.quality === 'high' || (this._sb = (this._sb || 0) ^ 1) === 1;
+    // Ferne Schattenkarte jedes zweite Bild, nahe bei hoher Stufe jedes, sonst im Wechsel (Karte und Lichtmatrix bleiben zusammen)
+    r.shadowMap.autoUpdate = false; this._sb = (this._sb || 0) ^ 1; { const w = this.world, hoch = this.settings.quality === 'high'; w.sun.shadow.autoUpdate = w.sunNah.shadow.autoUpdate = false; w.sun.shadow.needsUpdate = this._sb === 0 || !w.sun.shadow.map; w.sunNah.shadow.needsUpdate = hoch || this._sb === 1 || !w.sunNah.shadow.map; } r.shadowMap.needsUpdate = true;
     const b = r.getDrawingBufferSize(this._gr || (this._gr = new THREE.Vector2())); this.nachbild.groesse(b.x, b.y, this.settings.quality); this.nachbild.render(this.world.scene, this.camera, this.now);
   }
   resize() { this.renderer.setSize(innerWidth, innerHeight); this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix(); }
@@ -829,7 +830,7 @@ class Game {
     this.umgebung.update(S, ug ? 'unten' : [A.uuid, Math.round(hell * 24), truebe, Math.round(abend * 6)].join(), this.now, LADEN.fertig >= LADEN.offen ? 1 : 0, ug);
     if (S.environment) S.userData.umg = hell;
     // Schattenbereich folgt dem Spieler in ganzen Bildpunkten (kein Flimmern)
-    const zi = w.sun.target.position, km = 140 / w.sun.shadow.mapSize.x; F.x.set(0, 1, 0).cross(dir).normalize(); F.y.copy(dir).cross(F.x); const ca = this.camera.getWorldDirection(this._cw || (this._cw = new THREE.Vector3())), cx = px + ca.x * 28, cz = -py + ca.z * 28; zi.set(cx, pz, cz); const sx = Math.round(zi.dot(F.x) / km) * km, sy = Math.round(zi.dot(F.y) / km) * km, sz = zi.dot(dir); zi.set(0, 0, 0).addScaledVector(F.x, sx).addScaledVector(F.y, sy).addScaledVector(dir, sz); w.sun.position.copy(zi).addScaledVector(dir, 200);
+    F.x.set(0, 1, 0).cross(dir).normalize(); F.y.copy(dir).cross(F.x); { const ca = this.camera.getWorldDirection(this._cw || (this._cw = new THREE.Vector3())), m = this._sm || (this._sm = new THREE.Vector3()); m.set(px + ca.x * 28, pz, -py + ca.z * 28); richte(w.sun, m, dir, F, 140); m.set(px + ca.x * 8, pz + 1, -py + ca.z * 8); richte(w.sunNah, m, dir, F, NAHBREITE); w.sunNah.visible = w.sun.visible; }
     { // Raeumlicher Dunst: morgens und bei Naesse dicht am Boden, mittags duenn; in Raeumen nur Staub im Licht
       const N = this.nachbild, D = N.dunst.uniforms, frueh = gl(0.75, 0.1, el) * (1 - nacht * 0.4); N.sonne.copy(dir); N.licht = w.sun; N.kontakt = !ug && !w.raum && w.sun.intensity > 0.5; N.nass = ug || w.raum ? -1 : this.nass || 0; /* -1: keine Spiegelung */
       const dicht = ug ? 0 : (0.0011 + frueh * 0.0030 + truebe * 0.0016) * (1 - innen) + innen * 0.010; D.mass.value.set(dicht, pz - 1.5, innen > 0.5 ? 40 : 16 + (1 - frueh) * 26, 1);

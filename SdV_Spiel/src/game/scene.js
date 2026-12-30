@@ -12,6 +12,7 @@ import { hoehenfeld, gelaende, weg, wegfleck, wegMaterial, wasser, tanne, tannen
 import { Stadt, schiff } from './stadt.js';
 import { gruende, hausKoerper, trittHoehe } from './wohnung.js';
 import { MASSE, moebliere } from './moebel.js';
+import { nahschatten } from './schatten.js';
 export const toV = (x, y, h) => new THREE.Vector3(x, h, -y);
 
 export class Terrain {
@@ -125,7 +126,7 @@ export class WorldScene {
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.09;
     Object.assign(this.sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 400 });
-    S.add(this.sun); S.add(this.sun.target);
+    S.add(this.sun); S.add(this.sun.target); this.sunNah = nahschatten(S);
     wasser(S); this.boden = gelaende(S, this.T.F, (x, y) => (y < 2000 ? 1 : 0));
     for (const l of D.locations) { this.ort = l.id; tuchOrt(l.id); this.buildLocation(l); }
     for (const l of D.locations) { this.ort = l.id; tuchOrt(l.id); wahrzeichen(this, this.group(l.x_m, l.y_m, 260), l); this.groups[this.groups.length - 1].fern = 1.6; } // Landmarken bleiben weiter sichtbar
