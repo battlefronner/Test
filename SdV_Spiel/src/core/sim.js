@@ -61,7 +61,7 @@ function farTick(D, W) {
     if (c.done) continue;
     const edge = c.edges[c.leg];
     if (!edge) continue;
-    // Ueberfall-Risiko je Takt aus Wegsicherheit (Platzhalter D-021)
+    // Ueberfall-Risiko je Takt aus Wegsicherheit (technische Setzung D-021)
     const es = W.edges[edge.id];
     if (!c.attackChecked[c.leg] && rand(W, 'caravan:' + c.id) < (100 - es.safety) / 100 * 0.08) {
       c.attackChecked[c.leg] = true;

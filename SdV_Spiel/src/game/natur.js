@@ -31,7 +31,7 @@ export function hoehenfeld(D, inside) {
   const bil = (F, x, y) => { const u = Math.min(M - 0.001, Math.max(0, x / 50)), v = Math.min(M - 0.001, Math.max(0, y / 50)), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * (M + 1) + i; return (F[k] * (1 - a) + F[k + 1] * a) * (1 - b) + (F[k + M + 1] * (1 - a) + F[k + M + 2] * a) * b; };
   // Bauplatz: um jeden Ort eben, damit Haeuser und Mauern nicht am Hang haengen
   const platz = D.locations.filter((l) => l.type !== 'interior').map((l) => [l.x_m, l.y_m, bil(base, l.x_m, l.y_m) + Math.max(-11, Math.min(11, l.z_m - bil(base, l.x_m, l.y_m))), /village|farm|camp|hq/.test(l.type) || /barbaren|village/.test(l.id) ? 1 : 0, /wild|road/.test(l.type) ? 45 : 105]);
-  const H = new Float32Array((N + 1) ** 2), W = new Float32Array((N + 1) ** 2);
+  const hafen = L('harbor'), H = new Float32Array((N + 1) ** 2), W = new Float32Array((N + 1) ** 2);
   for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
     const x = i * G, y = j * G, m = bil(mask, x, y); let h = bil(base, x, y);
     let gw = 0, sw = 0, sz = 0, dorf = 0; for (const [px, py, pz, dz, eben] of platz) { const dx = px - x, dy = py - y; if (dx > 190 || dx < -190 || dy > 190 || dy < -190) continue; const d = Math.hypot(dx, dy); if (dz && d < 95) dorf = 0.5; const t = 1 - Math.max(0, Math.min(1, (d - eben) / 80)); if (t > 0) { const w = t * t * (3 - 2 * t); gw = Math.max(gw, w); sw += w; sz += w * pz; } }
@@ -41,27 +41,30 @@ export function hoehenfeld(D, inside) {
       const wx = x + (vnoise(x / 300, y / 300) - 0.5) * 150, wy = y + (vnoise(x / 300 + 40, y / 300) - 0.5) * 150, f = (k, o) => { const v = 1 - Math.abs(2 * vnoise(wx / k + o, wy / k - o) - 1); return v * v; }, g1 = f(430, 11), g2 = f(170, 5), g3 = f(64, 2); h += bg * (g1 * 0.72 + g2 * 0.26 * (0.35 + g1) + g3 * 0.085 * (0.3 + g2));
       const st = Math.min(1, bg / 60) * Math.max(0, Math.min(1, (vnoise(x / 340 + 20, y / 340) - 0.42) * 5)); if (st > 0) { const S = 26, t = h / S, k = Math.floor(t), u = Math.max(0, Math.min(1, (t - k - 0.55) / 0.4)); h += ((k + u * u * (3 - 2 * u)) * S - h) * st * 0.8; } } // Felsstufen
     if (m > 0) h += m * (vnoise(x / 260, y / 260) * 34 + vnoise(x / 90 + 7, y / 90) * 11 + vnoise(x / 34, y / 34 + 3) * 2.4 - 9);
-    if (!inside(x, y)) h = Math.min(h, -4); else if (m > 0) { const u = bil(ufer, x, y); h = Math.max(1.2, 1.2 + (h - 1.2) * u); }
+    if (hafen && x > hafen.x_m + 20 && x <= hafen.x_m + 57 && Math.abs(y - hafen.y_m) <= 80) h = hafen.z_m; // Kaiflaeche bis an die Mauer
+    else if (!inside(x, y)) h = Math.min(h, -4); else if (m > 0) { const u = bil(ufer, x, y); h = Math.max(1.2, 1.2 + (h - 1.2) * u); }
     H[j * (N + 1) + i] = h; W[j * (N + 1) + i] = inC(x, y) ? 1 : dorf;
   }
   // gleiche Dreiecksaufteilung wie das Netz, damit Fuesse und Boden uebereinstimmen
   const at = (x, y) => { const u = Math.min(N - 0.0001, Math.max(0, x / G)), v = Math.min(N - 0.0001, Math.max(0, y / G)), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * (N + 1) + i, h00 = H[k], h10 = H[k + 1], h01 = H[k + N + 1], h11 = H[k + N + 2]; return a + b <= 1 ? h00 + (h10 - h00) * a + (h01 - h00) * b : h11 + (h01 - h11) * (1 - a) + (h10 - h11) * (1 - b); };
   // Wegebau: Laengsprofil auf hoechstens 28 % begrenzen; wo ein Weg der Karte eine Bucht quert, traegt ihn ein Damm
-  const damm = []; for (const [ax, ay, dx, dy] of roads) {
+  const damm = []; let bruecke = null; for (const [ax, ay, dx, dy] of roads) {
     const L = Math.hypot(dx, dy), n = Math.max(2, Math.ceil(L / G)), hs = new Float32Array(n + 1), frei = new Uint8Array(n + 1), land = new Uint8Array(n + 1); let wild = false;
     for (let i = 0; i <= n; i++) { const x = ax + dx * i / n, y = ay + dy * i / n; land[i] = inside(x, y) ? 1 : 0; frei[i] = inC(x, y) ? 0 : 1; if (frei[i]) wild = true; hs[i] = land[i] ? at(x, y) : 2.8; } if (!wild) continue;
     const st = 0.28 * L / n, up = hs.slice(), lo = hs.slice(); for (let i = 1; i <= n; i++) { up[i] = Math.min(up[i], up[i - 1] + st); lo[i] = Math.max(lo[i], lo[i - 1] - st); } for (let i = n - 1; i >= 0; i--) { up[i] = Math.min(up[i], up[i + 1] + st); lo[i] = Math.max(lo[i], lo[i + 1] - st); }
-    for (let i = 0; i <= n; i++) if (!land[i]) damm.push([ax + dx * i / n, ay + dy * i / n]);
+    const nass = []; for (let i = 0; i <= n; i++) if (!land[i]) nass.push([ax + dx * i / n, ay + dy * i / n]); damm.push(...nass);
+    // Fahrrinne: der Damm ist in der Mitte offen, eine Bogenbruecke traegt den Weg
+    if (nass.length > 20) { const e = nass[0], f = nass[nass.length - 1]; bruecke = { x: (e[0] + f[0]) / 2, y: (e[1] + f[1]) / 2, dx: dx / L, dy: dy / L, halb: 48, breit: 3.3, h0: 2.75, hoch: 3.4 }; }
     const i0 = Math.max(0, Math.floor((Math.min(ax, ax + dx) - 60) / G)), i1 = Math.min(N, Math.ceil((Math.max(ax, ax + dx) + 60) / G)), j0 = Math.max(0, Math.floor((Math.min(ay, ay + dy) - 60) / G)), j1 = Math.min(N, Math.ceil((Math.max(ay, ay + dy) + 60) / G));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const x = i * G, y = j * G, t = ((x - ax) * dx + (y - ay) * dy) / (L * L); if (t < 0 || t > 1) continue; const d = Math.abs((x - ax) * dy - (y - ay) * dx) / L; if (d > 58) continue; const k = j * (N + 1) + i; if (W[k] === 1) continue;
       const u = t * n, a = Math.min(n - 1, Math.floor(u)), q = u - a, p = ((up[a] + lo[a]) * (1 - q) + (up[a + 1] + lo[a + 1]) * q) / 2, e = Math.min(t, 1 - t) * L, ew = Math.max(0, Math.min(1, (e - 95) / 40));
-      if (!inside(x, y)) { H[k] = Math.max(H[k], p - Math.max(0, d - 13) * 0.6); continue; } const w = (1 - Math.max(0, Math.min(1, (d - 14) / 44))) * ew; H[k] += (p - H[k]) * w * w * (3 - 2 * w);
+      if (!inside(x, y)) { if (bruecke && Math.abs((x - bruecke.x) * bruecke.dx + (y - bruecke.y) * bruecke.dy) < bruecke.halb - 18) continue; /* der Damm reicht bis unter die Endbogen */ H[k] = Math.max(H[k], p - Math.max(0, d - 13) * 0.6); continue; } const w = (1 - Math.max(0, Math.min(1, (d - 14) / 44))) * ew; H[k] += (p - H[k]) * w * w * (3 - 2 * w);
     }
   }
   /** Steigung (Hoehe je Meter) */
   const steil = (x, y) => Math.hypot(at(x + 4, y) - at(x - 4, y), at(x, y + 4) - at(x, y - 4)) / 8;
-  return { H, W, at, steil, damm };
+  return { H, W, at, steil, damm, bruecke };
 }
 
 export function bodenMaterial() {
@@ -132,7 +135,7 @@ export function weg(T, a, b, strasse, zu = () => false) {
 export function wegMaterial(strasse) { const m = pbr(strasse ? 'pflaster' : 'weg', 0x808080).clone(); m.onBeforeCompile = pbr(strasse ? 'pflaster' : 'weg', 0x808080).onBeforeCompile; m.vertexColors = true; m.transparent = true; m.depthWrite = false; m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -2; m.color.setScalar(strasse ? 0.62 : 0.8); if (!strasse) { m.roughnessMap = null; m.roughness = 0.97; } /* trockener Weg glaenzt nicht */ return m; }
 
 export function wasser(scene) {
-  const m = new THREE.MeshStandardMaterial({ color: 0x0a1416, roughness: 0.14, envMapIntensity: 0.55, metalness: 0.0, normalMap: tex('tex/wiese_n.jpg') });
+  const m = new THREE.MeshStandardMaterial({ color: 0x05090a, roughness: 0.15, envMapIntensity: 0.62, metalness: 0.0, normalMap: tex('tex/wiese_n.jpg') });
   m.onBeforeCompile = (s) => { s.uniforms.uT = ZEIT; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=(modelMatrix*vec4(position,1.0)).xyz;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uT; varying vec3 vW;\n' + NOISE).replace('#include <normal_fragment_maps>', `{ vec2 p=vW.xz; float e=0.35; float fern=clamp(1.0-length(vViewPosition)/900.0,0.05,1.0);
       #define WH(q) (n2((q)*0.13+uT*0.35)*1.1+n2((q)*0.37-uT*0.5)*0.45+n2((q)*1.3+uT*0.9)*0.12)

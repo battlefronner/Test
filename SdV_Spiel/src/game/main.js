@@ -64,7 +64,7 @@ class Game {
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     document.body.prepend(this.renderer.domElement);
     this.camera = new THREE.PerspectiveCamera(80, innerWidth / innerHeight, 0.1, 3000);
-    this.terrain = new Terrain(D); FIG.boden = (x, y) => this.terrain.height(x, y);
+    this.terrain = new Terrain(D); FIG.boden = (x, y) => this.terrain.height(x, y); FIG.tritt = (x, y, z) => this.world.stand(x, y, z);
     this.world = new WorldScene(D, this.terrain, this.renderer);
     this.spur = new Klingenspur(this.world.scene);
     this.sky = makeHimmel(this.world.scene); this.umgebung = new Umgebung(this.renderer, this.sky); this.nachbild = new Nachbild(this.renderer); this.rain = makeRain(this.world.scene); this.blood = makeBlut(this.world.scene); this.teilchen = new Teilchen(this.world.scene);
@@ -494,7 +494,7 @@ class Game {
     addEvent(W, { type: 'npc_killed', role: a.e.role, faction: a.e.faction, location: W.player.location, key: 'kill:' + a.e.id, report: { to: [W.factions[a.e.faction] ? W.factions[a.e.faction].hq : W.player.location], hours: [2, 12] } });
     if (UNDEAD.test(a.e.role)) this.sysEvent({ type: 'kill', undead: true });
     if (UNDEAD.test(a.e.role) || a.e.hostile) {
-      // Bedrohung beseitigt: naechste Wegverbindung wird sicherer (Platzhalter, Decision Log D-041)
+      // Bedrohung beseitigt: naechste Wegverbindung wird sicherer (technische Setzung, Decision Log D-041)
       let best = null, bd = 120;
       for (const e of D.edges) {
         const A = D.locationById.get(e.a), B = D.locationById.get(e.b);

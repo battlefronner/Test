@@ -216,7 +216,20 @@ export function marktstand(s, w, d, h, color, seed) {
   s.box(pbr('bretter', 0x6a5038), w - 0.2, 0.08, 1.1, 0, 0.95, d / 2 - 0.55); s.box(pbr('bretter', 0x5a4430), w - 0.3, 0.85, 0.06, 0, 0.48, d / 2 - 0.08); s.box(pbr('bretter', 0x5a4430), w - 0.2, h * 0.8, 0.06, 0, h * 0.42, -d / 2 + 0.1);
   for (let i = 0; i < 9; i++) { const c = [0x7a5a2a, 0x5a2a1a, 0x4a5a2a, 0x8a7a5a][(i + seed) % 4]; s.add(new THREE.SphereGeometry(0.13, 7, 5), tuch(c), -w / 2 + 0.5 + i * (w - 1) / 8, 1.08, d / 2 - 0.5 + ((i * 7) % 3 - 1) * 0.2, 0, 0, 0, 1, 0.8, 1); }
 }
-export function zelt(s, r, color) { const t = tuch(color), n = 9; const g = new THREE.ConeGeometry(r, r * 1.35, n, 3, true); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = 1 - (p.getY(i) / (r * 1.35) + 0.5); p.setX(i, p.getX(i) * (1 - 0.18 * Math.sin(k * Math.PI))); p.setZ(i, p.getZ(i) * (1 - 0.18 * Math.sin(k * Math.PI))); } g.computeVertexNormals(); s.add(g, t, 0, r * 0.67, 0); const bh = holz(); for (let i = 0; i < 6; i++) { const a = i / 6 * 6.28; s.box(bh, 0.055, 0.8, 0.055, Math.cos(a) * 0.16, r * 1.35 + 0.22, Math.sin(a) * 0.22, 0, Math.sin(a) * 0.4, -Math.cos(a) * 0.4); } s.box(pbr('bretter', 0x2a1e14), 1, 1.7, 0.08, 0, 0.85, r * 0.82, 0, -0.5); }
+/** Rundzelt aus genaehten Bahnen: durchhaengendes Tuch, offener Eingang nach +z, Mast, Naehte, Abspannung mit Heringen */
+export function zelt(s, r, color) {
+  const t = tuch(color), bh = holz(), n = 10, R = [[1, 0], [0.975, 0.2], [0.95, 0.42], [0.66, 0.66], [0.38, 0.95], [0.16, 1.2], [0.03, 1.38]], P = [], I = [], an = (i) => (i - 0.5) / n * Math.PI * 2, wind = (i, k) => 0.02 * Math.sin(i * 2.7 + k * 1.3);
+  const ort = (k, i, q) => { const a = an(i) + q / 2 / n * Math.PI * 2, [w, h] = R[k], d = q === 1 ? 1 - (k > 1 && k < 6 ? 0.075 : 0.035) : 1.0 + wind(i, k); return [Math.sin(a) * w * r * d, h * r - (q === 1 && k === 2 ? 0.035 * r : 0), Math.cos(a) * w * r * d]; };
+  const flaeche = (p, q, u, v) => { const b = P.length / 3; P.push(...p, ...q, ...u, ...v); I.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); };
+  for (let i = 0; i < n; i++) for (let q = 0; q < 2; q++) for (let k = i ? 0 : 3; k < R.length - 1; k++) flaeche(ort(k, i, q), ort(k, i, q + 1), ort(k + 1, i, q), ort(k + 1, i, q + 1));
+  for (const e of [-1, 1]) { const i = e < 0 ? 0 : 1, oben = ort(3, i, 0), mi = ort(2, i, 0), un = ort(0, i, 0), weg = (p, a, z) => [p[0] + e * a * r, p[1], p[2] + z * r]; flaeche(mi, weg(mi, 0.05, 0.13), oben, weg(oben, -0.05, 0.05)); flaeche(un, weg(un, 0.10, 0.24), mi, weg(mi, 0.05, 0.13)); } // zurueckgeschlagene Eingangsbahnen
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(P.flatMap((_, i) => (i % 3 ? [] : [P[i] / 2, P[i + 1] / 2])), 2)); g.setIndex(I); g.computeVertexNormals(); s.add(g, t, 0, 0, 0);
+  const stab = (m, a, b, d) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), v = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).divideScalar(l); s.roh(new THREE.CylinderGeometry(d, d, l, 5), m, new THREE.Matrix4().compose(new THREE.Vector3((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), v), new THREE.Vector3(1, 1, 1))); }, seil = tuch(0x57482f), saum = tuch(0x2c2519);
+  for (let i = 0; i < n; i++) { for (let k = 0; k < R.length - 1; k++) stab(saum, ort(k, i, 0), ort(k + 1, i, 0), 0.013); stab(saum, ort(2, i, 0), ort(2, i, 1), 0.016); stab(saum, ort(2, i, 1), ort(2, i, 2), 0.016);
+    const a = an(i), o = ort(2, i, 0), w = r + 0.42; stab(seil, o, [Math.sin(a) * w, 0.05, Math.cos(a) * w], 0.009); s.box(bh, 0.045, 0.3, 0.045, Math.sin(a) * w, 0.07, Math.cos(a) * w, a, 0.35); }
+  s.add(new THREE.CylinderGeometry(0.045, 0.06, r * 1.38 + 0.35, 7), bh, 0, r * 0.69 + 0.17, 0); s.add(new THREE.CylinderGeometry(0.085, 0.085, 0.07, 8), bh, 0, r * 1.38, 0);
+  s.add(new THREE.CylinderGeometry(r * 0.9, r * 0.9, 0.03, n), tuch(0x2e2a20), 0, 0.02, 0); s.box(tuch(0x4a3a28), r * 0.42, 0.12, r * 1.0, -r * 0.42, 0.09, -r * 0.12, 0.25); s.box(tuch(0x3a3024), r * 0.42, 0.1, r * 1.0, r * 0.42, 0.08, -r * 0.18, -0.3); // Bodentuch und zwei Lager
+}
 
 // ---------------------------------------------------------------- Einrichtung (GLB, instanziert)
 export class Einrichtung {

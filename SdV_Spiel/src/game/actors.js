@@ -27,7 +27,7 @@ const GEAR = { spear: 'stange', pike: 'stange', halberd: 'stange', glaive: 'stan
   sword: 'klinge', sabre: 'klinge', rapier: 'klinge', knife: 'klinge', club: 'knueppel', hammer: 'knueppel', axe: 'axt',
   greatsword: 'grossklinge', flamberge: 'grossklinge', bow: 'bogen', crossbow: 'armbrust', arquebus: 'gewehr', musket: 'gewehr', shieldmusket: 'gewehr', sling: 'knueppel' };
 
-// Gemeinsame Geometrien und Materialien (Platzhalterfiguren, prozedural)
+// Gemeinsame Geometrien und Materialien (einfache Figuren fuer grosse Entfernung und fehlende Netze)
 const pm = new Map();
 function partMat(color) { if (!TEX.cloth) makeTextures(); if (!pm.has(color)) pm.set(color, new THREE.MeshStandardMaterial({ color, roughness: color === 0x9a9aa2 ? 0.45 : 0.9, metalness: color === 0x9a9aa2 ? 0.6 : 0, map: TEX.cloth })); return pm.get(color); }
 const shade = (c, k) => (Math.round(((c >> 16) & 255) * k) << 16) | (Math.round(((c >> 8) & 255) * k) << 8) | Math.round((c & 255) * k);

@@ -81,7 +81,7 @@ export function hausTruhe(D, W, id, ort) {
 // ------------------------------------------------------------ Verkleidung: gewoehnliche Kleidung einer bestehenden Fraktion
 export function wearDisguise(W, f) { if (f && !((W.player.outfits || {})[f] > 0)) return false; W.player.disguise = f || null; return true; }
 
-// ------------------------------------------------------------ Reittier (technischer Platzhalter laut ecology.transport_animal_note)
+// ------------------------------------------------------------ Reittier (Pferd als technische Setzung laut ecology.transport_animal_note)
 export const MOUNT_PRICE = 20;
 export function rentMount(W) { if (W.player.cash < MOUNT_PRICE) return { ok: false, why: 'Zu wenig Kupfer' }; W.player.cash -= MOUNT_PRICE; W.player.mount = { until: Math.max(W.time, (W.player.mount || {}).until || 0) + DAY }; return { ok: true }; }
 export const hasMount = (W) => !!(W.player.mount && W.player.mount.until > W.time);

@@ -7,7 +7,7 @@ import { plaetze, TEIL } from './platz.js';
 import { wegrand } from './wegrand.js';
 import { hallen } from './hallen.js';
 import { pbr, setFor } from './material.js';
-import { Satz, Einrichtung, hausDeko, zinnen, marktstand, zelt, FENSTER, FENSTER_INNEN, wehr, ruinenwand, kessel, amboss, esse, zelle, grabstein, fels } from './bau.js';
+import { EISEN, Satz, Einrichtung, hausDeko, zinnen, marktstand, zelt, FENSTER, FENSTER_INNEN, wehr, ruinenwand, kessel, amboss, esse, zelle, grabstein, fels } from './bau.js';
 import { hoehenfeld, gelaende, weg, wegfleck, wegMaterial, wasser, tanne, tannenkarten, kahl, nadelMaterial, rindenMaterial, grasMaterial, grasBueschel, laub, laubMaterial, krautMaterial, krautKarten, acker, waldDichte, waldAt, holzKarten, holzMaterial } from './natur.js';
 import { Stadt, schiff } from './stadt.js';
 import { gruende, hausKoerper, trittHoehe } from './wohnung.js';
@@ -19,9 +19,20 @@ export class Terrain {
   constructor(D) {
     this.D = D;
     this.coast = D.world.coast_polygon;
-    this.damm = null; this.F = hoehenfeld(D, (x, y) => this.inside(x, y)); this.damm = this.F.damm;
+    this.damm = null; this.F = hoehenfeld(D, (x, y) => this.inside(x, y)); this.damm = this.F.damm; this.bruecke = this.F.bruecke;
+    // Gebaute Flaechen ueber dem Wasser: [x0, x1, y0, y1, Hoehe im Westen, Hoehe im Osten]
+    const l = D.locationById.get('harbor'), x = l.x_m, y = l.y_m, z = l.z_m; this.kai = [[x + 52, x + 63, y - 64, y + 64, z + 0.12, z + 0.12]]; for (const d of [-35, 5]) this.kai.push([x + 63, x + 69, y + d - 1.9, y + d + 1.9, z + 0.12, 2.4], [x + 69, x + 97, y + d - 1.9, y + d + 1.9, 2.4, 2.4]);
   }
+  /** Hoehe einer gebauten Flaeche (Kai, Steg, Bruecke) an dieser Stelle, sonst null */
+  fest(x, y, rand = 0) {
+    const K = this.kai, B = this.bruecke; if (!K) return null;
+    if (x >= K[0][0] && x < K[0][1] + 34 && y > K[0][2] && y < K[0][3]) for (const k of K) if (x >= k[0] && x < k[1] && y > k[2] + rand && y < k[3] - rand) return k[4] + (k[5] - k[4]) * (x - k[0]) / (k[1] - k[0]);
+    if (B) { const a = x - B.x, b = y - B.y; if (Math.abs(a) < B.halb + 4 && Math.abs(b) < B.halb + 4) { const u = a * B.dx + b * B.dy; if (Math.abs(u) < B.halb && Math.abs(a * B.dy - b * B.dx) < B.breit + 0.4 - rand) return this.deck(u); } }
+    return null;
+  }
+  deck(u) { const B = this.bruecke, c = Math.cos(u / B.halb * Math.PI / 2); return B.h0 + B.hoch * c * c; }
   inside(x, y) {
+    if (this.kai) { const f = this.fest(x, y, 0.45); if (f !== null) return x > this.kai[0][1] + 40 || this.fest(x + 0.45, y) !== null; if (this.bruecke && Math.abs((x - this.bruecke.x) * this.bruecke.dx + (y - this.bruecke.y) * this.bruecke.dy) < this.bruecke.halb && Math.hypot(x - this.bruecke.x, y - this.bruecke.y) < 70) return false; }
     let c = false;
     const p = this.coast;
     for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
@@ -30,7 +41,7 @@ export class Terrain {
     if (!c && this.damm) for (const d of this.damm) if (Math.abs(d[0] - x) < 11 && Math.abs(d[1] - y) < 11) return true; // Strassendamm ueber die Bucht
     return c;
   }
-  height(x, y) { return this.F.at(x, y); }
+  height(x, y) { const f = this.fest(x, y); return f === null ? this.F.at(x, y) : f; }
   steil(x, y) { return this.F.steil(x, y); }
 }
 
@@ -64,7 +75,7 @@ export class WorldScene {
     const D = this.D, S = this.scene;
     const wm = { street: wegMaterial(true), path: wegMaterial(false) };
     const teile = { street: [], path: [] }; // alle Wege einer Art in einem Netz
-    for (const e of D.edges) { if (e.type === 'tunnel') continue; const st = e.type === 'street'; teile[st ? 'street' : 'path'].push(weg(this.T, D.locationById.get(e.a), D.locationById.get(e.b), st, (x, y) => this.raeume.some((r) => x > r.minX - 0.6 && x < r.maxX + 0.6 && y > r.minY - 0.6 && y < r.maxY + 0.6))); }
+    for (const e of D.edges) { if (e.type === 'tunnel') continue; const st = e.type === 'street'; teile[st ? 'street' : 'path'].push(weg(this.T, D.locationById.get(e.a), D.locationById.get(e.b), st, (x, y) => this.T.fest(x, y) !== null || this.raeume.some((r) => x > r.minX - 0.6 && x < r.maxX + 0.6 && y > r.minY - 0.6 && y < r.maxY + 0.6))); }
     for (const l of D.locations) if (/wild|road|farm/.test(l.type) && D.edges.some((e) => e.type !== 'tunnel' && e.type !== 'street' && (e.a === l.id || e.b === l.id))) teile.path.push(wegfleck(this.T, l.x_m, l.y_m, 5.5));
     for (const k of ['street', 'path']) {
       const g = new THREE.BufferGeometry(), T = teile[k]; if (!T.length) continue;
@@ -130,7 +141,7 @@ export class WorldScene {
     wasser(S); this.boden = gelaende(S, this.T.F, (x, y) => (y < 2000 ? 1 : 0));
     for (const l of D.locations) { this.ort = l.id; tuchOrt(l.id); this.buildLocation(l); }
     for (const l of D.locations) { this.ort = l.id; tuchOrt(l.id); wahrzeichen(this, this.group(l.x_m, l.y_m, 260), l); this.groups[this.groups.length - 1].fern = 1.6; } // Landmarken bleiben weiter sichtbar
-    tuchOrt('stadt'); this.cityWall(); this.stadt = new Stadt(this); this.requisiten = plaetze(this, D); this.hallenteile = hallen(this, D); { const g = this.group(3700, 3900, 9999); for (const [x, y] of this.pfahl) this.fackel(g, x, y); }
+    tuchOrt('stadt'); this.bogenbruecke(); this.cityWall(); this.stadt = new Stadt(this); this.requisiten = plaetze(this, D); this.hallenteile = hallen(this, D); { const g = this.group(3700, 3900, 9999); for (const [x, y] of this.pfahl) this.fackel(g, x, y); }
     this.wilderness();
     // Wege zuletzt: sie enden an Haeusern
     this.wege();
@@ -153,6 +164,18 @@ export class WorldScene {
       g.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); g.boundingSphere.radius += 12; // Objektgroesse zuschlagen
       im.castShadow = shadow; im.receiveShadow = true; this.scene.add(im); (this.chunks = this.chunks || []).push(im);
     }
+  }
+  /** Bogenbruecke ueber die Fahrrinne der Hafenbucht (Weg aus der Karte): Steinboegen, Brustwehr, Pflaster, Laternen */
+  bogenbruecke() {
+    const T = this.T, B = T.bruecke; if (!B) return; const g = this.group(B.x, B.y, 80), st = mat(0x6b655c, 0.92, 'burg'), rand = mat(0x5e584f), n = 32, W = B.breit + 0.35, yaw = Math.atan2(B.dy, B.dx);
+    this.satz(g, B.x, B.y, (s, px, pz) => { const z = new Satz(), F = new THREE.Shape(), H = B.halb, boegen = [[-34, 6.2, 2.5], [-18, 7, 4.0], [0, 8.6, 5.0], [18, 7, 4.0], [34, 6.2, 2.5]];
+      F.moveTo(-H, -5.5); for (const [m, r, h] of boegen) { F.lineTo(m - r, -5.5); F.lineTo(m - r, h - r * 0.55 - 0.2); for (let i = 0; i <= 14; i++) { const a = Math.PI * (1 - i / 14); F.lineTo(m + Math.cos(a) * r, h - r * 0.55 - 0.2 + Math.sin(a) * r * 0.55); } F.lineTo(m + r, -5.5); }
+      F.lineTo(H, -5.5); for (let i = n; i >= 0; i--) { const u = -H + 2 * H * i / n; F.lineTo(u, T.deck(u) - 0.06); } const k = new THREE.ExtrudeGeometry(F, { depth: W * 2, bevelEnabled: false }); { const uv = k.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 3, uv.getY(i) / 3); } z.add(k, st, 0, 0, -W);
+      for (let i = 0; i < n; i++) { const u0 = -H + 2 * H * i / n, u1 = u0 + 2 * H / n, h0 = T.deck(u0), h1 = T.deck(u1), l = Math.hypot(u1 - u0, h1 - h0) + 0.03, w = Math.atan2(h1 - h0, u1 - u0), m = (u0 + u1) / 2, h = (h0 + h1) / 2; z.box(mat(0x5a5650, 0.92, 'pflaster'), l, 0.12, W * 2, m, h - 0.06, 0, 0, 0, w); for (const e of [-1, 1]) { z.box(st, l, 0.95, 0.34, m, h + 0.45, e * W, 0, 0, w); z.box(rand, l, 0.12, 0.5, m, h + 0.97, e * W, 0, 0, w); } }
+      for (const u of [-26, -9.4, 9.4, 26]) for (const e of [-1, 1]) { z.box(st, 2.2, 9, 1.4, u, -1.3, e * (W + 0.5)); z.add(new THREE.ConeGeometry(1.2, 1.1, 4), rand, u, 3.7, e * (W + 0.5), 0, Math.PI / 4); }
+      for (const u of [-H + 1, H - 1]) for (const e of [-1, 1]) { z.box(st, 1, 2.6, 1, u, B.h0 + 0.9, e * W); z.box(rand, 1.2, 0.18, 1.2, u, B.h0 + 2.25, e * W); }
+      const M = new THREE.Matrix4().makeRotationY(yaw); for (const [, l] of z.m) for (const e of l) e[1].premultiply(M); s.uebernehme(z, px, 0, pz); });
+    for (const u of [-B.halb + 1, B.halb - 1]) for (const e of [-1, 1]) { const x = B.x + B.dx * u - B.dy * e * W, y = B.y + B.dy * u + B.dx * e * W, h = B.h0 + 2.4; this.flammen.push([x, h, y, 0.5, true]); this.lampe(x, y, h + 0.4, 0xff8a3a, 1.7, 22, true); }
   }
   // Aussenmauer der Metropole (01): 9 m hoch, 3 m dick; Durchlass an jeder kreuzenden Strasse; Hafenbucht offen
   cityWall() {
@@ -195,7 +218,7 @@ export class WorldScene {
       for (const [a, b] of roads) { const dx = b.x_m - a.x_m, dy = b.y_m - a.y_m, n = dx * dx + dy * dy, t = Math.max(0, Math.min(1, ((mx - a.x_m) * dx + (my - a.y_m) * dy) / n)); if (Math.hypot(mx - a.x_m - t * dx, my - a.y_m - t * dy) < 5 + r) q.w.push([a.x_m, a.y_m, dx, dy, n]); }
       kachel.set(k, q); return q;
     };
-    this.grasOrt = (x, y) => {
+    this.grasOrt = (x, y) => { if (this.T.fest(x, y) !== null) return false;
       const q = nahe(x, y); if (!this.T.inside(x, y) || inC(x, y) || this.T.height(x, y) < 3.4 || this.T.steil(x, y) > 0.7) return false;
       for (const f of q.f) if (Math.abs(f[0] - x) < f[2] && Math.abs(f[1] - y) < f[3]) return false;
       for (const l of q.l) if (Math.hypot(l.x_m - x, l.y_m - y) < 50 + 7 * Math.sin(x * 0.13 + y * 0.09)) return false;
@@ -482,10 +505,14 @@ export class WorldScene {
     switch (l.id) {
       case 'harbor': { // Kaimauer, Gueterlager
         this.addBox(g, x, y + 30, 90, 4, 1, 0x5a5650);
-        this.addBox(g, x + 50, y - 10, 3, 100, 0.5, 0x5a5650, { solid: false }); for (let i = 0; i < 9; i++) this.addBox(g, x + 50.8, y - 54 + i * 11, 0.4, 0.4, 1.1, 0x3a2a1e, { solid: false });
-        for (const dy of [-35, 5]) { this.addBox(g, x + 73, y + dy, 44, 4, 0.25, 0x5a4a38, { base: 1.1, solid: false, role: 'dielen' }); for (let i = 0; i < 8; i++) for (const e of [-1, 1]) this.addBox(g, x + 54 + i * 5.6, y + dy + e * 1.9, 0.35, 0.35, 7, 0x3a2a1e, { base: -5, solid: false }); }
+        const k = this.T.kai, kz = l.z_m + 0.12, platte = 0x5a5650;
+        this.addBox(g, x + 57.2, y, 11.6, 128, kz + 6, platte, { base: -6, solid: false, role: 'pflaster' }); this.addBox(g, x + 62.7, y, 1, 128.4, kz + 6.04, 0x6a655c, { base: -6, solid: false }); // Kaimauer mit Randsteinen
+        for (const e of [-1, 1]) this.addBox(g, x + 57.2, y + e * 64, 11.6, 0.9, kz + 6.04, 0x6a655c, { base: -6, solid: false });
+        for (let i = 0; i < 12; i++) { const py = y - 58 + i * 10.6; if ([-35, 5].some((d) => Math.abs(py - y - d) < 3)) continue; this.form(g, x + 62.3, py, 0.5, 0.5, 0.8, (z) => { z.add(new THREE.CylinderGeometry(0.17, 0.2, 0.75, 10), EISEN, 0, 0.37, 0); z.add(new THREE.CylinderGeometry(0.25, 0.22, 0.12, 10), EISEN, 0, 0.78, 0); }); }
+        for (const d of [-35, 5]) this.satz(g, x, y + d, (s, px, pz) => { const di = mat(0x5a4a38, 0.92, 'dielen'), pf = mat(0x3a2a1e), n = Math.atan2(kz - 2.4, 6);
+          s.box(di, Math.hypot(6, kz - 2.4) + 0.1, 0.16, 3.8, px + 66, (kz + 2.4) / 2 - 0.08, pz, 0, 0, -n); s.box(di, 28, 0.16, 3.8, px + 83, 2.32, pz); for (const e of [-1, 1]) { s.box(pf, 28, 0.3, 0.24, px + 83, 2.1, pz + e * 1.6); for (let i = 0; i < 7; i++) s.box(pf, 0.32, i % 2 ? 7.2 : 8.2, 0.32, px + 69.5 + i * 4.5, i % 2 ? -1.3 : -0.9, pz + e * 1.98); } });
         [[78, -28, 0.03], [80, 12, 3.1], [84, -43, 0.05]].forEach(([dx, dy, yaw]) => this.satz(g, x + dx, y + dy, (s, px, pz) => { const z = new Satz(), t = new Satz(); schiff(z); const m = new THREE.Matrix4().makeRotationY(yaw); for (const [mt, l] of z.m) for (const [geo, a] of l) t.roh(geo, mt, a.premultiply(m)); s.uebernehme(t, px, 0.35, pz); }));
-        for (let i = 0; i < 3; i++) this.house(g, x - 30 + i * 30, y - 5, 20, 12, 1, 0x7a6a55, { door: 's' });
+        for (let i = 0; i < 3; i++) this.house(g, x - 30 + i * 30, y - 20, 20, 12, 1, 0x7a6a55, { door: 'n' }); // Tore zum Platz, Ortsmitte bleibt frei
         for (let i = 0; i < 8; i++) for (let k = 0; k < 3; k++) this.einrichtung.stell(['fass', 'kiste', 'fass'][(i + k) % 3], x - 35 + i * 10 + k * 0.85, this.T.height(x, y + 20), -(y + 20 + (k % 2) * 0.7), i + k, 1.1);
         return true;
       }
