@@ -171,7 +171,7 @@ export class Actors {
   place(a) {
     const T = this.g.terrain, ug = this.g.world.underground;
     const w = this.g.world, hs = a.haus || (w.raum && w.raum.haus); let h = T.height(a.f.x, a.f.y); if (hs && Math.abs(a.f.x - hs.x) < 16 && Math.abs(a.f.y - hs.y) < 16) { h = w.stand(a.f.x, a.f.y, a.f.hz === undefined ? Math.max(h, w.stadt.wohnungen.innen(hs, a.f.x, a.f.y) ? hs.g0 : h) : a.f.hz); a.f.hz = h; } else a.f.hz = undefined;
-    if (a.e.location === 'schinder' && ug) h = ug.base;
+    if (a.e.location === 'schinder' && ug) { const r = ug.room, f = a.f; a.f.hz = h = ug.base; f.x = Math.max(r.minX + 0.6, Math.min(r.maxX - 0.6, f.x)); f.y = Math.max(r.minY + 0.6, Math.min(r.maxY - 0.6, f.y)); } /* Kellerboden, nicht Strassenhoehe: sonst greifen die Waende nicht */
     a.h.group.position.copy(toV(a.f.x, a.f.y, h));
     if (a.kyaw === undefined) a.kyaw = a.f.yaw; { const d = a.f.yaw - a.kyaw; a.kyaw += (d - Math.round(d / 6.2831853) * 6.2831853) * Math.min(1, (this.g._dt || 0.016) * (a.intent === 'engage' ? 12 : 6)); } a.h.group.rotation.y = -a.kyaw + Math.PI;
     if (a.sitzt && a.sitzt.art === 'bett' && a.f.state !== 'downed') { const s = a.sitzt, q = 0.86 * a.h.group.scale.y; a.h.group.rotation.order = 'YXZ'; a.h.group.rotation.x = -Math.PI / 2; a.h.group.position.set(s.x + Math.sin(s.yaw) * q, s.z + 0.62, -(s.y + Math.cos(s.yaw) * q)); a.liegt = true; } else if (a.liegt) { a.h.group.rotation.x = 0; a.liegt = false; }
@@ -368,6 +368,7 @@ export class Actors {
       }
       a.routine = routine; a.begonnen = true; // nur beim Erscheinen in der Ferne darf jemand schon am Platz stehen
       if (a.werk && Math.hypot(f.x - a.werk.x, f.y - a.werk.y) < 0.6) { f.yaw = a.werk.yaw; a.taetig = true; return; }
+      if (a.e.location === 'schinder' && G.world.underground) { const r = G.world.underground.room, w = a.wander; w.x = Math.max(r.minX + 1, Math.min(r.maxX - 1, w.x)); w.y = Math.max(r.minY + 1, Math.min(r.maxY - 1, w.y)); }
       const vx = f.x, vy = f.y; go(a.wander.x, a.wander.y, a.speed * 0.6, 0.5);
       if (a.werk) { a.fest = Math.hypot(f.x - vx, f.y - vy) < dt * 0.2 ? (a.fest || 0) + dt : 0; if (a.fest > 1.5) { a.fest = 0; a.wander = null; } } // haengt fest: neues Ziel
     }

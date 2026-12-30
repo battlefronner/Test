@@ -288,9 +288,10 @@ function runde(t) {
     const g = new Map(); for (const e of [a, b]) for (let c = 0; c < 4; c++) { const w = t.w[e * 4 + c]; if (w) g.set(t.j[e * 4 + c], (g.get(t.j[e * 4 + c]) || 0) + w); } const L = [...g].sort((x, y) => y[1] - x[1]).slice(0, 4), s = L.reduce((x, y) => x + y[1], 0); let r = 255; L.forEach(([j, w], c) => { const e = c ? Math.round(w / s * 255) : 0; o.j[v * 4 + c] = j; o.w[v * 4 + c] = e; r -= e; }); o.w[v * 4] = r; });
   return (t.rund = o);
 }
-export function geometry(teile, fern) {
-  const key = teile.join('+') + (fern ? '!' : ''); if (geoCache.has(key)) return geoCache.get(key);
-  const L = teile.map((k) => { if (k === 'lidring') return lidring(); let t = /schulter/.test(k) ? paar(k) : FIG.teile[k]; if (t && /kopf/.test(k)) { t.kiefer || kiefer(k, t); t.saum || saum(k, t); const ein = teile.includes('lidring'), f = ein ? 'blankEin' : 'blank'; t = t[f] || (t[f] = ohneBrauen(t, !ein)); } if (t && !fern && /bauer|jaeger/.test(k)) { t.kiefer || kiefer(k, t); t.saum || saum(k, t); return runde(t); } if (!t || fern || !istHaar(k)) return t; t.kiefer || kiefer(k, t); t.saum || saum(k, t); return straehnen(k, t); }).filter(Boolean), n = L.reduce((s, t) => s + t.n, 0), ni = L.reduce((s, t) => s + (fern ? t.fern : t.idx).length, 0);
+/** fern: grobes Netz; grob: Nahnetz ohne gerundete Haende (ab 7 m) */
+export function geometry(teile, fern, grob = false) {
+  const key = teile.join('+') + (fern ? '!' : grob ? '~' : ''); if (geoCache.has(key)) return geoCache.get(key);
+  const L = teile.map((k) => { if (k === 'lidring') return lidring(); let t = /schulter/.test(k) ? paar(k) : FIG.teile[k]; if (t && /kopf/.test(k)) { t.kiefer || kiefer(k, t); t.saum || saum(k, t); const ein = teile.includes('lidring'), f = ein ? 'blankEin' : 'blank'; t = t[f] || (t[f] = ohneBrauen(t, !ein)); } if (t && !fern && /bauer|jaeger/.test(k)) { t.kiefer || kiefer(k, t); t.saum || saum(k, t); return grob ? t : runde(t); } if (!t || fern || !istHaar(k)) return t; t.kiefer || kiefer(k, t); t.saum || saum(k, t); return straehnen(k, t); }).filter(Boolean), n = L.reduce((s, t) => s + t.n, 0), ni = L.reduce((s, t) => s + (fern ? t.fern : t.idx).length, 0);
   const A = { pos: new Float32Array(n * 3), nor: new Int8Array(n * 3), uv: new Uint16Array(n * 2), j: new Uint8Array(n * 4), w: new Uint8Array(n * 4), z: new Uint8Array(n), k: new Uint8Array(n), s: new Uint8Array(n), c: new Uint8Array(n * 4) }, idx = new Uint16Array(ni);
   let v = 0, i = 0;
   L.forEach((t, k) => { A.k.set(t.kiefer || kiefer(teile[k], t), v); { const H = fern || !/kopf/.test(teile[k]) ? [] : teile.filter((q) => istHaar(q) && FIG.teile[q]).map((q) => FIG.teile[q]); A.s.set(H.length ? stoppeln(t, H) : t.saum || saum(teile[k], t), v); } A.pos.set(t.pos, v * 3); if (t.karte) A.c.set(t.karte, v * 4); if (/bauer|jaeger/.test(teile[k]) && teile.some((q) => /brust/.test(q))) unterPanzer(A.pos, v, t.n); A.nor.set(t.nor, v * 3); A.uv.set(t.uv, v * 2); A.j.set(t.j, v * 4); A.w.set(t.w, v * 4); A.z.set(/kapuze|schulter/.test(teile[k]) ? t.z.map((x) => x || (/schulter/.test(teile[k]) && teile.some((q) => /brust/.test(q)) ? 3 : 5)) : t.z, v); const I = fern ? t.fern : t.idx; for (let q = 0; q < I.length; q++) idx[i++] = I[q] + v; v += t.n; });
@@ -323,9 +324,9 @@ function grip(form, side) {
 /** o: {form, teile[], stoff, zweit, haut, haar, weapon, shield, helm, scale, eisen, dreck, hunch} */
 export function makeFigure(o) {
   const g = new THREE.Group(), root = new THREE.Group(); g.add(root);
-  const form = o.form || 'm', sk = skeleton(form), m = figMat(o), teile = o.auge ? [...o.teile, 'lidring'] : o.teile, nah = geometry(teile, false), fern = geometry(teile, true);
+  const form = o.form || 'm', sk = skeleton(form), m = figMat(o), teile = o.auge ? [...o.teile, 'lidring'] : o.teile, nah = geometry(teile, false), fern = geometry(teile, true), mittel = geometry(teile, false, true);
   const body = new THREE.SkinnedMesh(nah, m); body.castShadow = body.receiveShadow = true; body.add(sk.bones[0]); body.bind(sk, new THREE.Matrix4()); body.frustumCulled = true; root.add(body);
-  const bone = (n) => sk.bones[FIG.names.indexOf(n)], meshes = [body], h = { group: g, root, body, form, bones: { hr: bone('hand_r'), hl: bone('hand_l'), head: bone('Head'), spine: bone('spine_02') }, meshes, mat: m, nah, fern, mixer: new THREE.AnimationMixer(body), lay: { u: { cur: null, acts: {} }, o: { cur: null, acts: {} } }, hunch: o.hunch, eisen: !!o.eisen, real: true, weaponId: o.weapon, shieldId: o.shield, skip: 0, acc: 0 };
+  const bone = (n) => sk.bones[FIG.names.indexOf(n)], meshes = [body], h = { group: g, root, body, form, bones: { hr: bone('hand_r'), hl: bone('hand_l'), head: bone('Head'), spine: bone('spine_02') }, meshes, mat: m, nah, fern, mittel, mixer: new THREE.AnimationMixer(body), lay: { u: { cur: null, acts: {} }, o: { cur: null, acts: {} } }, hunch: o.hunch, eisen: !!o.eisen, real: true, weaponId: o.weapon, shieldId: o.shield, skip: 0, acc: 0 };
   const w = o.weapon && makeWeapon(o.weapon), gr = grip(form, 'r'), gl = grip(form, 'l');
   if (w) { const left = o.weapon === 'bow', B = left ? gl : gr, H = left ? h.bones.hl : h.bones.hr; w.quaternion.copy(B.q); if (left) w.rotateY(Math.PI / 2); w.position.copy(B.pos); w.position.addScaledVector(B.z, left ? 0.03 : -0.03); H.add(w); h.weapon = w; w.traverse((x) => x.isMesh && meshes.push(x)); }
   if (o.shield && o.shield !== 'none') { const s = makeShield(o.shield, o.zweit); s.quaternion.copy(gl.q); s.position.copy(gl.pos); h.bones.hl.add(s); h.schild = s; s.traverse((x) => x.isMesh && meshes.push(x)); if (SHIELD.rot) { s.rotateX(SHIELD.rot[0]); s.rotateY(SHIELD.rot[1]); s.rotateZ(SHIELD.rot[2]); s.translateZ(SHIELD.z); s.translateY(SHIELD.y); } }
@@ -369,7 +370,7 @@ export function play(h, name, { fade = 0.18, once = false, dauer = 0, t = 0, neu
 }
 export function setBlut(h, v) { if (h.mat) h.mat.userData.u.uBlut.value = v; }
 /** Entfernung zur Kamera: Detailstufe, Schatten, Animationstakt */
-export function setNaehe(h, d) { h.weit = d; const f = d > 26; if (h.isFern !== f) { h.isFern = f; h.body.geometry = f ? h.fern : h.nah; if (!h.wurf) { h.wurf = []; h.group.traverse((o) => { if (o.isMesh && o !== h.body && o.castShadow) h.wurf.push(o); }); } for (const o of h.wurf) o.castShadow = !f; } /* Kleinteile werfen nur nah Schatten */ h.takt = d > 90 ? 0.12 : d > 45 ? 0.06 : 0; h.body.castShadow = d < 60; if (h.scheide) h.scheide.visible = !f; }
+export function setNaehe(h, d) { h.weit = d; const f = d > 26; if (!f && !h.isFern && !h.ich) { const g = d > (h.body.geometry === h.nah ? 8 : 7) ? h.mittel : h.nah; if (h.body.geometry !== g) h.body.geometry = g; } if (h.isFern !== f) { h.isFern = f; h.body.geometry = f ? h.fern : h.nah; if (!h.wurf) { h.wurf = []; h.group.traverse((o) => { if (o.isMesh && o !== h.body && o.castShadow) h.wurf.push(o); }); } for (const o of h.wurf) o.castShadow = !f; } /* Kleinteile werfen nur nah Schatten */ h.takt = d > 90 ? 0.12 : d > 45 ? 0.06 : 0; h.body.castShadow = d < 60; if (h.scheide) h.scheide.visible = !f; }
 export function tick(h, dt) {
   h.acc += dt; if (h.acc < (h.takt || 0)) return; const d = h.acc; h.acc = 0;
   // Der Mischer schreibt nur geaenderte Werte: vor ihm die unveraenderte Haltung zuruecklegen
@@ -432,7 +433,7 @@ function fuesse(h, dt) {
   h.federG = (h.federG || 0) + (h.feder - (h.federG || 0)) * k(20); let tief = -h.federG * h.federG * 0.24 - Math.abs(seit) * 0.25;
   for (let i = 0; i < 2; i++) { // Bodenhoehe unter jedem Fuss
     const T = h.bein[i * 3], W = h.bein[i * 3 + 1], F = h.bein[i * 3 + 2], f = bV[1 + i]; f.copy(F.position).applyQuaternion(W.quaternion).add(W.position).applyQuaternion(T.quaternion).add(T.position).applyQuaternion(pq).add(P);
-    const wx = x0 + (f.x * c + f.z * s) * sk, wz = z0 + (-f.x * s + f.z * c) * sk, d = frei ? Math.max(-0.42, Math.min(0.42, (boden(wx, -wz) - y0) / sk)) : 0; h.fussH[i] += (d - h.fussH[i]) * k(h.gang > 1 ? 24 : 14);
+    const fx = f.x - (f.x - P.x - seit * auf) * h.schmal * auf; /* dort, wo der Fuss am Ende steht */ const wx = x0 + (fx * c + f.z * s) * sk, wz = z0 + (-fx * s + f.z * c) * sk, d = frei ? Math.max(-0.42, Math.min(0.42, (boden(wx, -wz) - y0) / sk)) : 0; h.fussH[i] += (d - h.fussH[i]) * k(h.gang > 1 ? 24 : 14);
   }
   { const n = Math.min(bV[1].y, bV[2].y), w = h.gang > 1 ? Math.max(0, n - 0.15) * 0.7 : 0; h.flug = (h.flug || 0) + (w - (h.flug || 0)) * k(30); } // Flugphase beim Laufen verkuerzen: sonst schwebt der Schritt
   tief += Math.min(h.fussH[0], h.fussH[1], 0) + Math.max(0, Math.min(h.fussH[0], h.fussH[1])); tief -= h.flug; tief += h.schmal * 0.055; tief *= auf; const quer = seit * auf;
