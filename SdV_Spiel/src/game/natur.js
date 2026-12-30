@@ -199,7 +199,7 @@ export function kahl(seed, tiefe = 5, enden = null) {
 /** Zweigbueschel aus Baumscans (Poly Haven, CC0; tools/assets/laubatlas.py), vier Bilder 2 x 2 */
 let laubM = null, baumM = null;
 /** Karten, die man fast von der Kante sieht, verschwinden: sonst zieht sich ihr Bild zu Streifen */
-const ohneStreifen = (m) => { const alt = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { alt(s, r); s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.a *= smoothstep(0.12, 0.42, abs(dot(normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), normalize(vViewPosition))));'); }; return m; };
+const ohneStreifen = (m) => { const alt = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { alt(s, r); s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.a *= smoothstep(0.32, 0.6, abs(dot(normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), normalize(vViewPosition))));'); }; return m; };
 export function laubMaterial() { if (laubM) return laubM; laubM = ohneStreifen(wind(new THREE.MeshStandardMaterial({ map: tex('tex/laubkarten.webp', true, false), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.9, color: 0x5e6056 }), 0.008)); laubM.shadowSide = THREE.DoubleSide; return laubM; }
 /** Ganze Laubbaeume fuer die Ferne: drei Arten nebeneinander, je zwei Ansichten uebereinander */
 export function laubbaumMaterial() { return baumM || (baumM = ohneStreifen(wind(new THREE.MeshStandardMaterial({ map: tex('tex/laubbaum.webp', true, false), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.95, color: 0x74766a }), 0.004))); }
@@ -228,7 +228,7 @@ export function rindenMaterial() { return pbr('rinde', 0x808080); }
 const KRAUTFELD = { gras: [0, 0, 2], farn: [1, 2, 1], busch: [2, 0, 1], nessel: [3, 0, 1], reisig: [0, 1, 1], weiss: [1, 1, 1], blau: [2, 1, 1], halme: [3, 1, 1], blatt: [0, 2, 1] };
 const krautfeld = (g, name) => { const [x, y, w] = KRAUTFELD[name], u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, (x + (0.008 + u.getX(i) * 0.984) * w) / 4, 1 - (y + 0.992 - u.getY(i) * 0.984) / 3); return g; };
 const pflanze = (farbe, k, at) => wind(new THREE.MeshStandardMaterial({ map: tex('tex/kraut.webp', true, false), alphaTest: at, side: THREE.DoubleSide, roughness: 1, color: farbe }), k);
-export function grasMaterial() { return pflanze(0x767a70, 0.1, 0.3); }
+export function grasMaterial() { return pflanze(0x848e7a, 0.1, 0.3); }
 export function grasKarten(karten, breite, hoehe) { return krautfeld(grasBueschel(karten, breite, hoehe), 'gras'); }
 /** Gekreuzte Karten; oben leicht nach aussen geneigt, damit das Bueschel auch von oben Fuelle hat */
 function grasBueschel(karten = 3, breite = 0.95, hoehe = 0.5) {
@@ -267,7 +267,7 @@ export function waldDichte(baeume) {
 }
 export function waldAt(x, y) { const n = WALD.n, u = Math.max(0, Math.min(n - 1.001, x / 8000 * n - 0.5)), v = Math.max(0, Math.min(n - 1.001, y / 8000 * n - 0.5)), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, D = WALD.d, k = j * n + i; return ((D[k] * (1 - a) + D[k + 1] * a) * (1 - b) + (D[k + n] * (1 - a) + D[k + n + 1] * a) * b) / 255; }
 /** Unterholz: 0 Farn, 1 Busch, 2 Brennnesseln, 3 duerres Reisig */
-let holzM = null; export function holzMaterial() { return holzM || (holzM = pflanze(0x84887a, 0.035, 0.38)); }
+let holzM = null; export function holzMaterial() { return holzM || (holzM = ohneStreifen(pflanze(0x84887a, 0.035, 0.38))); }
 /** Drei gekreuzte Karten; Normalen zeigen von der Mitte nach aussen und oben, damit der Busch als Koerper schattiert */
 export function holzKarten(art, breite, hoehe) {
   const g = krautfeld(grasBueschel(3, breite, hoehe), ['farn', 'busch', 'nessel', 'reisig'][art]), p = g.attributes.position, n = g.attributes.normal, v = new THREE.Vector3(); for (let i = 0; i < p.count; i++) { v.set(p.getX(i) / breite, 0.45 + p.getY(i) / hoehe * 0.6, p.getZ(i) / breite).normalize(); n.setXYZ(i, v.x, v.y, v.z); } return g;

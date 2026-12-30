@@ -24,10 +24,8 @@ def feld(teile,b,h,ziel,satt,ton3=None):
     f=ton(f,ziel,satt)
     if ton3: a=np.asarray(f).astype(float); a[...,:3]=np.clip(a[...,:3]*ton3,0,255); f=Image.fromarray(a.astype('uint8'))
     return f
-def fuss(im,k): a=np.asarray(im).astype(float); y=np.linspace(0,1,a.shape[0])[:,None,None]; a[...,:3]*=1-(1-k)*np.clip((y-0.35)/0.6,0,1)**0.8; return Image.fromarray(a.astype('uint8')) # am Boden liegt das Kraut im Dunkeln
 o=Image.new('RGBA',(2048,1536))
-gras=[(random.choice(['u6_7','u6_8','u6_0','u6_5','u6_6']),0.07+0.86*((i*8)%21)/20,0.26+0.14*random.random(),0.45+0.5*random.random(),i%2,0.55+0.025*i) for i in range(21)]
-o.paste(ton(fuss(feld(gras,1024,512,88,0.6),0.62),82,0.68,(1.04,1.0,0.80)),(0,0))
+o.paste(Image.open(f'{q}/gras_gemalt.png').convert('RGBA'),(0,0)) # Gras: eigene Zeichnung; die Aufnahmen waren klein zu dunkel und ohne lesbare Halme
 o.paste(feld([('u3_2',0.5,0.98,0.97,1,0.55),('u3_4',0.5,0.98,0.7,0,0.8),('u3_0',0.5,0.9,0.95,0,1)],512,512,70,0.8),(1024,0))
 o.paste(feld([(f'u2_{i%4}',0.12+0.76*((i*5)%11)/10,0.26,0.62+0.34*random.random(),i%2,0.55+0.045*i) for i in range(11)],512,512,64,0.62),(1536,0))
 o.paste(feld([('u4_0',0.5,0.9,0.95,1,0.7),('u4_4',0.5,0.96,0.9,0,1)],512,512,46,0.6),(0,512))

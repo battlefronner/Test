@@ -42,7 +42,7 @@ Poly Haven, CC0, über die Spiegel `github.com/zuujis-cc0/polyhaven-models-*`. V
 | w_saebel.glb | wooden_handle_saber |
 | tex/tanne.webp | fir_sapling_medium (gerendert, `tools/assets/tanne.py`); Zweig unten rechts Eigenbau, `tools/assets/zweig.py` |
 | tex/laubkarten.webp, tex/laubbaum.webp | island_tree_01, island_tree_02, jacaranda_tree (fotografiert mit `tools/assets/laubkarten.cjs`, zusammengesetzt mit `laubatlas.py`) |
-| tex/kraut.webp | grass_medium_01, searsia_lucida, nettle_plant, flower_heliophila, celandine_01 (gleicher Weg); Farnfeld Eigenbau |
+| tex/kraut.webp | grass_medium_01 (Halme), searsia_lucida, nettle_plant, flower_heliophila, celandine_01 (gleicher Weg); Farn und Gras Eigenbau |
 
 ## Oberflächen (`tex/`)
 Poly Haven, CC0, über `github.com/zuujis-cc0/polyhaven-textures-*`, `tools/assets/textures.mjs`.
