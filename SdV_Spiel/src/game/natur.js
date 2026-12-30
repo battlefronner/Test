@@ -67,6 +67,12 @@ export function hoehenfeld(D, inside) {
   return { H, W, at, steil, damm, bruecke };
 }
 
+// Fels ohne Kachelraster: drei gegeneinander verdrehte Massstaebe, fleckweise gemischt; je weiter weg, desto groesser der sichtbare Massstab
+const WANDF = `
+  vec4 wandF(vec2 p){ float d = max(fwidth(p.x),fwidth(p.y)), z = n2(p*0.061+13.0), y = n2(p*0.017+41.0); vec2 q = vec2(0.809*p.x-0.588*p.y, 0.588*p.x+0.809*p.y), r = vec2(0.454*p.x+0.891*p.y, -0.891*p.x+0.454*p.y);
+    vec4 nah = mix(texture2D(tF, p/7.0), texture2D(tF, q/17.3), smoothstep(0.35,0.65,z)), fern = mix(texture2D(tF, q/61.0), texture2D(tF, r/139.0), smoothstep(0.3,0.7,y)); float k = smoothstep(0.02,0.16,d);
+    vec4 c = mix(mix(nah, fern, 0.30), fern, k); c.rgb *= mix(1.0, 0.72+0.42*n2(r*0.043)+0.20*n2(q*0.13), 0.35+0.65*k); return c; }\n`;
+
 export function bodenMaterial() {
   const m = new THREE.MeshStandardMaterial({ roughness: 1, map: tex('tex/wiese_d.jpg', true), normalMap: tex('tex/wiese_n.jpg') });
   const u = { tS: { value: tex('tex/schlamm_d.jpg', true) }, tP: { value: tex('tex/pflaster_d.jpg', true) }, tF: { value: tex('tex/fels_d.jpg', true) }, tL: { value: tex('tex/laub_d.jpg', true) }, nS: { value: tex('tex/schlamm_n.jpg') }, nP: { value: tex('tex/pflaster_n.jpg') }, nF: { value: tex('tex/fels_n.jpg') }, uNass: { value: 0 }, tW: { value: waldBild() } };
@@ -74,7 +80,7 @@ export function bodenMaterial() {
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 erde; varying vec2 vErde; varying vec3 vW; varying float vHang;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvErde=erde; vW=position; vHang=1.0-normal.y;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tS,tP,tF,tL,nS,nP,nF,tW; uniform float uNass; varying vec2 vErde; varying vec3 vW; varying float vHang; vec4 gG; float gN, gD, pf, gS;\n' + NOISE)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tS,tP,tF,tL,nS,nP,nF,tW; uniform float uNass; varying vec2 vErde; varying vec3 vW; varying float vHang; vec4 gG; float gN, gD, pf, gS;\n' + NOISE + WANDF)
       .replace('#include <map_fragment>', `
         vec2 w = vW.xz; float a = n2(w*0.045), b = n2(w*0.21+9.0), c = n2(w*0.9);
         float stadt = smoothstep(0.35,0.65,vErde.x + (b-0.5)*0.5);
@@ -85,21 +91,22 @@ export function bodenMaterial() {
         float pfl = stadt * smoothstep(0.40,0.56, n2(w*0.041+5.0)*0.55+b*0.33+c*0.12); float dreh = smoothstep(0.47,0.53, n2(w*0.024+17.0)+(b-0.5)*0.06); gD = dreh; // Pflaster liegt in Feldern mit wechselnder Richtung, dazwischen festgetretener Lehm
         float lehm = stadt*(1.0-pfl); matsch *= 1.0-forst*0.75; matsch = max(matsch, stadt*(1.0-pfl));
         vec4 g = mix(texture2D(map, w/3.1), texture2D(map, w.yx/11.3), 0.4); g.rgb *= mix(vec3(0.21,0.27,0.13), vec3(0.42,0.38,0.22), a)*(1.0 - vErde.y*vec3(-0.15,0.06,0.3));
+        { float hang = smoothstep(70.0,200.0,vW.y+(b-0.5)*40.0)*(1.0-stadt), hd = smoothstep(0.42,0.66, n2(w*0.0071+3.0)*0.55+a*0.30+b*0.15); g.rgb = mix(g.rgb, mix(vec3(dot(g.rgb,vec3(0.33))),g.rgb,0.62)*mix(vec3(0.86,0.84,0.78),vec3(0.60,0.47,0.38),hd), hang); } // Bergwiesen: kurzes, fahles Gras und braune Heide
         g = mix(g, mix(texture2D(tL, w/2.7),texture2D(tL, w.yx/7.9),0.35)*vec4(vec3(mix(0.9,0.76,forst)),1.0), wald*0.88); g.rgb = mix(g.rgb, g.rgb*vec3(0.62,0.80,0.40), forst*smoothstep(0.45,0.75,n2(w*0.55+21.0))*0.85); g.rgb *= 1.0-0.30*forst*smoothstep(0.4,0.7,n2(w*0.23+61.0));
         g = mix(g, mix(texture2D(tS, w/3.2), texture2D(tS, w.yx/9.0), 0.35)*1.15, matsch*0.92);
         { float kraut = smoothstep(0.60,0.76, n2(w*0.33+40.0)*0.6+c*0.4)*lehm; vec3 er = texture2D(tS, w/2.3).rgb*mix(vec3(0.86,0.74,0.60),vec3(1.05,0.96,0.84),b); g.rgb = mix(g.rgb, er*(0.62+0.34*a), lehm*0.85); g.rgb = mix(g.rgb, texture2D(map, w/2.1).rgb*vec3(0.24,0.29,0.13), kraut*0.8); }
-        pf = stadt*smoothstep(0.80,0.84, n2(w*0.31+60.0)*0.8+b*0.12+c*0.08)*(1.0-fels);
+        float pv = n2(w*0.31+60.0)*0.8+b*0.12+c*0.08, ph = dot(mix(texture2D(tP, w/1.9), texture2D(tP, w.yx/2.05), dreh).rgb, vec3(0.33)); pf = stadt*smoothstep(0.796,0.816, pv + (n2(w*2.7)-0.5)*0.035 - pfl*smoothstep(0.05,0.30,ph)*0.055)*(1.0-fels); float pr = stadt*smoothstep(0.70,0.80,pv)*(1.0-fels); // Steinkoepfe ragen am Rand aus der Pfuetze, ringsum ist der Boden nass
         g = mix(g, mix(texture2D(tP, w/1.9), texture2D(tP, w.yx/2.05), dreh)*mix(0.30,0.52,b)*mix(1.0,0.62,smoothstep(0.55,0.8,n2(w*0.11+77.0)))*vec4(mix(vec3(0.86,0.9,1.0),vec3(1.0,0.95,0.88),n2(w*0.031+3.0)),1.0), pfl);
         float strand = (1.0-smoothstep(2.6,5.5,vW.y+b*1.6))*(1.0-stadt); g = mix(g, texture2D(tS, w/4.1)*vec4(1.25,1.12,0.92,1.0)*(0.75+0.5*c), strand); // Ufersaum
-        { vec3 gn = abs(normalize(cross(dFdx(vW),dFdy(vW)))); vec4 seite = gn.x>gn.z ? mix(texture2D(tF, vW.zy/7.0),texture2D(tF, vW.zy/23.0),0.5) : mix(texture2D(tF, vW.xy/7.0),texture2D(tF, vW.xy/23.0),0.5); float fw = fwidth(vW.y), lage = 0.80+0.34*mix(n2(vec2(vW.y*0.42+a*3.0+b, 4.0)),0.5,smoothstep(0.35,1.1,fw)) + 0.22*(n2(vec2(vW.y*0.045+a*2.0, 9.0))-0.5); seite.rgb = mix(vec3(dot(seite.rgb,vec3(0.33))), seite.rgb, 0.55)*vec3(0.97,0.99,1.0); // Gestein von der Seite, mit Schichten; fern ohne Streifen
-          g = mix(g, mix(vec4(mix(vec3(dot(texture2D(tF, w/6.0).rgb,vec3(0.33))),texture2D(tF, w/6.0).rgb,0.55),1.0), seite, smoothstep(0.25,0.5,vHang))*vec4(vec3(lage*0.86),1.0), fels); }
+        { vec3 gn = abs(normalize(cross(dFdx(vW),dFdy(vW)))); vec4 seite = gn.x>gn.z ? wandF(vW.zy) : wandF(vW.xy); float fw = fwidth(vW.y), lage = 0.80+0.34*mix(n2(vec2(vW.y*0.42+a*3.0+b, 4.0)),0.5,smoothstep(0.35,1.1,fw)) + 0.22*(n2(vec2(vW.y*0.045+a*2.0, 9.0))-0.5); seite.rgb = mix(vec3(dot(seite.rgb,vec3(0.33))), seite.rgb, 0.55)*vec3(0.97,0.99,1.0); // Gestein von der Seite, mit Schichten; fern ohne Streifen
+          g = mix(g, mix(vec4(mix(vec3(dot(wandF(w).rgb,vec3(0.33))),wandF(w).rgb,0.55),1.0), seite, smoothstep(0.25,0.5,vHang))*vec4(vec3(lage*0.86),1.0), fels); }
         { float schnee = smoothstep(395.0,470.0, vW.y+(a-0.5)*60.0+(b-0.5)*24.0)*(1.0-smoothstep(0.16,0.42,vHang+(b-0.5)*0.10)); g.rgb = mix(g.rgb, vec3(0.60,0.64,0.70)*(0.94+0.08*b), schnee); gS = schnee; }
-        g.rgb *= 0.82 + 0.36*n2(w*0.013); g.rgb *= 1.0-0.55*pf; gG = vec4(matsch,pfl,fels,wald); gN = c; g.rgb *= 1.0 - 0.32*uNass; diffuseColor *= g;`)
+        g.rgb *= 0.82 + 0.36*n2(w*0.013); g.rgb *= (1.0-0.55*pf)*(1.0-0.38*pr*(1.0-pf)); gG = vec4(matsch,pfl,fels,wald); gN = c; g.rgb *= 1.0 - 0.32*uNass; diffuseColor *= g;`)
       .replace('#include <normal_fragment_maps>', `
         vec3 mN = mix(texture2D(normalMap, vW.xz/3.1).xyz, texture2D(nS, vW.xz/3.2).xyz, gG.x); mN = mix(mN, mix(texture2D(nP, vW.xz/1.9).xyz, texture2D(nP, vW.zx/2.05).yxz, gD), gG.y); mN = mix(mN, texture2D(nF, vW.xz/6.0).xyz, gG.z*0.9); mN = mN*2.0-1.0; mN.xy *= (1.25+gG.z*0.9)*(1.0-0.94*pf)*(1.0-0.7*gS);
         normal = perturbNormal2Arb(-vViewPosition, normal, mN, faceDirection);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.97, 0.86, gG.y); roughnessFactor = mix(roughnessFactor, mix(0.42,0.24,smoothstep(0.45,0.7,gN)*max(gG.x,gG.y)), uNass*max(gG.x,gG.y*0.8)); roughnessFactor = mix(roughnessFactor, 0.16, pf);')
-      .replace('#include <output_fragment>', '#ifdef USE_FOG\n{ float fr = 0.08+0.92*pow(1.0-clamp(dot(normalize(vViewPosition),normal),0.0,1.0),3.0); outgoingLight = mix(outgoingLight, fogColor*vec3(0.98,0.93,0.86), pf*fr*0.8); }\n#endif\n#include <output_fragment>')
+      .replace('#include <output_fragment>', '#ifdef USE_FOG\n{ float fr = 0.04+0.96*pow(1.0-clamp(dot(normalize(vViewPosition),normal),0.0,1.0),4.6); outgoingLight = mix(outgoingLight, fogColor*vec3(0.98,0.93,0.86), pf*fr*0.8); }\n#endif\n#include <output_fragment>')
       .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n gl_FragColor.a = 1.0 - pf*0.9;'); // Pfuetzen spiegeln den Himmel; der Alphakanal meldet sie der Nachbearbeitung
     s.fragmentShader = s.fragmentShader.replace('perturbNormal2Arb(-vViewPosition, normal, mN, faceDirection)', 'bodenN(-vViewPosition, normal, mN, vW.xz)').replace('void main() {', `vec3 bodenN(vec3 p, vec3 n, vec3 m, vec2 uv){ vec3 q0=dFdx(p),q1=dFdy(p); vec2 s0=dFdx(uv),s1=dFdy(uv); vec3 q1p=cross(q1,n),q0p=cross(n,q0); vec3 T=q1p*s0.x+q0p*s1.x, B=q1p*s0.y+q0p*s1.y; float d=max(dot(T,T),dot(B,B)); float k = d==0.0?0.0:inversesqrt(d); return normalize(T*(m.x*k)+B*(m.y*k)+n*m.z); }\nvoid main() {`);
   };
@@ -267,7 +274,7 @@ function holzBild() {
   for (let i = 0; i < 17; i++) { const rel = (i * 7 % 17) / 16, a = -Math.PI / 2 + (rel - 0.5) * 2.5, L = 150 + R() * 70 - Math.abs(rel - 0.5) * 40, h = 0.55 + 0.5 * (i / 17), alt = R() < 0.2, f = alt ? `rgb(${126 * h | 0},${108 * h | 0},${70 * h | 0})` : `rgb(${86 * h | 0},${95 * h | 0},${56 * h | 0})`; let x = Z / 2 + (rel - 0.5) * 26, y = Z - 3, w = a; for (let k = 0; k < 26; k++) { const t = k / 26, st = L / 26; w += (a > -Math.PI / 2 ? 1 : -1) * 0.028 * (0.4 + t * 1.6); const nx = x + Math.cos(w) * st, ny = y + Math.sin(w) * st; g.strokeStyle = f; g.lineWidth = 2.2 * (1 - t) + 0.6; g.beginPath(); g.moveTo(x, y); g.lineTo(nx, ny); g.stroke(); if (k > 3) { const l = 30 * Math.pow(1 - t, 0.75) * Math.min(1, k / 7) + 3; blatt(nx, ny, l, w + 1.15, f, 0.17); blatt(nx, ny, l, w - 1.15, f, 0.17); } x = nx; y = ny; } }
   // Busch: Astwerk mit dichtem Laub, unten dunkel
   g.strokeStyle = '#3b2d1e'; for (let i = 0; i < 12; i++) { g.lineWidth = 3.2 - i * 0.12; g.beginPath(); g.moveTo(Z * 1.5 + (R() - 0.5) * 24, Z); g.quadraticCurveTo(Z * 1.5 + (i - 6) * 10, Z * 0.6, Z * 1.5 + (i - 6) * 17, Z * (0.2 + Math.abs(i - 6) * 0.06)); g.stroke(); }
-  for (let i = 0; i < 900; i++) { const a = R() * 6.283, d = Math.pow(R(), 0.55), x = Z * 1.5 + Math.cos(a) * d * 114, y = Z * 0.50 + Math.sin(a) * d * 108, h = (0.42 + 0.6 * i / 900) * (0.72 + 0.4 * (1 - y / Z)), gelb = R() < 0.14; blatt(x, y, 9 + R() * 7, R() * 6.283, gelb ? `rgb(${150 * h | 0},${126 * h | 0},${70 * h | 0})` : `rgb(${92 * h | 0},${102 * h | 0},${58 * h | 0})`, 0.36); }
+  for (let i = 0; i < 2600; i++) { const a = R() * 6.283, d = Math.pow(R(), 0.55), rand = 1 + 0.09 * Math.sin(a * 5 + 1) + 0.06 * Math.sin(a * 9), x = Z * 1.5 + Math.cos(a) * d * 106 * rand, y = Z * 0.50 + Math.sin(a) * d * 102 * rand, bueschel = 0.80 + 0.26 * Math.sin(x * 0.11 + Math.sin(y * 0.07) * 2) * Math.sin(y * 0.13 + 1), h = (0.40 + 0.6 * i / 2600) * (0.72 + 0.4 * (1 - y / Z)) * bueschel, gelb = R() < 0.07; blatt(x, y, 5 + R() * 5, R() * 6.283, gelb ? `rgb(${124 * h | 0},${112 * h | 0},${64 * h | 0})` : `rgb(${92 * h | 0},${102 * h | 0},${58 * h | 0})`, 0.36); }
   // Ranken: ueberhaengende Boegen mit Dreiblaettern
   for (let i = 0; i < 38; i++) { const s = R() < 0.5 ? -1 : 1, x0 = Z * 2.5 + (R() - 0.5) * 90, w = s * (40 + R() * 70), h = 60 + R() * 130, X = (t) => Math.max(Z * 2 + 14, Math.min(Z * 3 - 14, x0 + w * t)), Y = (t) => Z - h * 4 * t * (1 - t * 0.72) * 0.72; g.strokeStyle = R() < 0.4 ? '#6a3a2c' : '#4b4a2a'; g.lineWidth = 2; g.beginPath(); g.moveTo(X(0), Y(0)); for (let k = 1; k <= 14; k++) g.lineTo(X(k / 14), Y(k / 14)); g.stroke(); const m = 0.55 + 0.5 * i / 38; for (let k = 2; k < 15; k++) { const t = k / 14, rot = R() < 0.15; for (const a of [-0.9, 0, 0.9]) blatt(X(t), Y(t), 9 + R() * 5, a + R() * 6.28 * 0.2 + (k % 2 ? 0.6 : 2.6), rot ? `rgb(${108 * m | 0},${84 * m | 0},${54 * m | 0})` : `rgb(${80 * m | 0},${91 * m | 0},${54 * m | 0})`, 0.36); } }
   // Reisig: trockene, verzweigte Ruten

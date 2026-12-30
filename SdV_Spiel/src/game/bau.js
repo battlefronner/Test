@@ -1,5 +1,5 @@
 // Haeuser, Mauern, Marktstaende und Einrichtung: Bauteile in Ortskoordinaten (x Ost, y Hoehe, z = -Nord), je Material zu einem Netz verschmolzen.
-import { pbr, setFor, wandMat } from './material.js';
+import { pbr, setFor, wandMat, gestein, blockMaterial } from './material.js';
 import { GLTFLoader } from './lib/GLTFLoader.js';
 const THREE = window.THREE;
 const BASE = new URL('../../assets/', import.meta.url).href;
@@ -48,6 +48,8 @@ function sammel(mat) {
   const k = mat && mat.userData && mat.userData.sammel; if (!k) return mat; if (SAMMEL.has(k)) return SAMMEL.get(k);
   const m = mat.clone(); m.onBeforeCompile = mat.onBeforeCompile; m.customProgramCacheKey = mat.customProgramCacheKey; /* clone() laesst den Schluessel weg, sonst teilen sich Holz und Mauer einen Shader */ m.color.setRGB(1, 1, 1); m.vertexColors = true; m.userData = { ...mat.userData, sammel: null }; SAMMEL.set(k, m); return m;
 }
+/** Gemeinsame Normalen an Eckpunkten gleicher Lage: Findlinge ohne Facetten */
+const glaette = (g) => { const p = g.attributes.position, n = g.attributes.normal, m = new Map(), key = (i) => Math.round(p.getX(i) * 2000) + ',' + Math.round(p.getY(i) * 2000) + ',' + Math.round(p.getZ(i) * 2000), S = []; g.computeVertexNormals(); const q = g.attributes.normal || n; for (let i = 0; i < p.count; i++) { const k = key(i), v = m.get(k) || [0, 0, 0]; v[0] += q.getX(i); v[1] += q.getY(i); v[2] += q.getZ(i); m.set(k, v); S.push(v); } S.forEach((v, i) => { const l = Math.hypot(...v) || 1; q.setXYZ(i, v[0] / l, v[1] / l, v[2] / l); }); q.needsUpdate = true; };
 export class Satz {
   constructor() { this.m = new Map(); this.o = new THREE.Object3D(); this.versatz = 0; }
   add(geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) { const o = this.o; o.position.set(x, y, z); o.rotation.set(rx, ry, rz, 'YXZ'); o.scale.set(sx, sy, sz); o.updateMatrix(); return this.roh(geo, mat, o.matrix); }
@@ -201,7 +203,10 @@ export function grabstein(s, i) {
 }
 /** Unregelmaessiger Felsblock: verbeulte Kugel in den angegebenen Massen */
 export function fels(s, w, d, h, i) {
-  const g = new THREE.IcosahedronGeometry(1, 3), p = g.attributes.position, uv = new Float32Array(p.count * 2), f = (x, y, z) => Math.sin(x * 2.3 + i) * Math.sin(y * 2.9 + i * 2) * Math.sin(z * 2.5 + i * 3) * 0.24 + Math.sin(x * 6.1 + y * 4.7 + i) * Math.sin(z * 5.9 - y * 3.1) * 0.08; for (let q = 0; q < p.count; q++) { const x = p.getX(q), y = p.getY(q), z = p.getZ(q), k = 1 + f(x, y, z); p.setXYZ(q, x * k * w * 0.58, (y * k * 0.62 + 0.36) * h, z * k * d * 0.58); uv[q * 2] = (x + z * 0.6) * w * 0.22; uv[q * 2 + 1] = y * h * 0.3 + z * 0.15; } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.computeVertexNormals(); s.add(g, pbr('fels', 0x8a857a), 0, 0, 0);
+  // Kugel mit schraegen Schnittflaechen: Bruchkanten statt Beulen, darueber feine Unebenheit
+  const R = reihe(i * 7 + 5), g = new THREE.IcosahedronGeometry(1, 7), p = g.attributes.position, uv = new Float32Array(p.count * 2), E = Array.from({ length: 15 }, () => { const a = R() * 6.283, y = R() * 1.7 - 0.7, r = Math.sqrt(Math.max(0, 1 - y * y)); return [Math.cos(a) * r, y, Math.sin(a) * r, 0.62 + R() * 0.26]; });
+  for (let q = 0; q < p.count; q++) { const x = p.getX(q), y = p.getY(q), z = p.getZ(q); let k = 1; for (const [a, b, c, e] of E) { const c0 = a * x + b * y + c * z; if (c0 > 0.05) k = Math.min(k, e / c0); } k *= 1 + 0.030 * Math.sin(x * 7 + i) * Math.sin(y * 8 + 1) * Math.sin(z * 7.5 + i * 2) + 0.022 * Math.sin(y * 17 + x * 3 + i); p.setXYZ(q, x * k * w * 0.66, (y * k * 0.70 + 0.36) * h, z * k * d * 0.66); uv[q * 2] = (x + z * 0.6) * w * 0.22; uv[q * 2 + 1] = y * h * 0.3 + z * 0.15; }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); glaette(g); s.add(g, blockMaterial(), 0, 0, 0);
 }
 /** Offener Unterstand: vier Pfosten, durchhaengende Plane, darunter Tisch und Vorrat */
 export function unterstand(s, w, d, farbe) {
@@ -246,6 +251,7 @@ export class Einrichtung {
   setze(src, list, name) {
     src.traverse((n) => { if (n.isMesh && n.material.transmission > 0) { n.material.transmission = 0; n.material.transparent = true; n.material.opacity = 0.35; n.material.depthWrite = false; } }); // durchscheinendes Glas liesse three.js die ganze Szene ein zweites Mal zeichnen
     src.updateMatrixWorld(true); const drin = name.endsWith('!'), klein = !/felsen|stumpf|stamm|tor|gitter|strauch|farn|gras/.test(name), Z = drin ? 40 : klein || /stumpf|stamm/.test(name) ? 90 : 220, cells = new Map(); if (name.startsWith('bank')) src.traverse((n) => { if (n.isMesh) n.material.color.setRGB(0.42, 0.62, 0.5); }); const TON = { tisch: [0.3, 0.42, 0.45], hocker: [0.45, 0.5, 0.5], bett: [0.5, 0.46, 0.4], regal: [0.42, 0.36, 0.26] }[name.split(/[#!]/)[0]]; if (TON) src.traverse((n) => { if (n.isMesh) n.material.color.setRGB(...TON); }); for (const e of list) { const k = Math.floor(e[0] / Z) + ':' + Math.floor(e[2] / Z); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(e); }
+    if (name.startsWith('felsen')) src.traverse((n) => { if (n.isMesh) { gestein(n.material); glaette(n.geometry); } }); /* matte Blaetter: die Vorlage glaenzt wie lackiert */ if (name.startsWith('strauch')) src.traverse((n) => { if (n.isMesh) { n.material.roughnessMap = null; n.material.roughness = 0.95; n.material.color.setRGB(0.62, 0.66, 0.50); n.material.normalScale.set(0.5, 0.5); } });
     // 'name#k' stellt nur das k-te Teilnetz auf, waagerecht zentriert (z. B. einzelner Fels)
     const nr = name.includes('#') ? +name.split('#')[1] : -1; let k = -1;
     const o = new THREE.Object3D(), m = new THREE.Matrix4(); src.traverse((n) => { if (!n.isMesh) return; k++; if (nr >= 0) { if (k !== nr) return; n.matrixWorld.elements[12] = n.matrixWorld.elements[14] = 0; } if (n.material.map) n.material.map.anisotropy = 4;

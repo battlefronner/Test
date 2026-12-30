@@ -18,6 +18,10 @@ const mats = new Map();
 const WAND = new Set(['quader', 'mauer', 'burg', 'bruch', 'putz', 'haus']);
 // Texturen mit neutraler Helligkeit werden mit der Bauteilfarbe getoent, die uebrigen nur leicht
 const TINT = new Set(['quader', 'haus', 'rinde', 'mauer', 'burg', 'bruch', 'putz', 'bretter', 'schiefer', 'ziegel', 'platten', 'dielen']);
+// Burgmauer: Aufnahme mit starken Hell-Dunkel-Spruengen beruhigt, dazu grosse Wetterzonen, dunkler Mauerfuss und Laufspuren von der Krone
+const BURG = `
+      { float l = dot(diffuseColor.rgb,vec3(0.3,0.59,0.11)), m = 0.20*dot(diffuse,vec3(0.3,0.59,0.11))/0.5; vec3 f = diffuseColor.rgb/max(l,0.01); l = m*pow(max(l,0.004)/m, 0.62); diffuseColor.rgb = mix(vec3(1.02,1.0,0.95),f,0.45)*l;
+        diffuseColor.rgb *= mix(0.74,1.14,mn(vWp*vec3(0.09,0.13,0.09)+5.0)) * (1.0-0.30*smoothstep(0.52,0.82,mn(vec3(vWp.x*0.8,vWp.y*0.045,vWp.z*0.8)+9.0))); }`;
 export function pbr(name, color = 0x808080, { side = THREE.FrontSide, unit = 3, metal = false } = {}) {
   const bild = name === 'quader' || name === 'haus' ? 'putz' : name, zweit = name === 'haus' ? 'bruch' : name === 'mauer' ? 'burg' : null; // Quaderwerk: glatter Grund, Fugen aus dem Shader; zweit: durchscheinendes Mauerwerk
   const key = name + ':' + color + ':' + side + ':' + unit; if (mats.has(key)) return mats.get(key);
@@ -31,10 +35,10 @@ export function pbr(name, color = 0x808080, { side = THREE.FrontSide, unit = 3, 
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvec4 wpP=vec4(position,1.0);\n#ifdef USE_INSTANCING\nwpP=instanceMatrix*wpP;\n#endif\nvWp=(modelMatrix*wpP).xyz;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${zweit ? 'uniform sampler2D tZweit; ' : ''}varying vec3 vWp; float mh(vec3 p){ p=fract(p*vec3(0.1031,0.1030,0.0973)); p+=dot(p,p.yxz+33.33); return fract((p.x+p.y)*p.z); }
       float mn(vec3 x){ vec3 i=floor(x),f=fract(x); f=f*f*(3.0-2.0*f); return mix(mix(mix(mh(i),mh(i+vec3(1,0,0)),f.x),mix(mh(i+vec3(0,1,0)),mh(i+vec3(1,1,0)),f.x),f.y),mix(mix(mh(i+vec3(0,0,1)),mh(i+vec3(1,0,1)),f.x),mix(mh(i+vec3(0,1,1)),mh(i+vec3(1,1,1)),f.x),f.y),f.z); }`)
-      .replace('#include <map_fragment>', (name === 'mauer' ? MAUER : wand ? BRUCH : '#include <map_fragment>') + (name === 'haus' ? ABGEPLATZT : '') + (name === 'quader' ? QUADER : '') + '\n{ float g=mn(vWp*0.35)*0.6+mn(vWp*1.3)*0.4; float s=mn(vec3(vWp.x*1.6,vWp.y*0.22,vWp.z*1.6)); diffuseColor.rgb*=(0.62+0.7*g)*mix(1.0,0.72,smoothstep(0.5,0.85,s)); diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(0.80,0.86,0.66),smoothstep(0.55,0.8,mn(vWp*0.22+7.0))*0.6); }');
+      .replace('#include <map_fragment>', (name === 'mauer' ? MAUER : wand ? BRUCH : '#include <map_fragment>') + (name === 'burg' ? BURG : '') + (name === 'haus' ? ABGEPLATZT : '') + (name === 'quader' ? QUADER : '') + '\n{ float g=mn(vWp*0.35)*0.6+mn(vWp*1.3)*0.4; float s=mn(vec3(vWp.x*1.6,vWp.y*0.22,vWp.z*1.6)); diffuseColor.rgb*=(0.62+0.7*g)*mix(1.0,0.72,smoothstep(0.5,0.85,s)); diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(0.80,0.86,0.66),smoothstep(0.55,0.8,mn(vWp*0.22+7.0))*0.6); }');
   };
   if (wand || name === 'bretter') { const vor = m.onBeforeCompile; m.onBeforeCompile = (s) => { vor(s); s.fragmentShader = s.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = max( roughnessFactor, 0.86 ); // Verwittertes glaenzt nicht'); }; m.customProgramCacheKey = () => 'bretter1'; }
-  if (wand) { const k = { quader: 'quader1', haus: 'haus1', mauer: 'mauer1' }[name] || 'wand1'; m.customProgramCacheKey = () => k; } m.normalScale.set(1.15, 1.15); m.userData.pbr = name; m.userData.sammel = [name, side, unit, metal].join(':'); mats.set(key, m); return m;
+  if (wand) { const k = { quader: 'quader1', haus: 'haus1', mauer: 'mauer1', burg: 'burg1' }[name] || 'wand1'; m.customProgramCacheKey = () => k; } m.normalScale.set(1.15, 1.15); m.userData.pbr = name; m.userData.sammel = [name, side, unit, metal].join(':'); mats.set(key, m); return m;
 }
 // vUv2/vNormalMapUv kennt diese Fassung nicht: vUv gilt fuer alle Karten. Die Normale bleibt bei der ersten Abtastung, ihr Beitrag ist auf Entfernung klein.
 // Quaderlagen in Weltkoordinaten: Fugen und Tonwert je Stein, dazu Regenfahnen
@@ -52,6 +56,20 @@ const MAUER = `vec4 tA = texture2D(map,vUv), tB = texture2D(tZweit,vUv*0.722); f
 const ABGEPLATZT = `
       { float ab = mn(vWp*vec3(0.42,0.55,0.42)+21.0)*0.66+mn(vWp*2.3+5.0)*0.24+mn(vWp*7.0)*0.10, f = smoothstep(0.635,0.650,ab), k = smoothstep(0.605,0.640,ab)*(1.0-f); vec3 st = texture2D(tZweit,vUv*1.143).rgb; float g = dot(diffuseColor.rgb,vec3(0.3,0.59,0.11));
         diffuseColor.rgb = mix(diffuseColor.rgb, st*mix(0.62,0.95,smoothstep(0.650,0.70,ab)), f); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(g*1.25+0.03), k*0.45); }`;
+/** Findlinge: Farbe an das graue Gebirge angeglichen, Moos und Flechten auf der Wetterseite, dunkler Fuss */
+let blockM = null; /** gebauter Felsblock: dieselbe Oberflaeche, Aufnahme von drei Seiten statt ueber UV */
+export const blockMaterial = () => { if (blockM) return blockM; blockM = gestein(new THREE.MeshStandardMaterial({ map: tex('tex/fels_d.jpg', true), normalMap: tex('tex/fels_n.jpg'), normalScale: new THREE.Vector2(1.5, 1.5) }), true); return blockM; };
+export function gestein(m, dreiseitig = false) {
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp, vWn; varying float vFuss;').replace('#include <begin_vertex>', '#include <begin_vertex>\nmat4 wM=modelMatrix;\n#ifdef USE_INSTANCING\nwM=modelMatrix*instanceMatrix;\n#endif\nvWp=(wM*vec4(position,1.0)).xyz; vWn=mat3(wM)*objectNormal; vFuss=vWp.y-(wM*vec4(0.0,0.0,0.0,1.0)).y;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWp, vWn; varying float vFuss; float mh(vec3 p){ p=fract(p*vec3(0.1031,0.1030,0.0973)); p+=dot(p,p.yxz+33.33); return fract((p.x+p.y)*p.z); }
+      float mn(vec3 x){ vec3 i=floor(x),f=fract(x); f=f*f*(3.0-2.0*f); return mix(mix(mix(mh(i),mh(i+vec3(1,0,0)),f.x),mix(mh(i+vec3(0,1,0)),mh(i+vec3(1,1,0)),f.x),f.y),mix(mix(mh(i+vec3(0,0,1)),mh(i+vec3(1,0,1)),f.x),mix(mh(i+vec3(0,1,1)),mh(i+vec3(1,1,1)),f.x),f.y),f.z); }`)
+      .replace('#include <map_fragment>', `${dreiseitig ? 'vec3 gw=pow(abs(normalize(vWn)),vec3(5.0)); gw/=gw.x+gw.y+gw.z; diffuseColor.rgb*=texture2D(map,vWp.zy*0.31).rgb*gw.x+texture2D(map,vWp.xz*0.31).rgb*gw.y+texture2D(map,vWp.xy*0.31).rgb*gw.z;' : '#include <map_fragment>'}
+      { float l=dot(diffuseColor.rgb,vec3(0.3,0.59,0.11)), a=mn(vWp*0.9), b=mn(vWp*4.1+7.0), c=mn(vWp*17.0); vec3 g=mix(vec3(l),diffuseColor.rgb,0.22)*mix(vec3(1.05,1.03,0.98),vec3(0.86,0.90,0.95),a)*(0.72+0.50*b);
+        float oben=normalize(vWn).y, moos=smoothstep(0.35,0.80,oben*0.62+a*0.40+b*0.22-0.10)*smoothstep(0.25,0.55,c+oben*0.35), fl=smoothstep(0.52,0.80,mn(vWp*3.1+31.0)*0.62+mn(vWp*23.0)*0.38)*(1.0-moos)*0.38;
+        g=mix(g,vec3(0.27,0.275,0.22),fl); g=mix(g,mix(vec3(0.055,0.072,0.022),vec3(0.125,0.135,0.045),c),moos*0.85); diffuseColor.rgb=g*mix(0.55,1.0,smoothstep(-0.05,0.45,vFuss)); }`);
+  }; m.customProgramCacheKey = () => 'gestein' + dreiseitig; m.roughness = 1; m.needsUpdate = true; return m;
+}
 /** Aussenwand eines Hauses: fest aus der Bauteilfarbe, damit Mauerhaeuser einer Strasse verschieden aussehen */
 const HAUSMAUER = { 0x5c5248: 'burg', 0x544a42: 'bruch' };
 export const wandMat = (c) => { const n = setFor(c); return pbr(n === 'putz' ? 'haus' : n === 'mauer' && HAUSMAUER[c] || n, c); };

@@ -102,26 +102,28 @@ export function makeSky(scene) {
   return m;
 }
 
-// Regen: Liniensegmente um die Kamera
+// Regen: schmale Streifen in einem mitwandernden Kasten, dazu Aufschlaege am Boden. Bewegung ganz im Shader; die Tropfen haengen an der Welt, nicht an der Kamera.
+const WASSER = { zeit: { value: 0 }, auge: { value: new THREE.Vector3() }, licht: { value: new THREE.Color(0.5, 0.55, 0.62) }, staerke: { value: 0 } };
 export function makeRain(scene) {
-  const N = 2500, pos = new Float32Array(N * 6);
-  for (let i = 0; i < N; i++) { const x = (Math.random() - 0.5) * 60, y = Math.random() * 30, z = (Math.random() - 0.5) * 60; pos.set([x, y, z, x + 0.05, y - 0.7, z], i * 6); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  const l = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x9aa8b8, transparent: true, opacity: 0.35 }));
-  l.frustumCulled = false; l.visible = false; scene.add(l);
-  return l;
+  const N = 7000, M = 260, q = new Float32Array(N * 12), e = new Float32Array(N * 8), I = new Uint16Array(N * 6);
+  for (let i = 0; i < N; i++) { const x = Math.random(), y = Math.random(), z = Math.random(); for (let k = 0; k < 4; k++) { q.set([x, y, z], (i * 4 + k) * 3); e.set([k & 1 ? 1 : -1, k >> 1], (i * 4 + k) * 2); } const b = i * 4; I.set([b, b + 1, b + 2, b + 1, b + 3, b + 2], i * 6); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(q, 3)); g.setAttribute('ecke', new THREE.BufferAttribute(e, 2)); g.setIndex(new THREE.BufferAttribute(I, 1));
+  const m = new THREE.ShaderMaterial({ uniforms: WASSER, transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexShader: `attribute vec2 ecke; uniform float zeit, staerke; uniform vec3 auge; varying float vA; varying vec2 vE;
+    void main(){ const vec3 K=vec3(26.0,18.0,26.0); vec3 fall=vec3(2.2,-19.0-4.0*fract(position.x*37.0),1.1), w=position*K+fall*zeit; w=mod(w-auge+K*0.5,K)-K*0.5+auge+vec3(0.0,3.0,0.0); vec3 r=normalize(fall), s=normalize(cross(r,w-auge)); float d=length(w-auge);
+      w+=r*(ecke.y-0.5)*0.55+s*ecke.x*max(0.0022,d*0.0008); vE=ecke; vA=smoothstep(0.6,2.2,d)*(1.0-smoothstep(8.0,13.0,d))*staerke*step(position.z*0.999,staerke); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.0); }`,
+  fragmentShader: `uniform vec3 licht; varying float vA; varying vec2 vE; void main(){ float a=vA*(1.0-vE.x*vE.x)*sin(vE.y*3.1416)*0.55; if(a<0.004) discard; gl_FragColor=vec4(licht,a); }` });
+  const l = new THREE.Mesh(g, m); l.frustumCulled = false; l.visible = false; l.renderOrder = 6; scene.add(l);
+  // Aufschlaege: flache Ringe, die in 0,35 s auseinanderlaufen
+  const R = new THREE.InstancedBufferGeometry(), pl = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2); R.index = pl.index; R.setAttribute('position', pl.attributes.position); R.setAttribute('uv', pl.attributes.uv); const ort = new THREE.InstancedBufferAttribute(new Float32Array(M * 4), 4); ort.setUsage(THREE.DynamicDrawUsage); R.setAttribute('ort', ort); R.instanceCount = M;
+  const r = new THREE.Mesh(R, new THREE.ShaderMaterial({ uniforms: WASSER, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, vertexShader: `attribute vec4 ort; uniform float zeit, staerke; varying vec2 vU; varying float vT; void main(){ vT=(zeit-ort.w)/0.35; vU=uv*2.0-1.0; vec3 p=position*(0.03+0.17*vT)*step(vT,1.0)*step(0.0,vT)+ort.xyz; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.0); }`,
+    fragmentShader: `uniform vec3 licht; uniform float staerke; varying vec2 vU; varying float vT; void main(){ float d=length(vU), a=smoothstep(0.55,0.80,d)*(1.0-smoothstep(0.82,1.0,d))+(1.0-smoothstep(0.0,0.35,d))*(1.0-vT)*0.8; a*=(1.0-vT)*0.42*staerke; if(a<0.004) discard; gl_FragColor=vec4(licht,a); }` }));
+  r.frustumCulled = false; r.visible = false; r.renderOrder = 5; scene.add(r); l.userData.ringe = r; l.userData.i = 0; return l;
 }
-export function updateRain(rain, cam, dt, on) {
-  rain.visible = on;
-  if (!on) return;
-  const p = rain.geometry.attributes.position;
-  for (let i = 0; i < p.count; i += 2) {
-    let y = p.getY(i) - 22 * dt;
-    if (y < -2) y += 32;
-    p.setY(i, y); p.setY(i + 1, y - 0.7);
-  }
-  p.needsUpdate = true;
-  rain.position.set(cam.position.x, cam.position.y - 10, cam.position.z);
+/** on: null = unter Dach, sofort aus; hoehe(x, y) liefert die Bodenhoehe in Weltkoordinaten (Ost, Nord); licht: Farbe des Himmels am Horizont */
+export function updateRain(rain, cam, dt, on, hoehe, licht) {
+  const s = WASSER.staerke; if (on === null) s.value = 0; else s.value += ((on ? 1 : 0) - s.value) * Math.min(1, dt * 1.5); const r = rain.userData.ringe; rain.visible = r.visible = s.value > 0.02; if (!rain.visible) return;
+  WASSER.zeit.value += dt; WASSER.auge.value.copy(cam.position); if (licht) WASSER.licht.value.copy(licht).multiplyScalar(2.6);
+  if (!hoehe) return; const o = r.geometry.attributes.ort, M = o.count, n = Math.min(M, Math.ceil(dt * M / 0.35)), t = WASSER.zeit.value; for (let k = 0; k < n; k++) { const i = rain.userData.i = (rain.userData.i + 1) % M, a = Math.random() * 6.283, d = 1.2 + Math.sqrt(Math.random()) * 12, x = cam.position.x + Math.cos(a) * d, z = cam.position.z + Math.sin(a) * d; o.setXYZW(i, x, hoehe(x, -z) + 0.02, z, t - Math.random() * dt); } o.needsUpdate = true;
 }
 
 // Fackeln: Pool aus Punktlichtern, nachts an den naechsten Orten
