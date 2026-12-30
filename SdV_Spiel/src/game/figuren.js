@@ -94,54 +94,66 @@ float fn(vec3 x){ vec3 i=floor(x),f=fract(x); f=f*f*(3.0-2.0*f); return mix(mix(
 /** Farbwerte wirken hier linear und damit zu hell: abdunkeln wie gefaerbtes, getragenes Tuch */
 const tief = (c, e) => { const f = new THREE.Color(c); return f.setRGB(Math.pow(f.r, e), Math.pow(f.g, e), Math.pow(f.b, e)); };
 // Kopf- und Koerperform je Person: glatte Verschiebungen im Ruheraum, damit Haar, Bart und Kragen mitgehen.
-// uKopfA: Schaedelbreite, Kiefer, Nase, Wangen; uKopfB: Brauen, Kinn, Bauch, Narbe. Hoehen am Kopfnetz des Mannes, Frauen 4,3 cm tiefer
-const GESTALT = `{ vec3 k = transformed; float y = k.y + uTief, ko = smoothstep(1.53,1.58,y);
-  if (ko > 0.0) { float vorn = smoothstep(0.0,0.07,k.z), kief = (1.0-smoothstep(1.575,1.645,y))*ko;
+// uKopfA: Schaedelbreite, Kiefer, Nase, Wangen; uKopfB: Brauen, Kinn, Bauch, Narbe. Hoehen am Kopfnetz des Mannes gemessen (Nasenspitze 1,658, Brauen 1,712, Lippen 1,6235, Kinn 1,594), Frauen 4,3 cm tiefer
+const GESTALT = `{ vec3 k = transformed; float y = k.y + uTief, ko = smoothstep(1.555,1.605,y);
+  if (ko > 0.0) { float vorn = smoothstep(0.0,0.07,k.z), kief = (1.0-smoothstep(1.600,1.670,y))*ko, ax = abs(k.x);
     k.x *= 1.0 + ko*0.10*uKopfA.x + kief*0.22*uKopfA.y;
-    float na = exp(-pow(k.x/0.016,2.0)-pow((y-1.632)/0.022,2.0))*smoothstep(0.075,0.105,k.z); k.z += na*0.016*uKopfA.z; k.y -= na*0.006*max(uKopfA.z,0.0); k.x *= 1.0 + na*0.35*uKopfA.z;
-    float wa = exp(-pow((abs(k.x)-0.05)/0.022,2.0)-pow((y-1.622)/0.026,2.0))*vorn; k.x += sign(k.x)*wa*0.010*uKopfA.w; k.z += wa*0.006*uKopfA.w;
-    float br = exp(-pow((y-1.688)/0.011,2.0))*smoothstep(0.05,0.09,k.z); k.z += br*0.006*uKopfB.x;
-    float ki = exp(-pow(k.x/0.03,2.0)-pow((y-1.558)/0.02,2.0))*vorn; k.z += ki*0.011*uKopfB.y; k.y -= ki*0.009*uKopfB.y; }
+    float na = exp(-pow(k.x/0.016,2.0)-pow((y-1.660)/0.016,2.0))*smoothstep(0.080,0.105,k.z); k.z += na*0.012*uKopfA.z; k.y -= na*0.005*max(uKopfA.z,0.0); k.x *= 1.0 + na*0.30*uKopfA.z;
+    float wa = exp(-pow((ax-0.05)/0.022,2.0)-pow((y-1.664)/0.020,2.0))*vorn; k.x += sign(k.x)*wa*0.008*uKopfA.w; k.z += wa*0.006*uKopfA.w;
+    float br = exp(-pow((y-1.712)/0.011,2.0))*smoothstep(0.05,0.09,k.z); k.z += br*0.005*uKopfB.x;
+    float ki = exp(-pow(k.x/0.03,2.0)-pow((y-1.594)/0.016,2.0))*vorn; k.z += ki*0.009*uKopfB.y; k.y -= ki*0.006*uKopfB.y;
+    // Mimik: uMimik = Lid, Mund, Braue (minus: zornig), Mundwinkel
+    if (zone < 2.5 && k.z > 0.02) { float M = uTief > 0.01 ? 1.6277 : 1.6235;
+      float bo = exp(-pow((y-1.712)/0.012,2.0))*smoothstep(0.045,0.07,k.z)*(1.0-smoothstep(0.055,0.07,ax)), in_ = 1.0-smoothstep(0.012,0.042,ax); k.y += bo*uMimik.z*(uMimik.z < 0.0 ? 0.0045*in_-0.0008 : 0.0040); k.x *= 1.0 - bo*max(-uMimik.z,0.0)*in_*0.10; k.z += bo*max(-uMimik.z,0.0)*in_*0.0015;
+      float wi = exp(-pow((ax-0.027)/0.011,2.0)-pow((y-M)/0.013,2.0)); k.y += wi*uMimik.w*0.0045; k.x += sign(k.x)*wi*max(uMimik.w,0.0)*0.0025;
+      float ba2 = exp(-pow((ax-0.040)/0.016,2.0)-pow((y-1.655)/0.014,2.0)); k.z += ba2*max(uMimik.w,0.0)*0.0025; k.y += ba2*max(uMimik.w,0.0)*0.002;
+      k.y -= kiefer*uMimik.y*0.0135; k.z -= kiefer*uMimik.y*0.0045; k.x *= 1.0 - exp(-pow((y-M)/0.014,2.0))*smoothstep(0.05,0.08,k.z)*uMimik.y*0.07; }
+  }
   float ba = exp(-pow((y-1.06)/0.17,2.0))*(1.0-smoothstep(0.17,0.25,abs(k.x))); k.x *= 1.0+ba*0.20*uKopfB.z; k.z *= 1.0+ba*(k.z>0.0?0.42:0.12)*uKopfB.z;
   transformed = k; }`;
 // Einaeugige: Augen, Brauen und Nasenwurzel des Menschenkopfs auf eine glatte Stirnflaeche ziehen, darin Augenhoehle mit Lidring und Brauenwulst
 const EINAUGE = `float augF(vec2 p){ float d = length(vec2(p.x, (p.y-1.700)*1.08)); return 0.0955 - 7.2*p.x*p.x - 1.2*max(0.0,1.695-p.y)*abs(p.x)*4.0 + 0.0055*exp(-pow((d-0.029)/0.0065,2.0)) - 0.045*(1.0-smoothstep(0.021,0.029,d)) + 0.0075*exp(-pow((p.y-1.735+p.x*p.x*4.5)/0.0085,2.0))*(1.0-smoothstep(0.035,0.064,abs(p.x))); }
 float augM(vec3 p){ return (1.0-smoothstep(0.052,0.070,abs(p.x)))*smoothstep(1.664,1.680,p.y)*(1.0-smoothstep(1.742,1.756,p.y))*smoothstep(0.035,0.05,p.z); }\n`;
 function figMat(o) {
-  const m = new THREE.MeshStandardMaterial({ map: FIG.atlas, roughness: 0.86, metalness: 0 });
-  const u = m.userData.u = { uStoff: { value: tief(o.stoff, 1.55) }, uZweit: { value: tief(o.zweit, 1.75).lerp(new THREE.Color(0x1c1916), 0.35) }, uHaut: { value: new THREE.Color(o.haut) }, uHaar: { value: tief(o.haar, 1.35) }, uStahl: { value: tief(o.stahl || 0x6c6e74, 2.1) }, uBlut: { value: 0 }, uDreck: { value: o.dreck ?? 0.5 }, uEisen: { value: o.eisen ? 1 : 0 }, uSaat: { value: o.saat !== undefined ? o.saat * 50 : Math.random() * 50 }, uKopfA: { value: new THREE.Vector4(...(o.kopf || [0, 0, 0, 0])) }, uKopfB: { value: new THREE.Vector4(...(o.kopf || [0, 0, 0, 0, 0, 0, 0, 0]).slice(4), 0, 0, 0, 0) }, uTief: { value: o.form === 'f' ? 0.043 : 0 }, uAuge: { value: o.auge ? 1 : 0 } };
+  const m = new THREE.MeshStandardMaterial({ map: FIG.atlas, roughness: 0.86, metalness: 0, side: THREE.DoubleSide }); m.shadowSide = THREE.BackSide; // Innenseite des Kragens sichtbar statt Loch
+  const u = m.userData.u = { uStoff: { value: tief(o.stoff, 1.55) }, uZweit: { value: tief(o.zweit, 1.75).lerp(new THREE.Color(0x1c1916), 0.35) }, uHaut: { value: new THREE.Color(o.haut) }, uHaar: { value: tief(o.haar, 1.35) }, uStahl: { value: tief(o.stahl || 0x6c6e74, 2.1) }, uBlut: { value: 0 }, uDreck: { value: o.dreck ?? 0.5 }, uEisen: { value: o.eisen ? 1 : 0 }, uSaat: { value: o.saat !== undefined ? o.saat * 50 : Math.random() * 50 }, uKopfA: { value: new THREE.Vector4(...(o.kopf || [0, 0, 0, 0])) }, uKopfB: { value: new THREE.Vector4(...(o.kopf || [0, 0, 0, 0, 0, 0, 0, 0]).slice(4), 0, 0, 0, 0) }, uTief: { value: o.form === 'f' ? 0.043 : 0 }, uAuge: { value: o.auge ? 1 : 0 }, uMimik: { value: new THREE.Vector4() }, uBlick: { value: new THREE.Vector2() }, uAlter: { value: o.alter ?? 0.3 } };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float zone; varying float vZone; varying vec3 vRuhe; uniform vec4 uKopfA,uKopfB; uniform float uTief,uAuge;\n' + EINAUGE).replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n float aM = uAuge > 0.5 && (zone < 1.5 || (position.y < 1.73 && position.y > 1.682)) ? max(augM(position), zone > 1.5 && position.z > 0.045 && position.y > 1.682 ? 0.05 : 0.0) : 0.0; if (aM > 0.0) { float e = 0.0012, f0 = augF(position.xy); objectNormal = normalize(mix(objectNormal, normalize(vec3((f0-augF(position.xy+vec2(e,0.0)))/e, (f0-augF(position.xy+vec2(0.0,e)))/e, 1.0)), aM)); }').replace('#include <begin_vertex>', '#include <begin_vertex>\n vZone = aM > 0.02 ? 1.0 : zone; vRuhe = position; if (aM > 0.0) transformed.z = mix(transformed.z, augF(position.xy), zone > 1.5 ? 1.0 : aM) - (zone > 1.5 ? 0.003 : 0.0);\n' + GESTALT);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uStoff,uZweit,uHaut,uHaar,uStahl; uniform vec4 uKopfB; uniform float uTief,uAuge; uniform float uBlut,uDreck,uEisen,uSaat; varying float vZone; varying vec3 vRuhe; float fBlut, fStahl, fN;\n' + EINAUGE + NOISE)
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float zone; varying float vZone; varying vec3 vRuhe; attribute float kiefer; uniform vec4 uKopfA,uKopfB,uMimik; uniform float uTief,uAuge;\n' + EINAUGE).replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n float aM = uAuge > 0.5 && (zone < 1.5 || (position.y < 1.73 && position.y > 1.682)) ? max(augM(position), zone > 1.5 && position.z > 0.045 && position.y > 1.682 ? 0.05 : 0.0) : 0.0; if (aM > 0.0) { float e = 0.0012, f0 = augF(position.xy); objectNormal = normalize(mix(objectNormal, normalize(vec3((f0-augF(position.xy+vec2(e,0.0)))/e, (f0-augF(position.xy+vec2(0.0,e)))/e, 1.0)), aM)); }').replace('#include <begin_vertex>', '#include <begin_vertex>\n vZone = aM > 0.02 ? 1.0 : zone; vRuhe = position; if (aM > 0.0) transformed.z = mix(transformed.z, augF(position.xy), zone > 1.5 ? 1.0 : aM) - (zone > 1.5 ? 0.003 : 0.0);\n' + GESTALT);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uStoff,uZweit,uHaut,uHaar,uStahl; uniform vec4 uKopfB,uMimik; uniform vec2 uBlick; uniform float uAlter; uniform float uTief,uAuge; uniform float uBlut,uDreck,uEisen,uSaat; varying float vZone; varying vec3 vRuhe; float fBlut, fStahl, fN, fLid = 0.0, fLippe = 0.0;\nconst vec2 IRM = vec2(0.0336,1.6989), IRF = vec2(0.0343,1.6564);\n' + EINAUGE + NOISE)
       .replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>
 #if NUM_DIR_LIGHTS > 0
- { float ra = pow(1.0 - clamp(dot(geometry.normal, geometry.viewDir), 0.0, 1.0), 3.5); reflectedLight.directDiffuse += directLight.color*(diffuseColor.rgb*0.5 + 0.02)*ra*(0.10 + 0.55*max(0.0, dot(-geometry.viewDir, directLight.direction))); } // Lichtsaum loest die Figur vom Hintergrund
+ { float ra = pow(1.0 - clamp(dot(geometry.normal, geometry.viewDir), 0.0, 1.0), 3.5); reflectedLight.directDiffuse += directLight.color*(diffuseColor.rgb*0.5 + 0.02)*ra*(vZone>0.5&&vZone<1.5 ? 0.45 : 1.0)*(0.10 + 0.55*max(0.0, dot(-geometry.viewDir, directLight.direction)));
+   if (vZone>0.5&&vZone<1.5) { float nl = dot(geometry.normal, directLight.direction); reflectedLight.directDiffuse += directLight.color*diffuseColor.rgb*vec3(0.085,0.024,0.012)*smoothstep(-0.30,0.12,nl)*(1.0-smoothstep(0.05,0.55,nl)); } } // Lichtsaum loest die Figur vom Hintergrund
 #endif`)
       .replace('#include <map_fragment>', `#include <map_fragment>
+        if (vZone>0.5&&vZone<1.5) diffuseColor.rgb = diffuse*texture2D(map, vUv, -2.5).rgb; // Haut: feinere Stufe, sonst laufen helle Kachelraender in die Naehte
         vec3 c = diffuseColor.rgb; float mx = max(c.r,max(c.g,c.b)), mn = min(c.r,min(c.g,c.b)), grau = 1.0 - smoothstep(0.10,0.28,(mx-mn)/max(mx,0.02));
         int z = int(vZone + 0.5); fStahl = 0.0; fN = fn(vRuhe*9.0+uSaat);
         if (uAuge>0.5 && z==1) { float d = length(vec2(vRuhe.x,(vRuhe.y-1.700)*1.08)), q = vRuhe.y-1.735+vRuhe.x*vRuhe.x*4.5; vec3 h = vec3(0.387,0.262,0.162)*(1.0-0.55*(1.0-smoothstep(0.020,0.029,d)))*(1.0-0.22*exp(-pow((d-0.038)/0.004,2.0))); float br = exp(-pow(q/0.006,2.0))*(1.0-smoothstep(0.034,0.052,abs(vRuhe.x)))*(0.55+0.45*fn(vec3(vRuhe.x*260.0+q*500.0,vRuhe.y*90.0,3.0))); h = mix(h, uHaar*0.16, br); c = mix(c, h, max(augM(vRuhe), (1.0-smoothstep(0.066,0.074,abs(vRuhe.x)))*smoothstep(1.676,1.684,vRuhe.y)*(1.0-smoothstep(1.728,1.734,vRuhe.y))*smoothstep(0.03,0.045,vRuhe.z))); }
         float web = 0.9 + 0.2*fn(vRuhe*vec3(260.0,90.0,260.0));
         if (z==0) c = mix(c, c*uStoff*1.9, grau)*web; else if (z==5) c = mix(c, c*uZweit*1.9, grau)*web; else if (z==1) c *= uHaut; else if (z==2) c = c*uHaar*1.3;
         // Augen: die Quelltextur ist durchgehend gelb, darum nach Lage auf dem Auge (Kachel 1/8 des Atlas, Pupille in der Mitte); Irisfarbe je Person
-        if (z==4) { float d = length(fract(vUv*8.0)-0.496), t = fract(uSaat*0.731), w = atan(fract(vUv.y*8.0)-0.496, fract(vUv.x*8.0)-0.496); vec3 f = t<0.5 ? vec3(0.13,0.065,0.03) : t<0.78 ? vec3(0.12,0.16,0.19) : vec3(0.11,0.12,0.055); f *= 0.75+0.5*fn(vec3(w*9.0,d*30.0,uSaat)); f *= 1.0-0.6*smoothstep(0.085,0.115,d);
-          c = mix(f, vec3(0.42,0.38,0.34)*(1.0-0.5*smoothstep(0.16,0.42,d)), smoothstep(0.105,0.12,d)); c *= smoothstep(0.035,0.048,d); }
+        if (z==4) { vec2 e = vec2((abs(vRuhe.x)-(uTief>0.01?IRF.x:IRM.x))*sign(vRuhe.x), vRuhe.y-(uTief>0.01?IRF.y:IRM.y)) - uBlick; float d = length(e), t = fract(uSaat*0.731), w = atan(e.y, e.x), yy = vRuhe.y+uTief; vec3 f = t<0.5 ? vec3(0.13,0.065,0.03) : t<0.78 ? vec3(0.12,0.16,0.19) : vec3(0.11,0.12,0.055); f *= 0.7+0.7*fn(vec3(w*9.0,d*420.0,uSaat))+0.5*smoothstep(0.0036,0.0022,d); f *= 1.0-0.7*smoothstep(0.0050,0.0063,d);
+          vec3 weiss = vec3(0.42,0.38,0.34)*(1.0-0.45*smoothstep(0.007,0.0135,d)); weiss = mix(weiss, weiss*vec3(1.05,0.62,0.55), smoothstep(0.55,0.8,fn(vRuhe*vec3(260.0,900.0,260.0)))*0.35*smoothstep(0.008,0.012,d));
+          c = mix(f, weiss, smoothstep(0.0058,0.0067,d)); c *= smoothstep(0.0019,0.0026,d);
+          float ob = mix(1.7075, 1.6905, uMimik.x)-0.10*e.x*e.x*30.0, un = mix(1.6885, 1.6915, uMimik.x*0.6+max(uMimik.w,0.0)*0.4); c *= 0.42+0.58*smoothstep(0.0,0.0055,ob-yy); // Lidschatten auf dem Auge
+          float zu = max(smoothstep(-0.0004,0.0004,yy-ob), 1.0-smoothstep(-0.0004,0.0004,yy-un)); fLid = zu; c = mix(c, vec3(0.200,0.117,0.083)*uHaut*(0.92-0.25*exp(-pow((yy-ob-0.004)/0.0012,2.0))), zu); c *= 1.0-0.85*exp(-pow((yy-ob)/0.0007,2.0)); }
         // Haut: ungleichmaessige Durchblutung, Wetter; Haar: Straehnen mit dunklem Grund
-        if (z==1) { float a = fn(vRuhe*38.0+uSaat), b = fn(vRuhe*140.0+uSaat); c *= mix(vec3(1.0), vec3(1.05,0.84,0.78), smoothstep(0.45,0.85,a)*0.55); c *= 0.88+0.2*b; float y = vRuhe.y+uTief; if (y>1.53) { if (uTief<0.01) { float st = (1.0-smoothstep(1.592,1.628,y+abs(vRuhe.x)*-0.35))*smoothstep(0.0,0.03,vRuhe.z)*fract(uSaat*3.17); c = mix(c, c*(0.42+uHaar*0.6), st*(0.35+0.4*b)); } float al = fract(uSaat*1.93); c *= 1.0-0.32*al*exp(-pow((y-1.650)/0.007,2.0))*smoothstep(0.05,0.08,vRuhe.z); if (uKopfB.w>0.5) { vec2 p = vec2(vRuhe.x*(uKopfB.w>1.5?-1.0:1.0)-0.038, y-1.625); float n = abs(p.x*0.86+p.y*0.5+sin(p.y*190.0)*0.0012), l = smoothstep(0.034,0.024,abs(p.y)); c = mix(c, c*vec3(1.05,0.60,0.54), (1.0-smoothstep(0.0012,0.0034,n))*l*smoothstep(0.03,0.06,vRuhe.z)*0.85); } } }
+        if (z==1) { float a = fn(vRuhe*38.0+uSaat), b = fn(vRuhe*140.0+uSaat); c *= mix(vec3(1.0), vec3(1.05,0.84,0.78), smoothstep(0.45,0.85,a)*0.55); c *= 0.88+0.2*b; float y = vRuhe.y+uTief; if (y>1.555) { float M = uTief>0.01 ? 1.6277 : 1.6235, lx = abs(vRuhe.x)/0.0255, lippe = (1.0-smoothstep(0.75,1.0,lx))*smoothstep(M-0.0125+0.007*lx*lx,M-0.0095+0.007*lx*lx,y)*(1.0-smoothstep(M+0.0075-0.005*lx*lx,M+0.0095-0.005*lx*lx,y))*smoothstep(0.066,0.074,vRuhe.z); fLippe = lippe; c = mix(c, c*vec3(1.02,0.66,0.62), lippe*0.65); c *= 1.0-0.9*uMimik.y*(1.0-smoothstep(0.016,0.022,abs(vRuhe.x)))*(1.0-smoothstep(0.076,0.085,vRuhe.z))*(1.0-smoothstep(0.004,0.007,abs(y-M)))*smoothstep(0.06,0.066,vRuhe.z); if (uTief<0.01) { float st = (1.0-smoothstep(1.622,1.656,y+abs(vRuhe.x)*-0.35))*smoothstep(0.0,0.03,vRuhe.z)*(1.0-lippe)*fract(uSaat*3.17); c = mix(c, c*(0.42+uHaar*0.6), st*(0.35+0.4*b)); } float al = fract(uSaat*1.93); c *= 1.0-0.32*al*exp(-pow((y-1.682)/0.007,2.0))*smoothstep(0.05,0.08,vRuhe.z); if (uKopfB.w>0.5) { vec2 p = vec2(vRuhe.x*(uKopfB.w>1.5?-1.0:1.0)-0.038, y-1.652); float n = abs(p.x*0.86+p.y*0.5+sin(p.y*190.0)*0.0012), l = smoothstep(0.034,0.024,abs(p.y)); c = mix(c, c*vec3(1.05,0.60,0.54), (1.0-smoothstep(0.0012,0.0034,n))*l*smoothstep(0.03,0.06,vRuhe.z)*0.85); } } }
         if (z==2) { float st = fn(vRuhe*vec3(520.0,46.0,520.0)+uSaat), gr = fn(vRuhe*vec3(130.0,14.0,130.0)); c *= 0.42+0.75*st*(0.55+0.7*gr); }
         if (z==3) { fStahl = 1.0; c = uStahl*(0.72+0.38*fn(vRuhe*vec3(40.0,8.0,40.0)+uSaat)) * mix(vec3(1.0), vec3(0.55,0.36,0.24), smoothstep(0.62,0.85,fN)*0.8); }
         if (uEisen>0.5) { fStahl = 1.0; c = mix(uStoff*(0.55+0.5*fn(vRuhe*30.0)), vec3(0.30,0.15,0.08), smoothstep(0.55,0.8,fN)*0.7); }
         float dreck = uDreck*(0.35*smoothstep(0.35,0.8,fN) + 0.9*smoothstep(0.75,0.05,vRuhe.y+0.25*fN)); if (z!=4) c = mix(c, c*vec3(0.42,0.34,0.27), clamp(dreck,0.0,0.9));
         fBlut = z==4 ? 0.0 : smoothstep(1.02-uBlut*0.62, 1.12-uBlut*0.62, fn(vRuhe*7.0+uSaat*3.0)*0.7+fn(vRuhe*23.0+uSaat)*0.4); c = mix(c, vec3(0.05,0.003,0.002), fBlut*0.9);
         diffuseColor.rgb = c;`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, 0.44+0.3*fN, fStahl); if (vZone>0.5&&vZone<1.5) roughnessFactor = 0.52+0.25*fN; else if (vZone>3.5&&vZone<4.5) roughnessFactor = 0.22; roughnessFactor = mix(roughnessFactor, 0.28, fBlut);')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, 0.44+0.3*fN, fStahl); if (vZone>0.5&&vZone<1.5) { float ty = vRuhe.y+uTief, tz = ty>1.6 ? exp(-pow(vRuhe.x/0.024,2.0))*smoothstep(0.07,0.09,vRuhe.z) : 0.0; roughnessFactor = 0.56+0.22*fN-0.12*tz-0.16*fLippe; } else if (vZone>3.5&&vZone<4.5) roughnessFactor = mix(0.07,0.5,fLid); roughnessFactor = mix(roughnessFactor, 0.28, fBlut);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = fStahl*(1.0-fBlut)*0.82;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         { vec3 rx=dFdx(vRuhe), ry=dFdy(vRuhe); float fern = 1.0-smoothstep(0.0015,0.006,length(rx)+length(ry)); if (fern>0.0) { float hh = relief(vRuhe,vZone); vec3 dpx=dFdx(-vViewPosition), dpy=dFdy(-vViewPosition); vec3 r1=cross(dpy,normal), r2=cross(normal,dpx); float dt=dot(dpx,r1); vec3 gr=sign(dt)*((relief(vRuhe+rx,vZone)-hh)*r1+(relief(vRuhe+ry,vZone)-hh)*r2); normal = normalize(abs(dt)*normal-gr*(z1(vZone))*fern); } }`)
-      .replace('void main() {', 'float relief(vec3 p, float z){ return z>1.5&&z<2.5 ? fn(p*vec3(420.0,40.0,420.0))*0.0035 : fn(p*vec3(70.0,55.0,70.0))*0.0022 + fn(p*230.0)*0.0007; }\nfloat z1(float z){ return z>0.5&&z<2.5 ? 0.35 : z>3.5&&z<4.5 ? 0.0 : 1.0; }\nvoid main() {');
+      .replace('void main() {', 'float falten(vec3 p){ float y = p.y+uTief, ax = abs(p.x), v = smoothstep(0.055,0.075,p.z), s = 0.0; float wx = y+0.0012*sin(p.x*110.0+uSaat); s -= exp(-pow((wx-1.735)/0.0013,2.0))+exp(-pow((wx-1.746)/0.0013,2.0))+0.7*exp(-pow((wx-1.757)/0.0013,2.0))*(1.0-smoothstep(0.02,0.045,ax)); s *= 1.0-smoothstep(0.030,0.050,ax); s -= 1.3*exp(-pow((ax-0.0065)/0.0011,2.0))*exp(-pow((y-1.718)/0.009,2.0))*(0.6+max(-uMimik.z,0.0)); float n = ax-(0.0205+(1.660-y)*0.42); s -= 1.6*exp(-pow(n/0.0019,2.0))*smoothstep(1.628,1.638,y)*(1.0-smoothstep(1.655,1.664,y))*(0.7+max(uMimik.w,0.0)); float kr = atan(y-1.699,ax-0.050)*3.4; s -= 0.8*exp(-pow((fract(kr)-0.5)/0.11,2.0))*smoothstep(0.050,0.054,ax)*(1.0-smoothstep(0.058,0.066,ax))*(1.0-smoothstep(0.010,0.016,abs(y-1.699))); return s*v*0.0008*(0.12+0.9*uAlter); }\nfloat relief(vec3 p, float z){ return z>0.5&&z<1.5&&p.y+uTief>1.58 ? falten(p)*2.6 + fn(p*vec3(520.0))*0.00030 + fn(p*1100.0)*0.00016 + fn(p*90.0)*0.0005 : z>1.5&&z<2.5 ? fn(p*vec3(420.0,40.0,420.0))*0.0035 : fn(p*vec3(70.0,55.0,70.0))*0.0022 + fn(p*230.0)*0.0007; }\nfloat z1(float z){ return z>0.5&&z<2.5 ? 0.35 : z>3.5&&z<4.5 ? 0.0 : 1.0; }\nvoid main() {');
   };
-  m.customProgramCacheKey = () => 'figur5';
+  m.customProgramCacheKey = () => 'figur6';
   return m;
 }
 
@@ -153,14 +165,23 @@ function paar(name) {
   const dop = (a, f, C) => { const o = new C(a.length * 2); o.set(a); o.set(a.map(f), a.length); return o; }, um = (I) => { const o = new Uint16Array(I.length * 2); o.set(I); for (let i = 0; i < I.length; i += 3) { o[I.length + i] = I[i] + t.n; o[I.length + i + 1] = I[i + 2] + t.n; o[I.length + i + 2] = I[i + 1] + t.n; } return o; };
   return (FIG.teile[k] = { n: t.n * 2, pos: dop(t.pos, (v, i) => (i % 3 ? v : -v), Float32Array), nor: dop(t.nor, (v, i) => (i % 3 ? v : -v), Int8Array), uv: dop(t.uv, (v) => v, Uint16Array), j: dop(t.j, (v) => tausch[v], Uint8Array), w: dop(t.w, (v) => v, Uint8Array), z: dop(t.z, (v) => v, Uint8Array), idx: um(t.idx), fern: um(t.fern) });
 }
+/** Kiefergewicht je Punkt fuer die Mundbewegung. Ober- und Unterlippe liegen aufeinander: getrennt nach der Seite ihrer Flaechen */
+function kiefer(name, t) {
+  const K = t.kiefer = new Uint8Array(t.n); if (!/kopf|bart/.test(name)) return K; const tief = name[0] === 'f' ? 0.043 : 0, M = tief ? 1.6277 : 1.6235, bart = /bart/.test(name), S = new Float32Array(t.n), Zl = new Uint8Array(t.n), gl = (v, a, b) => { const q = Math.max(0, Math.min(1, (v - a) / (b - a))); return q * q * (3 - 2 * q); };
+  for (let i = 0; i < t.idx.length; i += 3) { const a = t.idx[i], b = t.idx[i + 1], c = t.idx[i + 2], m = (t.pos[a * 3 + 1] + t.pos[b * 3 + 1] + t.pos[c * 3 + 1]) / 3; for (const v of [a, b, c]) { S[v] += m - t.pos[v * 3 + 1]; Zl[v]++; } }
+  for (let v = 0; v < t.n; v++) { const x = Math.abs(t.pos[v * 3]), y = t.pos[v * 3 + 1] + tief, z = t.pos[v * 3 + 2]; if (y > M + 0.004 || y < 1.54 || z < -0.01) continue; let u;
+    if (bart) u = gl(M + 0.002 - y, 0, 0.007); else u = z > 0.072 && Math.abs(y - M) < 0.0016 ? (S[v] < 0 ? 1 : 0) : y < M ? 1 : 0; if (!u) continue;
+    const ecke = 1 - gl(x, 0.012, 0.028), w = ecke + (1 - ecke) * gl(M - y, 0, 0.02); K[v] = 255 * u * w * (1 - gl(x, 0.045, 0.08)) * gl(z, 0, 0.055) * gl(y, 1.548, 1.592); }
+  return K;
+}
 export function geometry(teile, fern) {
   const key = teile.join('+') + (fern ? '!' : ''); if (geoCache.has(key)) return geoCache.get(key);
   const L = teile.map((t) => (/schulter/.test(t) ? paar(t) : FIG.teile[t])).filter(Boolean), n = L.reduce((s, t) => s + t.n, 0), ni = L.reduce((s, t) => s + (fern ? t.fern : t.idx).length, 0);
-  const A = { pos: new Float32Array(n * 3), nor: new Int8Array(n * 3), uv: new Uint16Array(n * 2), j: new Uint8Array(n * 4), w: new Uint8Array(n * 4), z: new Uint8Array(n) }, idx = new Uint16Array(ni);
+  const A = { pos: new Float32Array(n * 3), nor: new Int8Array(n * 3), uv: new Uint16Array(n * 2), j: new Uint8Array(n * 4), w: new Uint8Array(n * 4), z: new Uint8Array(n), k: new Uint8Array(n) }, idx = new Uint16Array(ni);
   let v = 0, i = 0;
-  L.forEach((t, k) => { A.pos.set(t.pos, v * 3); A.nor.set(t.nor, v * 3); A.uv.set(t.uv, v * 2); A.j.set(t.j, v * 4); A.w.set(t.w, v * 4); A.z.set(/kapuze|schulter/.test(teile[k]) ? t.z.map((x) => x || (/schulter/.test(teile[k]) && teile.some((q) => /brust/.test(q)) ? 3 : 5)) : t.z, v); const I = fern ? t.fern : t.idx; for (let q = 0; q < I.length; q++) idx[i++] = I[q] + v; v += t.n; });
+  L.forEach((t, k) => { A.k.set(t.kiefer || kiefer(teile[k], t), v); A.pos.set(t.pos, v * 3); A.nor.set(t.nor, v * 3); A.uv.set(t.uv, v * 2); A.j.set(t.j, v * 4); A.w.set(t.w, v * 4); A.z.set(/kapuze|schulter/.test(teile[k]) ? t.z.map((x) => x || (/schulter/.test(teile[k]) && teile.some((q) => /brust/.test(q)) ? 3 : 5)) : t.z, v); const I = fern ? t.fern : t.idx; for (let q = 0; q < I.length; q++) idx[i++] = I[q] + v; v += t.n; });
   const g = new THREE.BufferGeometry(), at = (name, a, s, norm) => g.setAttribute(name, new THREE.BufferAttribute(a, s, norm));
-  at('position', A.pos, 3); at('normal', A.nor, 3, true); at('uv', A.uv, 2, true); at('skinIndex', A.j, 4); at('skinWeight', A.w, 4, true); at('zone', A.z, 1); g.setIndex(new THREE.BufferAttribute(idx, 1));
+  at('position', A.pos, 3); at('normal', A.nor, 3, true); at('uv', A.uv, 2, true); at('skinIndex', A.j, 4); at('skinWeight', A.w, 4, true); at('zone', A.z, 1); at('kiefer', A.k, 1, true); g.setIndex(new THREE.BufferAttribute(idx, 1));
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.6); geoCache.set(key, g); return g;
 }
 const clipCache = {}, UNTEN = /^(root|pelvis|thigh|calf|foot|ball)/;
@@ -234,12 +255,13 @@ export function play(h, name, { fade = 0.18, once = false, dauer = 0, t = 0, neu
 }
 export function setBlut(h, v) { if (h.mat) h.mat.userData.u.uBlut.value = v; }
 /** Entfernung zur Kamera: Detailstufe, Schatten, Animationstakt */
-export function setNaehe(h, d) { const f = d > 26; if (h.isFern !== f) { h.isFern = f; h.body.geometry = f ? h.fern : h.nah; if (!h.wurf) { h.wurf = []; h.group.traverse((o) => { if (o.isMesh && o !== h.body && o.castShadow) h.wurf.push(o); }); } for (const o of h.wurf) o.castShadow = !f; } /* Kleinteile werfen nur nah Schatten */ h.takt = d > 90 ? 0.12 : d > 45 ? 0.06 : 0; h.body.castShadow = d < 60; if (h.scheide) h.scheide.visible = !f; }
+export function setNaehe(h, d) { h.weit = d; const f = d > 26; if (h.isFern !== f) { h.isFern = f; h.body.geometry = f ? h.fern : h.nah; if (!h.wurf) { h.wurf = []; h.group.traverse((o) => { if (o.isMesh && o !== h.body && o.castShadow) h.wurf.push(o); }); } for (const o of h.wurf) o.castShadow = !f; } /* Kleinteile werfen nur nah Schatten */ h.takt = d > 90 ? 0.12 : d > 45 ? 0.06 : 0; h.body.castShadow = d < 60; if (h.scheide) h.scheide.visible = !f; }
 export function tick(h, dt) {
   h.acc += dt; if (h.acc < (h.takt || 0)) return; const d = h.acc; h.acc = 0;
   // Der Mischer schreibt nur geaenderte Werte: vor ihm die unveraenderte Haltung zuruecklegen
   if (h.roh) for (let i = 0; i < h.kette.length; i++) h.kette[i].quaternion.copy(h.roh[i]);
-  h.mixer.update(d); if (!h.isFern) haltung(h, d); else if (h.roh) h.roh = null;
+  if (h.beinRoh) { for (let i = 0; i < 6; i++) h.bein[i].quaternion.copy(h.beinQ[i]); h.kette[0].position.copy(h.beckenP); h.beinRoh = false; }
+  h.mixer.update(d); if (!h.isFern) { haltung(h, d); fuesse(h, d); if (!(h.weit > 14)) miene(h, d); } else if (h.roh) { h.roh = null; h.beinRoh = false; }
   const u = h.lay.u, a = u.cur && u.acts[u.cur], g = u.cur && GANG[u.cur];
   if (g !== undefined && a) { const x = Math.floor((a.time / a.getClip().duration - g) * 2 + 2); if (h.tr !== undefined && x !== h.tr) h.tritte = (h.tritte || 0) + 1; h.tr = x; } else h.tr = undefined;
 }
@@ -259,6 +281,58 @@ function haltung(h, dt) {
     if (i === 0) hE.set(nx * 0.5, -hu + dr * 0.35, nz * 0.6); else if (i < 4) hE.set(nx * 0.17 + (be + sx) / 3, (hu * 0.9 + dr * 0.8) / 3, nz * 0.13 + sz / 3); else if (i === 4) hE.set(by * 0.4 - (be + nx) * 0.3 + sx * 0.4, bx * 0.4 - dr * 0.4, 0); else hE.set(by * 0.6 - (be + nx) * 0.35 + sx * 0.5, bx * 0.6 - dr * 0.4, -nz * 0.5);
     if (Math.abs(hE.x) + Math.abs(hE.y) + Math.abs(hE.z) > 1e-4) { hR.setFromEuler(hE); hI.copy(hP).invert(); b.quaternion.premultiply(hP).premultiply(hR).premultiply(hI); }
     hP.multiply(b.quaternion);
+  }
+}
+/** Mimik: Lidschlag, Blicksprung, Sprechen, Zorn und Schmerz. Eingaben setzt bewege(): zRede, zWut, zAuf (Mund), zFroh, zTot */
+function miene(h, dt) {
+  const u = h.mat && h.mat.userData.u; if (!u || !u.uMimik || h.eisen) return; const M = u.uMimik.value, B = u.uBlick.value, k = (r) => Math.min(1, dt * r);
+  const m = h.miene || (h.miene = { uhr: h.group.id * 1.37, lid: 1 + (h.group.id % 7) * 0.5, zu: 0, spr: 0, bx: 0, by: 0, weh: 0 }); m.uhr += dt; const t = m.uhr;
+  if (h.zTot) { M.x += (0.72 - M.x) * k(3); M.y += (0.45 - M.y) * k(3); M.z += (0.2 - M.z) * k(3); M.w += (-0.2 - M.w) * k(3); return; }
+  m.weh = Math.max(0, m.weh - dt * 2.2); if (h.zSchmerz) { m.weh = 1; h.zSchmerz = false; }
+  m.lid -= dt; if (m.lid < 0) { m.zu = 1; m.lid = Math.random() < 0.15 ? 0.25 : 1.8 + Math.random() * 4.2; }
+  m.zu = Math.max(0, m.zu - dt / 0.17); const schlag = m.zu > 0.55 ? (1 - m.zu) / 0.45 : m.zu / 0.55, wut = h.zWut ? 1 : 0;
+  M.x += (Math.max(schlag, m.weh * 0.75, wut * 0.22, h.zSchlaf ? 1 : 0.04) - M.x) * k(schlag > 0 ? 60 : 14);
+  // Silben: zwei Schwingungen, dazwischen Atempausen
+  if (h.zRede && !m.r0) m.uhr = 0; m.r0 = h.zRede; const satz = h.zRede && Math.sin(t * 1.15) > -0.72 ? 1 : 0; m.spr += (satz - m.spr) * k(9); const silbe = Math.abs(Math.sin(t * 8.3 + Math.sin(t * 3.1) * 1.4)) * (0.62 + 0.33 * Math.sin(t * 5.3 + 1));
+  M.y += (Math.max(m.spr * Math.max(0.04, silbe), h.zAuf || 0, m.weh * 0.7) - M.y) * k(22);
+  M.z += ((m.weh > 0.1 || wut ? -0.9 : m.spr * (0.35 + 0.5 * Math.sin(t * 1.9)) + (h.form === 'f' ? 0.35 : 0.1)) - M.z) * k(7);
+  M.w += ((m.weh > 0.1 ? -0.7 : wut ? -0.35 : (h.zFroh || 0) + m.spr * 0.15) - M.w) * k(5);
+  // Augen eilen dem Kopf voraus und springen in kleinen Rucken
+  m.sak = (m.sak || 0) - dt; if (m.sak < 0) { m.sak = 0.5 + Math.random() * 2.2; const w = h.zRede || h.zBlickX ? 0.0007 : 0.0022; m.bx = (Math.random() - 0.5) * 2 * w; m.by = (Math.random() - 0.5) * w; }
+  const vor = Math.max(-0.0036, Math.min(0.0036, ((h.zBlickX || 0) - (h.blickX || 0)) * 0.006 + (h.zBlickX || 0) * 0.0012)); B.x += (vor + m.bx - B.x) * k(26); B.y += (m.by - (h.zBlickY || 0) * 0.002 - B.y) * k(26);
+}
+// ---------------------------------------------------------------- Fuesse auf dem Gelaende
+const BEIN = ['thigh_l', 'calf_l', 'foot_l', 'thigh_r', 'calf_r', 'foot_r'], bQ = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()], bV = Array.from({ length: 8 }, () => new THREE.Vector3()), bT = new THREE.Quaternion(), bN = new THREE.Vector3(), HOCH = new THREE.Vector3(0, 1, 0);
+/** Gewichtsverlagerung, Federn beim Aufkommen und Fuesse auf der Bodenhoehe unter ihnen (Zweiknochen-Loesung im Koerperrahmen) */
+function fuesse(h, dt) {
+  const boden = FIG.boden; if (!boden || h.weit > 22) return; if (!h.bein) { h.bein = BEIN.map((n) => h.body.skeleton.bones[FIG.names.indexOf(n)]); h.beinQ = BEIN.map(() => new THREE.Quaternion()); h.beckenP = new THREE.Vector3(); h.fussH = [0, 0]; }
+  const g = h.group, k = (r) => Math.min(1, dt * r); h.fussK = (h.fussK || 0) + ((h.zFuss ? 1 : 0) - (h.fussK || 0)) * k(9); h.feder = Math.max(0, (h.feder || 0) - dt * 3.2);
+  if (h.fussK < 0.02) return; const auf = h.fussK, x0 = g.position.x, z0 = g.position.z, y0 = g.position.y, c = Math.cos(g.rotation.y), s = Math.sin(g.rotation.y), sk = h.scale || 1, frei = Math.abs(y0 - boden(x0, -z0)) < 0.12;
+  const root = h.kette[0].parent, P = bV[0].copy(h.kette[0].position), Q = bQ[0].copy(root.quaternion); P.applyQuaternion(Q).add(root.position); const pq = bQ[1].copy(Q).multiply(h.kette[0].quaternion);
+  h.beckenP.copy(h.kette[0].position); for (let i = 0; i < 6; i++) h.beinQ[i].copy(h.bein[i].quaternion); h.beinRoh = true;
+  // Ruhe: Gewicht wandert langsam von einem Bein aufs andere
+  const ruhig = !h.gang && !h.zWut ? 1 : 0; h.ruhe = (h.ruhe || 0) + (ruhig - (h.ruhe || 0)) * k(2.5); const wieg = Math.sin((h.uhrS || 0) * 0.43 + g.id * 1.9), seit = Math.tanh(wieg * 2.2) * 0.022 * h.ruhe;
+  h.federG = (h.federG || 0) + (h.feder - (h.federG || 0)) * k(20); let tief = -h.federG * h.federG * 0.24 - Math.abs(seit) * 0.25;
+  for (let i = 0; i < 2; i++) { // Bodenhoehe unter jedem Fuss
+    const T = h.bein[i * 3], W = h.bein[i * 3 + 1], F = h.bein[i * 3 + 2], f = bV[1 + i]; f.copy(F.position).applyQuaternion(W.quaternion).add(W.position).applyQuaternion(T.quaternion).add(T.position).applyQuaternion(pq).add(P);
+    const wx = x0 + (f.x * c + f.z * s) * sk, wz = z0 + (-f.x * s + f.z * c) * sk, d = frei ? Math.max(-0.42, Math.min(0.42, (boden(wx, -wz) - y0) / sk)) : 0; h.fussH[i] += (d - h.fussH[i]) * k(h.gang > 1 ? 24 : 14);
+  }
+  { const n = Math.min(bV[1].y, bV[2].y), w = h.gang > 1 ? Math.max(0, n - 0.15) * 0.7 : 0; h.flug = (h.flug || 0) + (w - (h.flug || 0)) * k(30); } // Flugphase beim Laufen verkuerzen: sonst schwebt der Schritt
+  tief += Math.min(h.fussH[0], h.fussH[1], 0) + Math.max(0, Math.min(h.fussH[0], h.fussH[1])); tief -= h.flug; tief *= auf; const quer = seit * auf;
+  bV[3].set(quer, tief, 0).applyQuaternion(bT.copy(Q).invert()); h.kette[0].position.add(bV[3]); P.x += quer; P.y += tief;
+  if (frei) { const e = 0.3, hx = (boden(x0 + e, -z0) - boden(x0 - e, -z0)) / (2 * e), hz = (boden(x0, -z0 - e) - boden(x0, -z0 + e)) / (2 * e); bN.set(-(hx * c - hz * s), 1, -(hx * s + hz * c)); const q = Math.hypot(bN.x, bN.z); if (q > 0.8) { bN.x *= 0.8 / q; bN.z *= 0.8 / q; } bN.normalize(); } else bN.copy(HOCH);
+  bT.setFromUnitVectors(HOCH, bN); h.fussN = (h.fussN || new THREE.Quaternion()).slerp(bT, k(8));
+  for (let i = 0; i < 2; i++) {
+    const T = h.bein[i * 3], W = h.bein[i * 3 + 1], F = h.bein[i * 3 + 2], ziel = bV[1 + i], H = bV[3].copy(T.position).applyQuaternion(pq).add(P), tq = bQ[2].copy(pq).multiply(T.quaternion), K = bV[4].copy(W.position).applyQuaternion(tq).add(H), wq = bQ[3].copy(tq).multiply(W.quaternion), A = bV[5].copy(F.position).applyQuaternion(wq).add(K);
+    const fq = h.fussQ || (h.fussQ = new THREE.Quaternion()); fq.copy(wq).multiply(F.quaternion); /* Ausrichtung des Fusses bleibt */ const hub = Math.max(0, 1 - Math.max(0, ziel.y - 0.13) * 5); ziel.y += (h.fussH[i] - h.flug) * auf;
+    const a = K.distanceTo(H), b = A.distanceTo(K), d = Math.min((a + b) * 0.9985, Math.max(0.3, ziel.distanceTo(H))), d0 = A.distanceTo(H); if (Math.abs(d - d0) < 1e-4 && ziel.distanceToSquared(A) < 1e-7 && hub < 0.01) continue;
+    // Knie: Winkel auf den neuen Abstand bringen, Achse aus der vorhandenen Beugung
+    const u = bV[6].copy(H).sub(K), v = bV[7].copy(A).sub(K), w0 = Math.acos(Math.max(-1, Math.min(1, u.dot(v) / (a * b)))), w1 = Math.acos(Math.max(-1, Math.min(1, (a * a + b * b - d * d) / (2 * a * b)))); u.cross(v); if (u.lengthSq() < 1e-6) u.set(-1, 0, 0); u.normalize();
+    bT.setFromAxisAngle(u, w1 - w0); wq.premultiply(bT); A.sub(K).applyQuaternion(bT).add(K);
+    // Oberschenkel: Knoechel auf das Ziel richten
+    u.copy(A).sub(H).normalize(); v.copy(ziel).sub(H).normalize(); bT.setFromUnitVectors(u, v); tq.premultiply(bT); wq.premultiply(bT);
+    fq.premultiply(bT.identity().slerp(h.fussN, hub * auf)); // Sohle folgt der Neigung, solange der Fuss am Boden ist
+    T.quaternion.copy(bT.copy(pq).invert()).multiply(tq); W.quaternion.copy(bT.copy(tq).invert()).multiply(wq); F.quaternion.copy(bT.copy(wq).invert()).multiply(fq);
   }
 }
 export function disposeFigure(h) { h.mixer.stopAllAction(); h.mixer.uncacheRoot(h.body); h.body.skeleton.dispose(); h.mat.dispose(); }

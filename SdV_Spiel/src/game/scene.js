@@ -8,7 +8,7 @@ import { wegrand } from './wegrand.js';
 import { hallen } from './hallen.js';
 import { pbr, setFor } from './material.js';
 import { Satz, Einrichtung, hausDeko, zinnen, marktstand, zelt, FENSTER, FENSTER_INNEN, wehr, ruinenwand, kessel, amboss, esse, zelle, grabstein, fels } from './bau.js';
-import { hoehenfeld, gelaende, weg, wegMaterial, wasser, tanne, tannenkarten, kahl, nadelMaterial, rindenMaterial, grasMaterial, grasBueschel, laub, laubMaterial, krautMaterial, krautKarten, acker } from './natur.js';
+import { hoehenfeld, gelaende, weg, wegfleck, wegMaterial, wasser, tanne, tannenkarten, kahl, nadelMaterial, rindenMaterial, grasMaterial, grasBueschel, laub, laubMaterial, krautMaterial, krautKarten, acker } from './natur.js';
 import { Stadt, schiff } from './stadt.js';
 import { gruende, hausKoerper, trittHoehe } from './wohnung.js';
 import { MASSE, moebliere } from './moebel.js';
@@ -18,7 +18,7 @@ export class Terrain {
   constructor(D) {
     this.D = D;
     this.coast = D.world.coast_polygon;
-    this.F = hoehenfeld(D, (x, y) => this.inside(x, y));
+    this.damm = null; this.F = hoehenfeld(D, (x, y) => this.inside(x, y)); this.damm = this.F.damm;
   }
   inside(x, y) {
     let c = false;
@@ -26,9 +26,11 @@ export class Terrain {
     for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
       if ((p[i][1] > y) !== (p[j][1] > y) && x < (p[j][0] - p[i][0]) * (y - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) c = !c;
     }
+    if (!c && this.damm) for (const d of this.damm) if (Math.abs(d[0] - x) < 11 && Math.abs(d[1] - y) < 11) return true; // Strassendamm ueber die Bucht
     return c;
   }
   height(x, y) { return this.F.at(x, y); }
+  steil(x, y) { return this.F.steil(x, y); }
 }
 
 const mats = {};
@@ -62,6 +64,7 @@ export class WorldScene {
     const wm = { street: wegMaterial(true), path: wegMaterial(false) };
     const teile = { street: [], path: [] }; // alle Wege einer Art in einem Netz
     for (const e of D.edges) { if (e.type === 'tunnel') continue; const st = e.type === 'street'; teile[st ? 'street' : 'path'].push(weg(this.T, D.locationById.get(e.a), D.locationById.get(e.b), st, (x, y) => this.raeume.some((r) => x > r.minX - 0.6 && x < r.maxX + 0.6 && y > r.minY - 0.6 && y < r.maxY + 0.6))); }
+    for (const l of D.locations) if (/wild|road|farm/.test(l.type) && D.edges.some((e) => e.type !== 'tunnel' && e.type !== 'street' && (e.a === l.id || e.b === l.id))) teile.path.push(wegfleck(this.T, l.x_m, l.y_m, 5.5));
     for (const k of ['street', 'path']) {
       const g = new THREE.BufferGeometry(), T = teile[k]; if (!T.length) continue;
       for (const n of ['position', 'normal', 'uv', 'color']) { const w = T[0].attributes[n].itemSize, a = new Float32Array(T.reduce((s, t) => s + t.attributes[n].array.length, 0)); let o = 0; for (const t of T) { a.set(t.attributes[n].array, o); o += t.attributes[n].array.length; } g.setAttribute(n, new THREE.BufferAttribute(a, w)); }
@@ -192,7 +195,7 @@ export class WorldScene {
       kachel.set(k, q); return q;
     };
     this.grasOrt = (x, y) => {
-      const q = nahe(x, y); if (!this.T.inside(x, y) || inC(x, y)) return false;
+      const q = nahe(x, y); if (!this.T.inside(x, y) || inC(x, y) || this.T.height(x, y) < 3.4 || this.T.steil(x, y) > 0.7) return false;
       for (const f of q.f) if (Math.abs(f[0] - x) < f[2] && Math.abs(f[1] - y) < f[3]) return false;
       for (const l of q.l) if (Math.hypot(l.x_m - x, l.y_m - y) < 50 + 7 * Math.sin(x * 0.13 + y * 0.09)) return false;
       if (q.w.length) { const rand = 3.4 + 0.75 * (Math.sin(x * 0.9 + y * 0.4) + Math.sin(y * 1.3 - x * 0.6)); for (const [ax, ay, dx, dy, n] of q.w) { const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / n)); if (Math.hypot(x - ax - t * dx, y - ay - t * dy) < rand) return false; } }
@@ -210,8 +213,12 @@ export class WorldScene {
     }
     // Westwald: dichter Bestand um die Lichtung, eigener Zufall, damit die uebrige Welt gleich bleibt
     { let z = 90217; const Z = () => (z = (z * 16807) % 2147483647) / 2147483647; for (let i = 0, n = 0; i < 4000 && n < 900; i++) { const a = Z() * 6.283, d = 75 + Math.pow(Z(), 0.7) * 330, x = wood.x_m + Math.sin(a) * d, y = wood.y_m + Math.cos(a) * d, k = 0.75 + Z() * 0.8, w = Z() * 6.28; if (this.wild(x, y, 4)) { n++; trees.push([x, y, k, w]); } } }
+    // Bergwald in Gruppen und Geroell unter den Waenden (eigene Zufallsfolge)
+    { let q = 5581; const Z = () => (q = (q * 16807) % 2147483647) / 2147483647, T = this.T;
+      for (let i = 0, n = 0; i < 9000 && n < 90; i++) { const cx = Z() * 8000, cy = Z() * 8000, h = T.inside(cx, cy) ? T.height(cx, cy) : 0, s = h > 130 ? T.steil(cx, cy) : 0; if (h > 400 || s < 0.12 || s > 0.6 || !this.wild(cx, cy, 25)) continue; n++; const m = 6 + Math.floor(Z() * 10), r = 14 + Z() * 30; for (let k = 0; k < m; k++) { const a = Z() * 6.283, d = Math.sqrt(Z()) * r, x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d; if (this.wild(x, y, 5)) trees.push([x, y, 0.6 + Z() * 0.75, Z() * 6]); } }
+      for (let i = 0, n = 0; i < 40000 && n < 420; i++) { const x = Z() * 8000, y = Z() * 8000; if (!T.inside(x, y) || T.height(x, y) < 90) continue; const s = T.steil(x, y); if (s < 0.45 || s > 1.1 || !this.wild(x, y, 4)) continue; n++; this.einrichtung.stell('felsen#' + (n % 6), x, T.height(x, y) - 0.25, -y, Z() * 6.28, 0.5 + Z() * Z() * 2.4); } }
     // Waldtannen und kahle Laubbaeume, je drei Formen
-    for (const t of trees) this.baeume.push([...t, R() < 0.16 ? 1 : 0]);
+    for (const t of trees) { const a = R() < 0.16 ? 1 : 0; if (this.T.steil(t[0], t[1]) < 0.8 && this.T.height(t[0], t[1]) > 3) this.baeume.push([...t, a]); } // keine Baeume in Felswaenden und am Strand
     const place = (o, [x, y, k, r]) => { o.position.copy(toV(x, y, this.T.height(x, y) - 0.1)); o.rotation.set(0, r, 0); o.scale.setScalar(k * 0.95); };
     this.baumfeld(place);
     for (const [x, y, k] of this.baeume) { const h = this.T.height(x, y); this.colliders.push({ minX: x - 0.28 * k, maxX: x + 0.28 * k, minY: y - 0.28 * k, maxY: y + 0.28 * k, bottom: h, top: h + 4 }); }

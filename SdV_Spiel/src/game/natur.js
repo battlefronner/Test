@@ -11,44 +11,67 @@ const vnoise = (() => { const h = (i, j) => { const s = Math.sin(i * 127.1 + j *
 
 /** Hoehenfeld: Ortshoehen (Inverse Distanz) plus Huegel, die an Orten, Wegen und in der Stadt auslaufen */
 export function hoehenfeld(D, inside) {
-  const pts = D.locations.filter((l) => l.type !== 'interior').map((l) => [l.x_m, l.y_m, l.z_m]), C = D.world.city_polygon, L = (id) => D.locationById.get(id);
+  const pts = D.locations.filter((l) => l.type !== 'interior').map((l) => [l.x_m, l.y_m, l.z_m, /wild|road/.test(l.type) ? 130 : 0, l.type === 'wild' && l.z_m >= 150 ? 1 : 0]), C = D.world.city_polygon, L = (id) => D.locationById.get(id);
   const inC = (x, y) => { let c = false; for (let i = 0, j = C.length - 1; i < C.length; j = i++) if ((C[i][1] > y) !== (C[j][1] > y) && x < (C[j][0] - C[i][0]) * (y - C[i][1]) / (C[j][1] - C[i][1]) + C[i][0]) c = !c; return c; };
   const roads = D.edges.filter((e) => e.type !== 'tunnel').map((e) => [L(e.a), L(e.b)]).map(([a, b]) => [a.x_m, a.y_m, b.x_m - a.x_m, b.y_m - a.y_m]);
   // grob auf 50 m, dann bilinear
-  const M = N / 4, base = new Float32Array((M + 1) ** 2), mask = new Float32Array((M + 1) ** 2);
+  const M = N / 4, base = new Float32Array((M + 1) ** 2), mask = new Float32Array((M + 1) ** 2), berg = new Float32Array((M + 1) ** 2), sanft = new Float32Array((M + 1) ** 2), ufer = new Float32Array((M + 1) ** 2).fill(1), K = D.world.coast_polygon;
   for (let j = 0; j <= M; j++) for (let i = 0; i <= M; i++) {
-    const x = i * 50, y = j * 50; let num = 0, den = 0, near = 1e9;
-    for (const [px, py, pz] of pts) { const q = (px - x) ** 2 + (py - y) ** 2, d2 = q + 160000, w = 1 / (d2 * d2); num += w * pz; den += w; near = Math.min(near, Math.sqrt(q)); }
+    const x = i * 50, y = j * 50; let num = 0, den = 0, near = 1e9, hang = 0;
+    for (const [px, py, pz, frei, hoch] of pts) { const q = (px - x) ** 2 + (py - y) ** 2, d2 = q + 160000, w = 1 / (d2 * d2); num += w * pz; den += w; near = Math.min(near, Math.sqrt(q) + frei); if (hoch) hang = Math.max(hang, Math.exp(-q / 640000)); } // unbebaute Orte: Gelaende reicht naeher heran
     let rd = 1e9; for (const [ax, ay, dx, dy] of roads) { const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy))); rd = Math.min(rd, Math.hypot(x - ax - t * dx, y - ay - t * dy)); }
     base[j * (M + 1) + i] = num / den; const s = (v, a, b) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
     let stadt = inC(x, y) ? 0 : 1; if (stadt) for (const [ox, oy] of [[60, 0], [-60, 0], [0, 60], [0, -60]]) if (inC(x + ox, y + oy)) stadt = 0;
-    mask[j * (M + 1) + i] = s(near, 170, 420) * s(rd, 60, 260) * stadt;
+    const q = j * (M + 1) + i; mask[q] = s(near, 170, 420) * s(rd, 60, 260) * stadt;
+    // Gebirge waechst mit der Landeshoehe aus den Daten; Wege laufen als Taeler hindurch, auch dort bleibt der Boden leicht bewegt
+    berg[q] = s(near, 190, 520) * s(rd, 45, 330) * stadt * Math.max(200 * s(base[q], 55, 310), 185 * hang); sanft[q] = s(near, 150, 260) * stadt;
+    let dk = 1e9; for (let a = 0, b = K.length - 1; a < K.length; b = a++) { const [ax, ay] = K[b], dx = K[a][0] - ax, dy = K[a][1] - ay, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy))); dk = Math.min(dk, Math.hypot(x - ax - t * dx, y - ay - t * dy)); }
+    ufer[q] = 1 - (1 - s(dk, 15, 150 + 260 * vnoise(x / 420, y / 420))) * mask[q]; // flache Straende wechseln mit Steilkueste
   }
   const bil = (F, x, y) => { const u = Math.min(M - 0.001, Math.max(0, x / 50)), v = Math.min(M - 0.001, Math.max(0, y / 50)), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * (M + 1) + i; return (F[k] * (1 - a) + F[k + 1] * a) * (1 - b) + (F[k + M + 1] * (1 - a) + F[k + M + 2] * a) * b; };
   // Bauplatz: um jeden Ort eben, damit Haeuser und Mauern nicht am Hang haengen
-  const platz = D.locations.filter((l) => l.type !== 'interior').map((l) => [l.x_m, l.y_m, bil(base, l.x_m, l.y_m) + Math.max(-11, Math.min(11, l.z_m - bil(base, l.x_m, l.y_m))), /village|farm|camp|hq/.test(l.type) || /barbaren|village/.test(l.id) ? 1 : 0]);
+  const platz = D.locations.filter((l) => l.type !== 'interior').map((l) => [l.x_m, l.y_m, bil(base, l.x_m, l.y_m) + Math.max(-11, Math.min(11, l.z_m - bil(base, l.x_m, l.y_m))), /village|farm|camp|hq/.test(l.type) || /barbaren|village/.test(l.id) ? 1 : 0, /wild|road/.test(l.type) ? 45 : 105]);
   const H = new Float32Array((N + 1) ** 2), W = new Float32Array((N + 1) ** 2);
   for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
     const x = i * G, y = j * G, m = bil(mask, x, y); let h = bil(base, x, y);
-    let gw = 0, sw = 0, sz = 0, dorf = 0; for (const [px, py, pz, dz] of platz) { const dx = px - x, dy = py - y; if (dx > 190 || dx < -190 || dy > 190 || dy < -190) continue; const d = Math.hypot(dx, dy); if (dz && d < 95) dorf = 0.5; const t = 1 - Math.max(0, Math.min(1, (d - 105) / 80)); if (t > 0) { const w = t * t * (3 - 2 * t); gw = Math.max(gw, w); sw += w; sz += w * pz; } }
+    let gw = 0, sw = 0, sz = 0, dorf = 0; for (const [px, py, pz, dz, eben] of platz) { const dx = px - x, dy = py - y; if (dx > 190 || dx < -190 || dy > 190 || dy < -190) continue; const d = Math.hypot(dx, dy); if (dz && d < 95) dorf = 0.5; const t = 1 - Math.max(0, Math.min(1, (d - eben) / 80)); if (t > 0) { const w = t * t * (3 - 2 * t); gw = Math.max(gw, w); sw += w; sz += w * pz; } }
     if (gw > 0) h += (sz / sw - h) * gw;
+    const sa = bil(sanft, x, y); if (sa > 0) h += sa * ((vnoise(x / 150 + 3, y / 150) - 0.5) * 9 + (vnoise(x / 52, y / 52 + 9) - 0.5) * 2.6);
+    const bg = bil(berg, x, y); if (bg > 0.5) { // Grate: gefaltetes Rauschen, Oberwellen nur auf den Graten, dazwischen Rinnen
+      const wx = x + (vnoise(x / 300, y / 300) - 0.5) * 150, wy = y + (vnoise(x / 300 + 40, y / 300) - 0.5) * 150, f = (k, o) => { const v = 1 - Math.abs(2 * vnoise(wx / k + o, wy / k - o) - 1); return v * v; }, g1 = f(430, 11), g2 = f(170, 5), g3 = f(64, 2); h += bg * (g1 * 0.72 + g2 * 0.26 * (0.35 + g1) + g3 * 0.085 * (0.3 + g2));
+      const st = Math.min(1, bg / 60) * Math.max(0, Math.min(1, (vnoise(x / 340 + 20, y / 340) - 0.42) * 5)); if (st > 0) { const S = 26, t = h / S, k = Math.floor(t), u = Math.max(0, Math.min(1, (t - k - 0.55) / 0.4)); h += ((k + u * u * (3 - 2 * u)) * S - h) * st * 0.8; } } // Felsstufen
     if (m > 0) h += m * (vnoise(x / 260, y / 260) * 34 + vnoise(x / 90 + 7, y / 90) * 11 + vnoise(x / 34, y / 34 + 3) * 2.4 - 9);
-    if (!inside(x, y)) h = Math.min(h, -4); else if (m > 0) h = Math.max(h, 1.2);
+    if (!inside(x, y)) h = Math.min(h, -4); else if (m > 0) { const u = bil(ufer, x, y); h = Math.max(1.2, 1.2 + (h - 1.2) * u); }
     H[j * (N + 1) + i] = h; W[j * (N + 1) + i] = inC(x, y) ? 1 : dorf;
   }
   // gleiche Dreiecksaufteilung wie das Netz, damit Fuesse und Boden uebereinstimmen
   const at = (x, y) => { const u = Math.min(N - 0.0001, Math.max(0, x / G)), v = Math.min(N - 0.0001, Math.max(0, y / G)), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * (N + 1) + i, h00 = H[k], h10 = H[k + 1], h01 = H[k + N + 1], h11 = H[k + N + 2]; return a + b <= 1 ? h00 + (h10 - h00) * a + (h01 - h00) * b : h11 + (h01 - h11) * (1 - a) + (h10 - h11) * (1 - b); };
-  return { H, W, at };
+  // Wegebau: Laengsprofil auf hoechstens 28 % begrenzen; wo ein Weg der Karte eine Bucht quert, traegt ihn ein Damm
+  const damm = []; for (const [ax, ay, dx, dy] of roads) {
+    const L = Math.hypot(dx, dy), n = Math.max(2, Math.ceil(L / G)), hs = new Float32Array(n + 1), frei = new Uint8Array(n + 1), land = new Uint8Array(n + 1); let wild = false;
+    for (let i = 0; i <= n; i++) { const x = ax + dx * i / n, y = ay + dy * i / n; land[i] = inside(x, y) ? 1 : 0; frei[i] = inC(x, y) ? 0 : 1; if (frei[i]) wild = true; hs[i] = land[i] ? at(x, y) : 2.8; } if (!wild) continue;
+    const st = 0.28 * L / n, up = hs.slice(), lo = hs.slice(); for (let i = 1; i <= n; i++) { up[i] = Math.min(up[i], up[i - 1] + st); lo[i] = Math.max(lo[i], lo[i - 1] - st); } for (let i = n - 1; i >= 0; i--) { up[i] = Math.min(up[i], up[i + 1] + st); lo[i] = Math.max(lo[i], lo[i + 1] - st); }
+    for (let i = 0; i <= n; i++) if (!land[i]) damm.push([ax + dx * i / n, ay + dy * i / n]);
+    const i0 = Math.max(0, Math.floor((Math.min(ax, ax + dx) - 60) / G)), i1 = Math.min(N, Math.ceil((Math.max(ax, ax + dx) + 60) / G)), j0 = Math.max(0, Math.floor((Math.min(ay, ay + dy) - 60) / G)), j1 = Math.min(N, Math.ceil((Math.max(ay, ay + dy) + 60) / G));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const x = i * G, y = j * G, t = ((x - ax) * dx + (y - ay) * dy) / (L * L); if (t < 0 || t > 1) continue; const d = Math.abs((x - ax) * dy - (y - ay) * dx) / L; if (d > 58) continue; const k = j * (N + 1) + i; if (W[k] === 1) continue;
+      const u = t * n, a = Math.min(n - 1, Math.floor(u)), q = u - a, p = ((up[a] + lo[a]) * (1 - q) + (up[a + 1] + lo[a + 1]) * q) / 2, e = Math.min(t, 1 - t) * L, ew = Math.max(0, Math.min(1, (e - 95) / 40));
+      if (!inside(x, y)) { H[k] = Math.max(H[k], p - Math.max(0, d - 13) * 0.6); continue; } const w = (1 - Math.max(0, Math.min(1, (d - 14) / 44))) * ew; H[k] += (p - H[k]) * w * w * (3 - 2 * w);
+    }
+  }
+  /** Steigung (Hoehe je Meter) */
+  const steil = (x, y) => Math.hypot(at(x + 4, y) - at(x - 4, y), at(x, y + 4) - at(x, y - 4)) / 8;
+  return { H, W, at, steil, damm };
 }
 
 export function bodenMaterial() {
   const m = new THREE.MeshStandardMaterial({ roughness: 1, map: tex('tex/wiese_d.jpg', true), normalMap: tex('tex/wiese_n.jpg') });
-  const u = { tS: { value: tex('tex/schlamm_d.jpg', true) }, tP: { value: tex('tex/pflaster_d.jpg', true) }, tF: { value: tex('tex/fels_d.jpg', true) }, tL: { value: tex('tex/laub_d.jpg', true) }, nS: { value: tex('tex/schlamm_n.jpg') }, nP: { value: tex('tex/pflaster_n.jpg') }, uNass: { value: 0 } };
+  const u = { tS: { value: tex('tex/schlamm_d.jpg', true) }, tP: { value: tex('tex/pflaster_d.jpg', true) }, tF: { value: tex('tex/fels_d.jpg', true) }, tL: { value: tex('tex/laub_d.jpg', true) }, nS: { value: tex('tex/schlamm_n.jpg') }, nP: { value: tex('tex/pflaster_n.jpg') }, nF: { value: tex('tex/fels_n.jpg') }, uNass: { value: 0 } };
   m.userData.u = u;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 erde; varying vec2 vErde; varying vec3 vW; varying float vHang;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvErde=erde; vW=position; vHang=1.0-normal.y;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tS,tP,tF,tL,nS,nP; uniform float uNass; varying vec2 vErde; varying vec3 vW; varying float vHang; vec4 gG; float gN, gD, pf;\n' + NOISE)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tS,tP,tF,tL,nS,nP,nF; uniform float uNass; varying vec2 vErde; varying vec3 vW; varying float vHang; vec4 gG; float gN, gD, pf, gS;\n' + NOISE)
       .replace('#include <map_fragment>', `
         vec2 w = vW.xz; float a = n2(w*0.045), b = n2(w*0.21+9.0), c = n2(w*0.9);
         float stadt = smoothstep(0.35,0.65,vErde.x + (b-0.5)*0.5);
@@ -63,10 +86,13 @@ export function bodenMaterial() {
         { float kraut = smoothstep(0.60,0.76, n2(w*0.33+40.0)*0.6+c*0.4)*lehm; vec3 er = texture2D(tS, w/2.3).rgb*mix(vec3(0.86,0.74,0.60),vec3(1.05,0.96,0.84),b); g.rgb = mix(g.rgb, er*(0.62+0.34*a), lehm*0.85); g.rgb = mix(g.rgb, texture2D(map, w/2.1).rgb*vec3(0.24,0.29,0.13), kraut*0.8); }
         pf = stadt*smoothstep(0.80,0.84, n2(w*0.31+60.0)*0.8+b*0.12+c*0.08)*(1.0-fels);
         g = mix(g, mix(texture2D(tP, w/1.9), texture2D(tP, w.yx/2.05), dreh)*mix(0.30,0.52,b)*mix(1.0,0.62,smoothstep(0.55,0.8,n2(w*0.11+77.0)))*vec4(mix(vec3(0.86,0.9,1.0),vec3(1.0,0.95,0.88),n2(w*0.031+3.0)),1.0), pfl);
-        g = mix(g, mix(texture2D(tF, w/6.0), texture2D(tF, vec2(w.x+w.y, vW.y*1.5)/7.0), 0.5)*0.8, fels);
+        float strand = (1.0-smoothstep(2.6,5.5,vW.y+b*1.6))*(1.0-stadt); g = mix(g, texture2D(tS, w/4.1)*vec4(1.25,1.12,0.92,1.0)*(0.75+0.5*c), strand); // Ufersaum
+        { vec3 gn = abs(normalize(cross(dFdx(vW),dFdy(vW)))); vec4 seite = gn.x>gn.z ? mix(texture2D(tF, vW.zy/7.0),texture2D(tF, vW.zy/23.0),0.5) : mix(texture2D(tF, vW.xy/7.0),texture2D(tF, vW.xy/23.0),0.5); float lage = 0.80+0.34*n2(vec2(vW.y*0.42+a*3.0+b, 4.0)); // Gestein von der Seite, mit Schichten
+          g = mix(g, mix(texture2D(tF, w/6.0), seite, smoothstep(0.25,0.5,vHang))*vec4(vec3(lage*0.86),1.0), fels); }
+        { float schnee = smoothstep(395.0,470.0, vW.y+(a-0.5)*60.0+(b-0.5)*24.0)*(1.0-smoothstep(0.16,0.42,vHang+(b-0.5)*0.10)); g.rgb = mix(g.rgb, vec3(0.60,0.64,0.70)*(0.94+0.08*b), schnee); gS = schnee; }
         g.rgb *= 0.82 + 0.36*n2(w*0.013); g.rgb *= 1.0-0.55*pf; gG = vec4(matsch,pfl,fels,wald); gN = c; g.rgb *= 1.0 - 0.32*uNass; diffuseColor *= g;`)
       .replace('#include <normal_fragment_maps>', `
-        vec3 mN = mix(texture2D(normalMap, vW.xz/3.1).xyz, texture2D(nS, vW.xz/3.2).xyz, gG.x); mN = mix(mN, mix(texture2D(nP, vW.xz/1.9).xyz, texture2D(nP, vW.zx/2.05).yxz, gD), gG.y); mN = mN*2.0-1.0; mN.xy *= 1.25*(1.0-0.94*pf);
+        vec3 mN = mix(texture2D(normalMap, vW.xz/3.1).xyz, texture2D(nS, vW.xz/3.2).xyz, gG.x); mN = mix(mN, mix(texture2D(nP, vW.xz/1.9).xyz, texture2D(nP, vW.zx/2.05).yxz, gD), gG.y); mN = mix(mN, texture2D(nF, vW.xz/6.0).xyz, gG.z*0.9); mN = mN*2.0-1.0; mN.xy *= (1.25+gG.z*0.9)*(1.0-0.94*pf)*(1.0-0.7*gS);
         normal = perturbNormal2Arb(-vViewPosition, normal, mN, faceDirection);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.97, 0.86, gG.y); roughnessFactor = mix(roughnessFactor, mix(0.42,0.24,smoothstep(0.45,0.7,gN)*max(gG.x,gG.y)), uNass*max(gG.x,gG.y*0.8)); roughnessFactor = mix(roughnessFactor, 0.16, pf);')
       .replace('#include <output_fragment>', '#ifdef USE_FOG\n{ float fr = 0.08+0.92*pow(1.0-clamp(dot(normalize(vViewPosition),normal),0.0,1.0),3.0); outgoingLight = mix(outgoingLight, fogColor*vec3(0.98,0.93,0.86), pf*fr*0.8); }\n#endif\n#include <output_fragment>')
@@ -82,12 +108,18 @@ export function gelaende(scene, F, trocken) {
     const n = S / step, P = [], E = [], I = [], NN = []; const H = (i, j) => F.H[Math.max(0, Math.min(N, j)) * (N + 1) + Math.max(0, Math.min(N, i))];
     for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const gi = ti * S + i * step, gj = tj * S + j * step, h = H(gi, gj); P.push(gi * G, h, -gj * G); const dx = (H(gi + 1, gj) - H(gi - 1, gj)) / (2 * G), dy = (H(gi, gj + 1) - H(gi, gj - 1)) / (2 * G), l = Math.hypot(dx, 1, dy); NN.push(-dx / l, 1 / l, dy / l); E.push(F.W[gj * (N + 1) + gi], trocken(gi * G, gj * G)); }
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i; I.push(a, a + 1, a + n + 1, a + 1, a + n + 2, a + n + 1); }
-    const rand = []; for (let i = 0; i <= n; i++) rand.push(i); const kante = (idx, rev) => { const b0 = P.length / 3; idx.forEach((v) => { P.push(P[v * 3], P[v * 3 + 1] - 6, P[v * 3 + 2]); NN.push(NN[v * 3], NN[v * 3 + 1], NN[v * 3 + 2]); E.push(E[v * 2], E[v * 2 + 1]); }); for (let i = 0; i < idx.length - 1; i++) { const a = idx[i], b = idx[i + 1], c = b0 + i, d = b0 + i + 1; rev ? I.push(a, b, c, b, d, c) : I.push(a, c, b, b, c, d); } };
+    const rand = []; for (let i = 0; i <= n; i++) rand.push(i); const kante = (idx, rev) => { const b0 = P.length / 3; idx.forEach((v) => { P.push(P[v * 3], P[v * 3 + 1] - 16, P[v * 3 + 2]); NN.push(NN[v * 3], NN[v * 3 + 1], NN[v * 3 + 2]); E.push(E[v * 2], E[v * 2 + 1]); }); for (let i = 0; i < idx.length - 1; i++) { const a = idx[i], b = idx[i + 1], c = b0 + i, d = b0 + i + 1; rev ? I.push(a, b, c, b, d, c) : I.push(a, c, b, b, c, d); } };
     kante(rand, false); kante(rand.map((i) => n * (n + 1) + i), true); kante(rand.map((i) => i * (n + 1)), true); kante(rand.map((i) => i * (n + 1) + n), false);
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(NN, 3)); g.setAttribute('erde', new THREE.Float32BufferAttribute(E, 2)); const uv = new Float32Array(P.length / 3 * 2); for (let i = 0; i < uv.length / 2; i++) { uv[i * 2] = P[i * 3]; uv[i * 2 + 1] = P[i * 3 + 2]; } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(I); g.computeBoundingSphere(); return g;
   };
   for (let tj = 0; tj < T; tj++) for (let ti = 0; ti < T; ti++) { let nass = true; for (let j = 0; j <= S && nass; j += 4) for (let i = 0; i <= S; i += 4) if (F.H[(tj * S + j) * (N + 1) + ti * S + i] > -3.5) { nass = false; break; } if (nass) continue; const o = new THREE.Mesh(mk(ti, tj, 2), m); o.receiveShadow = true; scene.add(o); tiles.push({ o, ti, tj, fern: o.geometry, nah: null, x: (ti + 0.5) * 500, y: (tj + 0.5) * 500 }); }
   return { m, update(px, py) { for (const t of tiles) { const d = Math.max(Math.abs(t.x - px), Math.abs(t.y - py)), nah = d < 620; if (nah && !t.nah) t.nah = mk(t.ti, t.tj, 1); const g = nah ? t.nah : t.fern; if (t.o.geometry !== g) t.o.geometry = g; if (!nah && t.nah && d > 1300) { t.nah.dispose(); t.nah = null; } } } };
+}
+/** Platz, an dem Wege zusammenlaufen: runder Fleck mit weichem Rand, verdeckt die geraden Enden */
+export function wegfleck(T, x0, y0, r) {
+  const P = [x0, T.height(x0, y0) + 0.075, -y0], U = [x0 / 3, y0 / 3], C = [1, 1, 1, 1], I = [], n = 20; for (const [q, al] of [[0.45, 1], [0.8, 0.8], [1.15, 0]]) for (let i = 0; i < n; i++) { const a = i / n * 6.2832, d = r * q * (0.85 + 0.3 * vnoise(i * 0.7, q * 9)), x = x0 + Math.cos(a) * d, y = y0 + Math.sin(a) * d; P.push(x, T.height(x, y) + 0.075, -y); U.push(x / 3, y / 3); C.push(1, 1, 1, al); }
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n; I.push(0, 1 + i, 1 + j); for (const k of [1, 1 + n]) I.push(k + i, k + n + i, k + j, k + j, k + n + i, k + n + j); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 4)); g.setIndex(I); g.computeVertexNormals(); return g;
 }
 /** Weg als Band mit weich auslaufenden Raendern */
 export function weg(T, a, b, strasse, zu = () => false) {

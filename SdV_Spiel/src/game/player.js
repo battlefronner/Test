@@ -289,6 +289,8 @@ export class Player {
     { const z = this.zielA, A = f.attack; // Ausfallschritt zum Gegner im letzten Teil des Ausholens
       if (z && A && z.f.state !== 'downed' && (f.state === 'active' || (f.state === 'windup' && f.t > A.windup * 0.45))) { const dx = z.f.x - f.x, dy = z.f.y - f.y, d = Math.hypot(dx, dy), soll = Math.max(0.95, weaponOf(D, f).range_m * 0.72); if (d > soll) { const k = Math.min(d - soll, (A.heavy ? 4.4 : 3.2) * dt) / d; pos.x += dx * k; pos.y += dy * k; } }
       if (f.kx || f.ky) { pos.x += f.kx * dt; pos.y += f.ky * dt; const k = Math.exp(-8 * dt); f.kx *= k; f.ky *= k; if (Math.abs(f.kx) + Math.abs(f.ky) < 0.05) f.kx = f.ky = 0; } }
+    if (!this.underground && !this.satz) { // Felswaende: bergauf wird es ab rund 40 Grad muehsam, ab 52 Grad geht es nicht weiter
+      const T = this.g.terrain, h0 = T.height(f.x, f.y), l = Math.hypot(pos.x - f.x, pos.y - f.y); if (l > 1e-5 && this.z < h0 + 0.3) { const st = (T.height(f.x + (pos.x - f.x) / l * 0.8, f.y + (pos.y - f.y) / l * 0.8) - h0) / 0.8; if (st > 0.85) { const k = Math.max(0, 1 - (st - 0.85) / 0.45); pos.x = f.x + (pos.x - f.x) * k; pos.y = f.y + (pos.y - f.y) * k; } } }
     if (!this.underground && !this.g.terrain.inside(pos.x, pos.y)) { pos.x = f.x; pos.y = f.y; }
     const S = this.satz; // Ueberspringen: feste Bahn ueber das Hindernis
     if (S) { S.t += dt; const q = Math.min(1, S.t / S.d); pos.x = S.x0 + (S.x - S.x0) * q; pos.y = S.y0 + (S.y - S.y0) * q; this.z = S.z0 + (S.z - S.z0) * q + Math.sin(q * Math.PI) * 0.95; this.vz = 0; if (q >= 1 || f.state === 'stagger' || f.state === 'downed') { this.satz = null; this.z = Math.max(this.z, S.z); } }
@@ -323,7 +325,7 @@ export class Player {
     this._ripo = f.riposte;
     if (this.h.real) {
       const v = dt > 0 && this.lx !== undefined ? Math.min(12, Math.hypot(f.x - this.lx, f.y - this.ly) / dt) : 0; this.lx = f.x; this.ly = f.y; this.v = (this.v || 0) + (v - (this.v || 0)) * Math.min(1, dt * 12);
-      const s = this.stS || (this.stS = {}); s.v = this.v; s.crouch = this.crouch; s.luft = !!this.satz || this.z > ground + 0.25; s.mounted = !!this.mounted; s.kampf = f.weaponId !== 'fists' && (now - (f.lastActionAt || -99) < 6 || !!this.lock); s.routine = 'stehen'; s.rel = this.rel; s.kurve = this.kurve; s.blickX = this.blickX; s.blickY = -this.pitch * 0.6;
+      const s = this.stS || (this.stS = {}); s.v = this.v; s.crouch = this.crouch; s.luft = !!this.satz || this.z > ground + 0.25; s.mounted = !!this.mounted; s.kampf = f.weaponId !== 'fists' && (now - (f.lastActionAt || -99) < 6 || !!this.lock); s.routine = 'stehen'; s.rel = this.rel; s.kurve = this.kurve; s.blickX = this.blickX; s.blickY = -this.pitch * 0.6; if (s.luft) this.fallV = Math.max(0, -this.vz); s.fall = this.fallV || 0;
       bewege(this.h, f, s, dt);
     } else animate(this.h, this.moving, dt, f.state === 'windup' || f.state === 'active', f.state === 'block');
     this.updateCamera(dt);

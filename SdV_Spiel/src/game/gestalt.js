@@ -32,7 +32,8 @@ export function optionen(e, p, look) {
   const zivil = armor === 'cloth' && !caster, S = zivil ? vary([look.cloth, 0x7a6a50, 0x5a5a4a, 0x6a4a3a, 0x4a5058][Math.floor(r('stoff') * 5)], 'a') : vary(look.cloth, 'a');
   // Kopfform und Bauch je Person fest aus der Kennung; Untote hohlwangig, Kaempfer selten beleibt
   const w = (k) => r(k) * 2 - 1, kopf = construct ? null : [w('kb') * (kopfhelm ? 0.3 : 1), w('kk'), w('kn'), undead ? -1.6 : w('kw'), w('kr') * 0.5 + 0.5, w('ki'), undead ? -0.5 : Math.max(-0.4, r('kd') * (zivil ? 1.5 : 0.7) - 0.45), r('ns') < (zivil ? 0.08 : 0.28) ? (r('nl') < 0.5 ? 1 : 2) : 0];
-  return { form, kopf, saat: r('saat'), teile, stoff: S, zweit: look.accent, haut: undead ? [0x8e9a74, 0x9a9a8a, 0x7c8a70][Math.floor(r('u') * 3)] : SKIN[Math.floor(r('haut') * SKIN.length)], haar: HAIR[Math.floor(r('hf') * HAIR.length)], helm: kopfhelm || null, helmFarbe: look.helmet ? look.accent : null,
+  const haar = HAIR[Math.floor(r('hf') * HAIR.length)], q = new THREE.Color(haar), grau = Math.max(q.r, q.g, q.b) - Math.min(q.r, q.g, q.b) < 0.12 && q.r > 0.3, alter = (undead ? 1 : grau ? 0.85 : r('alt') * 0.55) * (form === 'f' ? 0.6 : 1);
+  return { form, kopf, alter, saat: r('saat'), teile, stoff: S, zweit: look.accent, haut: undead ? [0x8e9a74, 0x9a9a8a, 0x7c8a70][Math.floor(r('u') * 3)] : SKIN[Math.floor(r('haut') * SKIN.length)], haar, helm: kopfhelm || null, helmFarbe: look.helmet ? look.accent : null,
     stahl: p.faction_id === 9 ? 0x2c2426 : p.faction_id === 5 ? 0x8e939c : p.faction_id === 14 ? 0x8a7040 : p.faction_id === 4 ? 0x4e5156 : null, weapon: e.weapon || p.weapon_id, shield: e.shield || p.shield_id, scale: (p.height_m || 1.8) / 1.8 * (0.96 + r('gr') * 0.07), eisen: construct, dreck: undead ? 1 : zivil ? 0.7 : 0.45,
     hunch: /Zombie|Ghul|mutant/i.test(role), glut: construct ? (p.faction_id === 7 ? 0x6aa0ff : 0xff8a30) : /Skelett/.test(role) ? 0x9ad0a0 : null, auge: cyc, fluegel: role === 'Engel', blut: undead ? 0.35 + r('bl') * 0.4 : 0 };
 }
@@ -51,11 +52,14 @@ export function makePerson(e, p, look) {
 
 const FERN = new Set(['bow', 'crossbow', 'arquebus', 'musket', 'shieldmusket', 'sling', 'ballista']), STANGE = new Set(['spear', 'pike', 'halberd', 'glaive', 'staff']), ZWEI = new Set(['greatsword', 'flamberge', 'hammer']);
 /** s: {v: Tempo m/s, crouch, sprint, luft, mounted, kampf, routine} */
+const schlaegt0 = (st) => st === 'windup' || st === 'active' || st === 'recovery';
 export function bewege(h, f, s, dt, dist) {
   if (h.maschine) { h.uhr = (h.uhr || 0) + dt; if (f.state !== 'downed') h.bewegeM(dt, s.v, f.state === 'active', h.uhr); h.root.rotation.z = f.state === 'downed' ? Math.min(1.2, (h.root.rotation.z || 0) + dt * 2) : 0; return; }
   if (h.fluegel) { h.uhr = (h.uhr || 0) + dt; const a = Math.sin(h.uhr * 1.6) * 0.07 + (s.kampf || s.luft ? 0.12 : -0.28); for (const q of h.fluegel) q.rotation.y = q.userData.k * a; }
   if (dist !== undefined) setNaehe(h, dist); h.uhrS = (h.uhrS || 0) + dt;
   if (h.hpA !== undefined && f.hp < h.hpA - 0.5 && f.state !== 'downed') { const x = Math.min(1, (h.hpA - f.hp) / 22); const w = f.hitFrom === undefined ? 0 : f.hitFrom - f.yaw, m = (8 + 10 * x) * (f.hitHeavy ? 1.35 : 1); h.stXv = (h.stXv || 0) - Math.cos(w) * m; h.stZv = (h.stZv || 0) - Math.sin(w) * m * 0.9 + (Math.random() - 0.5) * 4; } h.hpA = f.hp; if (h.blA !== undefined && f.blocksDone > h.blA) h.stXv = (h.stXv || 0) - (f.hitHeavy ? 8 : 5); h.blA = f.blocksDone; // jeder Treffer ist am Koerper zu sehen
+  if (f.hp < (h.hpM ?? f.hp) - 0.5) h.zSchmerz = true; h.hpM = f.hp; h.zWut = !!s.kampf; h.zRede = !!s.rede; h.zTot = f.state === 'downed'; h.zSchlaf = !!s.schlaf; h.zAuf = f.state === 'active' ? 0.75 : f.state === 'stagger' ? 0.6 : f.state === 'windup' ? 0.25 : s.v > 5.3 ? 0.22 : 0;
+  h.zFuss = !s.mounted && !s.luft && !s.sitzt && !h.hunch && f.state !== 'dodge' && f.state !== 'downed' && !(h.auf > 0); if (h.luft0 && !s.luft && !s.mounted) { h.feder = Math.min(1, 0.5 + (s.fall || 0) * 0.1); h.fussK = 0.8; } h.luft0 = s.luft;
   if (h.umhang) wehe(h, f.state === 'downed' ? 0 : s.v, dt, f.state === 'downed');
   const w = h.weaponId || 'fists', st = f.state, neu = h.st !== st || (st === 'windup' && f.t < h.stT); h.stT = f.t; h.st = st;
   if (f.hpMax) { const b = Math.max(h.grundblut || 0, Math.min(0.72, (1 - f.hp / f.hpMax) * 0.8)); if (Math.abs(b - (h.blut || 0)) > 0.03) { h.blut = b; setBlut(h, b); } }
@@ -73,6 +77,8 @@ export function bewege(h, f, s, dt, dist) {
   const g = h.gang = !geht ? 0 : h.gang === 2 ? (v < 1.8 ? 1 : v > 5.5 ? 3 : 2) : h.gang === 3 ? (v < 4.9 ? 2 : 3) : v > 5.5 ? 3 : v > 2.15 ? 2 : 1;
   if (s.mounted) bein = ['reiten', 1]; else if (s.luft) bein = ['sprung', 1]; else if (h.hunch) bein = geht ? ['ztgehen', Math.min(2.6, v / (1.05 * k)) * vz] : ['ztstehen', 1];
   else if (s.crouch) bein = geht ? ['schleichen', Math.min(2.2, v / (0.78 * k)) * vz] : ['ducken', 1];
+  else if (!geht && Math.abs(s.kurve || 0) > 1.1 && !schlaegt0(st)) { bein = ['gehen', Math.min(1.5, 0.55 + Math.abs(s.kurve) * 0.2)]; h.dreht = 0.25; } /* auf der Stelle drehen: Schritte statt Rutschen */
+  else if (!geht && (h.dreht = (h.dreht || 0) - dt) > 0) bein = ['gehen', 0.7];
   else bein = !geht ? [s.kampf ? 'kampf' : s.routine || 'stehen', 1] : g === 1 ? ['gehen', v / (1.06 * k) * vz] : g === 2 ? ['laufen', v / (4.9 * k) * vz] : ['rennen', v / (7.6 * k) * vz];
   const ober = (n, o) => play(h, n, { lage: 'o', ...o });
   const schlaegt = (st === 'windup' || st === 'active' || st === 'recovery') && !geht && h.st0 !== undefined && !(neu && st === 'windup'); // im Stand fuehrt der Hieb auch die Beine
@@ -104,7 +110,7 @@ export function bewege(h, f, s, dt, dist) {
   else if (st === 'stagger') { if (neu) beide(f.staggerFor > 0.8 ? 'umgeworfen' : h.kombo ? 'treffer' : 'treffer2', { once: true, neu: true, fade: 0.05, dauer: Math.max(0.35, f.staggerFor || 0.4) }); }
   else if (st === 'reload') { if (neu) ober('laden', { once: false, neu: true, fade: 0.15, rate: 0.9 }); }
   else if (st === 'cast') { if (neu) ober('zauber', { once: true, neu: true, fade: 0.1, dauer: Math.max(0.4, (f.cast && f.cast.spell.cast_s) || 0.6) }); }
-  else { akt = false; if (FERN.has(w) && s.kampf && !h.hunch) ober('zielen', { fade: 0.2 }); else if (s.kampf && !geht && !h.hunch) ober(w === 'fists' ? 'kampf' : h.schild ? 'schild' : 'kampf', { fade: 0.28 }); else if (s.kampf && h.schild) ober('schild', { fade: 0.25 }); else ober(bein[0], { rate: bein[1], fade: 0.2 }); }
+  else { akt = false; if (FERN.has(w) && s.kampf && !h.hunch) ober('zielen', { fade: 0.2 }); else if (s.kampf && !geht && !h.hunch) ober(w === 'fists' ? 'kampf' : h.schild ? 'schild' : 'kampf', { fade: 0.28 }); else if (s.kampf && h.schild) ober('schild', { fade: 0.25 }); else if (!geht && bein[0] === 'gehen') ober(s.kampf ? 'kampf' : s.routine || 'stehen', { fade: 0.25 }); else ober(bein[0], { rate: bein[1], fade: 0.2 }); }
   h.st0 = st;
   // Klingen stecken im Frieden an Huefte oder Ruecken, Stangenwaffen stehen aufrecht
   { const blank = s.kampf || (st !== 'idle' && st !== 'stagger') || s.routine === 'hacken'; h.blank = blank ? 2.5 : Math.max(0, (h.blank || 0) - dt); if (h.platz && !h.steckt) ziehe(h, h.blank > 0); }

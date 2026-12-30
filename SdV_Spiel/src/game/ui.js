@@ -133,7 +133,7 @@ export class UI {
     o.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) onBind && onBind(b.dataset.a, b); });
     return o;
   }
-  close(silent) { document.body.classList.remove('spricht'); this.g.dialogWith = null; if (this.panel) { this.panel.remove(); this.panel = null; } this.g.dialogOpen = false; this.g.tactical = false; this.capture = null; if (!silent) this.g.setPaused(false); }
+  close(silent) { document.body.classList.remove('spricht'); this.g.dialogWith = null; this._gesagt = null; if (this.panel) { this.panel.remove(); this.panel = null; } this.g.dialogOpen = false; this.g.tactical = false; this.capture = null; if (!silent) this.g.setPaused(false); }
 
   /** Alle Aktionen als Liste: damit ist auch ohne Tastatur alles erreichbar */
   aktionen(tipp) {
@@ -142,7 +142,7 @@ export class UI {
   }
 
   /** Gespraechsfenster am unteren Bildrand; die Kamera zeigt derweil die Person (main.js gespraech) */
-  rede(actor, html, onBind) { const o = this.open(html, onBind); o.classList.add('rede'); document.body.classList.add('spricht'); this.g.dialogOpen = true; this.g.dialogWith = actor.e.id; return o; }
+  rede(actor, html, onBind) { const o = this.open(html, onBind); o.classList.add('rede'); document.body.classList.add('spricht'); this.g.dialogOpen = true; this.g.dialogWith = actor.e.id; { const t = o.querySelector('.speech'), n = t ? t.textContent.length : 0; if (n && t.textContent !== this._gesagt) { this._gesagt = t.textContent; this.g.redeRest = Math.max(1.5, Math.min(9, n / 15)); } } return o; }
 
   // Dialog mit NPC (Akteur aus Actors)
   dialogue(actor, intro) {

@@ -28,7 +28,7 @@ import { LADEN } from './material.js';
 import { ZEIT } from './natur.js';
 import { Klang } from './klang.js';
 import { Tiere } from './tiere.js';
-import { loadFiguren, disposeFigure } from './figuren.js';
+import { FIG, loadFiguren, disposeFigure } from './figuren.js';
 import { Player } from './player.js';
 import { Actors } from './actors.js';
 import { UI, ESSEN } from './ui.js';
@@ -62,7 +62,7 @@ class Game {
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     document.body.prepend(this.renderer.domElement);
     this.camera = new THREE.PerspectiveCamera(80, innerWidth / innerHeight, 0.1, 3000);
-    this.terrain = new Terrain(D);
+    this.terrain = new Terrain(D); FIG.boden = (x, y) => this.terrain.height(x, y);
     this.world = new WorldScene(D, this.terrain, this.renderer);
     this.spur = new Klingenspur(this.world.scene);
     this.sky = makeHimmel(this.world.scene); this.umgebung = new Umgebung(this.renderer, this.sky); this.nachbild = new Nachbild(this.renderer); this.rain = makeRain(this.world.scene); this.blood = makeBlut(this.world.scene); this.teilchen = new Teilchen(this.world.scene);
@@ -792,6 +792,7 @@ class Game {
   /** Hauptmenue: langsame Fahrt vor dem Westtor in der Abenddaemmerung */
   /** Gespraech: die Zeit steht, aber die Umstehenden atmen weiter; Kamera halbnah auf das Gegenueber */
   gespraech(dt) {
+    this.redeRest = Math.max(0, (this.redeRest || 0) - dt);
     const a = this.actors.live.get(this.dialogWith); if (!a) return; const f = this.player.f, zu = Math.atan2(f.x - a.f.x, f.y - a.f.y), wi = (x) => x - Math.round(x / 6.2831853) * 6.2831853, cam = this.camera, K = this._ges || (this._ges = { kopf: new THREE.Vector3(), ort: new THREE.Vector3(), blick: new THREE.Vector3(), a: new THREE.Vector3(), id: null });
     if (!a.sitzt && !a.liegt) { a.f.yaw = zu; a.kyaw += wi(zu - a.kyaw) * Math.min(1, dt * 7); a.h.group.rotation.y = -a.kyaw + Math.PI; }
     for (const o of this.actors.live.values()) if (o.h.group.visible && Math.abs(o.f.x - f.x) < 22 && Math.abs(o.f.y - f.y) < 22) this.actors.anim(o, dt);
