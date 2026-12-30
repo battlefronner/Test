@@ -79,7 +79,7 @@ export function animate(h, moving, dt, attacking, blocking) {
 }
 
 const LAUNE = { stehen: ['arme', 'stehen', 'nein', 'reden'], arme: ['stehen', 'stehen', 'nein'], ernten: ['saeen', 'giessen', 'stehen'], hacken: ['stehen', 'arme'], trinken: ['stehen', 'reden', 'arme'], reden: ['arme', 'ja', 'nein', 'rufen'] };
-const VOLK = { low: 0.6, mid: 0.85, high: 1 };
+const VOLK = { low: 0.6, mid: 0.85, high: 1, ultra: 1 };
 export class Actors {
   constructor(game) {
     this.g = game; this.live = new Map(); // entityId -> actor

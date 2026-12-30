@@ -5,7 +5,7 @@ set -e
 L="$1"; A="$2"; Z="$3/StadtDerVerlorenen"; cd "$(dirname "$0")/.."
 [ -d "$L" ] && [ ! -e "$Z" ] || { echo "Laufzeit fehlt oder Ziel existiert schon: $Z"; exit 1; }
 mkdir -p "$Z" && cp -r "$L"/. "$Z"/ && rm -f "$Z/resources/default_app.asar"
-mkdir -p "$Z/resources/app/spiel" && cp desktop/main.js desktop/package.json "$Z/resources/app/" && cp -r index.html src data assets "$Z/resources/app/spiel/"
+mkdir -p "$Z/resources/app/spiel" && cp desktop/main.js desktop/package.json "$Z/resources/app/" && cp -r index.html src data assets "$Z/resources/app/spiel/" && cp -r desktop/hd "$Z/resources/app/spiel/assets/hd"
 find "$Z/locales" -type f ! -name "de*" ! -name "en-US*" -delete # nur deutsche und englische Laufzeittexte
 if [ "$A" = win ]; then mv "$Z/electron.exe" "$Z/StadtDerVerlorenen.exe"; else mv "$Z/electron" "$Z/StadtDerVerlorenen"; fi
 mv "$Z/LICENSE" "$Z/LICENSE.electron.txt"

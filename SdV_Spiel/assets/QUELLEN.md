@@ -41,6 +41,8 @@ Poly Haven, CC0, über die Spiegel `github.com/zuujis-cc0/polyhaven-models-*`. V
 | w_dolch.glb | ornate_medieval_dagger |
 | w_saebel.glb | wooden_handle_saber |
 | tex/tanne.webp | fir_sapling_medium (gerendert, `tools/assets/tanne.py`); Zweig unten rechts Eigenbau, `tools/assets/zweig.py` |
+| tex/laubkarten.webp, tex/laubbaum.webp | island_tree_01, island_tree_02, jacaranda_tree (fotografiert mit `tools/assets/laubkarten.cjs`, zusammengesetzt mit `laubatlas.py`) |
+| tex/kraut.webp | grass_medium_01, searsia_lucida, nettle_plant, flower_heliophila, celandine_01 (gleicher Weg); Farnfeld Eigenbau |
 
 ## Oberflächen (`tex/`)
 Poly Haven, CC0, über `github.com/zuujis-cc0/polyhaven-textures-*`, `tools/assets/textures.mjs`.
@@ -124,3 +126,6 @@ OpenGameArt, CC0, über `github.com/zuujis-cc0/opengameart-music-*`; nur Lauthei
 
 ## Programmbibliotheken
 three.js r149 (MIT) per CDN; `src/game/lib/GLTFLoader.js` ist eine angepasste Fassung des three.js-Laders (MIT).
+
+## Feine Oberflächen des eigenständigen Programms (`desktop/hd`, dort `assets/hd`)
+Dieselben Originale wie unter `tex/`, 2048 statt 1024 Punkte, `tools/assets/textures.mjs … 2k`. Ohne feine Fassung: putz.

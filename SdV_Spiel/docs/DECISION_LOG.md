@@ -181,3 +181,7 @@ Technische Detailentscheidungen, die die Spezifikation v17 offenlässt (CLAUDE.m
 | D-203 | Dachunterseiten zeigen Schalbretter und Sparren | Von innen waren Ziegel zu sehen |
 | D-204 | Schutzkuppel der Königsburg leuchtet am Rand statt gleichmäßig zu deckeln; Lage und Größe unverändert | Sie sah wie eine blasse Scheibe aus; nur Darstellung, kein Eingriff in den Canon |
 | D-205 | Waffenständer mit geformten Axtblättern und Speerspitzen, Quaderwerk ruhiger | Vorher flache graue Platten und fleckige Mauern |
+| D-206 | Laubkronen, ferne Laubbäume, Gras, Büsche und Kräuter zeigen abfotografierte Pflanzenscans (CC0) statt gemalter Bilder; Standorte und Hindernisse unverändert | Gemaltes Laub war der sichtbarste Abstand zu Risen/GTA V; nur Darstellung |
+| D-207 | Blattkarten verschwinden, wenn man sie fast von der Kante sieht | Ihr Bild zog sich zu Streifen |
+| D-208 | Das eigenständige Programm ist die Hauptfassung und hat die Stufe „ultra“: Oberflächen mit 2048 Punkten, Schatten 4096, Sicht 2600 m, mehr Gras, Bäume länger in voller Form | Vorgabe des Nutzers: Qualität vor Browser-Fähigkeit |
+| D-209 | Beim ersten Start wählt das Programm „ultra“, bei Intel- oder Softwaregrafik „hoch“; reicht das Tempo nicht, fällt die Grafik stufenweise | Unbekannte Geräte; bisher ging es sofort auf „niedrig“ |

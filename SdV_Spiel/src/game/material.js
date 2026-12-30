@@ -5,11 +5,19 @@ const THREE = window.THREE;
 for (const k of ['standard', 'physical']) { const L = THREE.ShaderLib[k], a = '#include <lights_fragment_end>'; if (!L.fragmentShader.includes('matt_gegenlicht')) L.fragmentShader = L.fragmentShader.replace(a, a + '\n  reflectedLight.directSpecular *= 1.0 - 0.88 * smoothstep( 0.5, 0.92, material.roughness ); // matt_gegenlicht'); }
 const BASE = new URL('../../assets/', import.meta.url).href;
 const loader = new THREE.TextureLoader(), cache = new Map();
+export const PROGRAMM = location.protocol === 'spiel:', HD = { an: false, geladen: 0, ani: 8 };
 export const LADEN = { offen: 0, fertig: 0 };
 export function tex(name, srgb = false, wrap = true) {
   const k = name; if (cache.has(k)) return cache.get(k);
-  LADEN.offen++; const done = () => { LADEN.fertig++; };
-  const t = loader.load(BASE + name, done, undefined, done); if (wrap) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.encoding = THREE.sRGBEncoding; cache.set(k, t); return t;
+  LADEN.offen++;
+  const t = loader.load(BASE + name, geladen, undefined, () => { LADEN.fertig++; }); if (wrap) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = HD.ani; if (srgb) t.encoding = THREE.sRGBEncoding; t.name = (/^tex\/(.+_[dnr])\.jpg$/.exec(name) || [])[1] || ''; cache.set(k, t); return t;
+}
+/** Stufe ultra im eigenstaendigen Programm: Oberflaechen mit doppelter Aufloesung (assets/hd, nur dort dabei). Fehlt ein Bild, bleibt das kleine */
+const geladen = (t) => { LADEN.fertig++; t.userData.da = true; if (HD.an) feiner(t); };
+const feiner = (t) => { if (t.name && !t.userData.hd) { t.userData.hd = true; new THREE.ImageLoader().load(BASE + 'hd/' + t.name + '.webp', (bild) => { t.dispose(); /* andere Groesse braucht neuen Speicher */ t.image = bild; t.needsUpdate = true; HD.geladen++; }, undefined, () => {}); } };
+export function feinstufe(ultra) {
+  const ani = ultra ? 16 : 8; for (const t of cache.values()) if (t.anisotropy === HD.ani && ani !== HD.ani) { t.anisotropy = ani; if (t.userData.da) t.needsUpdate = true; } HD.ani = ani;
+  if (ultra && PROGRAMM && !HD.an) { HD.an = true; for (const t of cache.values()) if (t.userData.da) feiner(t); }
 }
 // Kantenlaenge einer Kachel in Metern; Welt-UVs sind auf 3 m je Einheit gelegt (worldUV)
 const SIZE = { mauer: 2.6, burg: 3.6, bruch: 2.8, putz: 3.2, quader: 3.2, haus: 3.2, bretter: 2.2, schiefer: 3, ziegel: 2.6, platten: 2.4, dielen: 2.2, pflaster: 1.9, acker: 4, schlamm: 3, weg: 3.2, fels: 4, rinde: 1.4, wiese: 3, laub: 3 };
@@ -27,7 +35,7 @@ export function pbr(name, color = 0x808080, { side = THREE.FrontSide, unit = 3, 
   const key = name + ':' + color + ':' + side + ':' + unit; if (mats.has(key)) return mats.get(key);
   const c = new THREE.Color(color), l = Math.max(0.01, 0.3 * c.r + 0.59 * c.g + 0.11 * c.b), o = new THREE.Color(1, 1, 1);
   if (TINT.has(name)) { const k = Math.min(1, 0.07 + l * 1.12); o.setRGB(c.r / l, c.g / l, c.b / l).lerp(new THREE.Color(1, 1, 1), 0.45).multiplyScalar(k); }
-  const map = tex('tex/' + bild + '_d.jpg', true), rep = unit / SIZE[name]; let d = map; if (rep !== 1) { const ck = bild + '@' + rep.toFixed(3); if (!cache.has(ck)) { LADEN.offen++; const t = loader.load(BASE + 'tex/' + bild + '_d.jpg', () => { LADEN.fertig++; }); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.encoding = THREE.sRGBEncoding; t.repeat.set(rep, rep); cache.set(ck, t); } d = cache.get(ck); }
+  const map = tex('tex/' + bild + '_d.jpg', true), rep = unit / SIZE[name]; let d = map; if (rep !== 1) { const ck = bild + '@' + rep.toFixed(3); if (!cache.has(ck)) { LADEN.offen++; const t = loader.load(BASE + 'tex/' + bild + '_d.jpg', geladen); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = HD.ani; t.encoding = THREE.sRGBEncoding; t.repeat.set(rep, rep); t.name = bild + '_d'; cache.set(ck, t); } d = cache.get(ck); }
   const wand = WAND.has(name), arm = tex('tex/' + bild + '_r.jpg'), m = new THREE.MeshStandardMaterial({ color: o, map: d, normalMap: tex('tex/' + bild + '_n.jpg'), roughnessMap: arm, roughness: 1, metalness: metal ? 1 : 0, side });
   // Grossflaechige Helligkeitsschwankung und Schmutzfahnen in Weltkoordinaten: bricht die Kachelwiederholung
   m.onBeforeCompile = (s) => {

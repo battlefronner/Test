@@ -25,7 +25,7 @@ import { makeRain, updateRain } from './look.js';
 import { makeHimmel, Umgebung, Nachbild } from './himmel.js';
 import { Flammen, LampenVorrat, makeBlut, Teilchen, Klingenspur } from './effekte.js';
 import { FENSTER, FENSTER_INNEN } from './bau.js';
-import { LADEN } from './material.js';
+import { LADEN, PROGRAMM, feinstufe } from './material.js';
 import { ZEIT } from './natur.js';
 import { Klang } from './klang.js';
 import { Tiere } from './tiere.js';
@@ -51,6 +51,8 @@ const lsStorage = {
   remove: (k) => { try { localStorage.removeItem(k); } catch (e) { /* */ } },
   keys: () => { try { return Object.keys(localStorage); } catch (e) { return []; } },
 };
+/** Grafikstufen von fein nach grob; ultra ist die Vorgabe des eigenstaendigen Programms auf starken Grafikkarten */
+const STUFEN = ['ultra', 'high', 'mid', 'low'], fein = (q) => q === 'high' || q === 'ultra';
 const DEFAULT_SETTINGS = { sens: 1, invert: false, fovFirst: 90, fovThird: 80, quality: 'mid', volume: 0.6, volAmb: 1, volFx: 1, fontScale: 100, shake: true, toggleMove: false, colorBlind: false, difficulty: 'normal', bigText: false };
 
 class Game {
@@ -61,6 +63,7 @@ class Game {
     this.input = {}; this.now = 0; this.lastAuto = 0; this.fixtureMeshes = new Map(); this.tracers = [];
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); this.renderer.info.autoReset = false; this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.shadowMap.enabled = true;
+    if (PROGRAMM && !localStorage.getItem('sdv17:settings')) { const gl = this.renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'), n = e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''; this.settings.quality = /intel|swiftshader|llvmpipe|basic render/i.test(n) ? 'high' : 'ultra'; } /* erster Start: Vorgabe nach Grafikkarte, tempo() stuft bei Bedarf ab */
     this.renderer.outputEncoding = THREE.sRGBEncoding; this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.0;
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     document.body.prepend(this.renderer.domElement);
@@ -137,26 +140,26 @@ class Game {
   applySettings() {
     try { localStorage.setItem('sdv17:settings', JSON.stringify(this.settings)); } catch (e) { /* */ }
     const q = this.settings.quality;
-    this.renderer.setPixelRatio((q === 'low' ? 0.75 : q === 'high' ? Math.min(2, devicePixelRatio || 1) : 1) * (this.settings.autoRes === false ? 1 : this.skala || 1));
+    this.renderer.setPixelRatio((q === 'low' ? 0.75 : fein(q) ? Math.min(2, devicePixelRatio || 1) : 1) * (this.settings.autoRes === false ? 1 : this.skala || 1));
     this.renderer.shadowMap.enabled = q !== 'low'; this._sb = 0;
-    const ms = q === 'high' ? 2048 : 1024; for (const l of [this.world.sun, this.world.sunNah]) if (l.shadow.mapSize.x !== ms) { l.shadow.mapSize.set(ms, ms); l.shadow.normalBias = l === this.world.sun ? 140 / ms * 1.4 : NAHBREITE / ms * 2.4; /* sonst streift die Karte schraeg beleuchtete Rundungen */ if (l.shadow.map) { l.shadow.map.dispose(); l.shadow.map = null; } }
-    this.renderer.toneMapping = q === 'low' ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping; this.world.sichtweite = { low: 700, mid: 1100, high: 1700 }[q]; this.world.grasWeite = q === 'high' ? 38 : 28; this.world._gx = undefined; this.resize();
+    const ms = q === 'ultra' ? 4096 : q === 'high' ? 2048 : 1024; for (const l of [this.world.sun, this.world.sunNah]) if (l.shadow.mapSize.x !== ms) { l.shadow.mapSize.set(ms, ms); l.shadow.normalBias = l === this.world.sun ? 140 / ms * 1.4 : NAHBREITE / ms * 2.4; /* sonst streift die Karte schraeg beleuchtete Rundungen */ if (l.shadow.map) { l.shadow.map.dispose(); l.shadow.map = null; } }
+    this.renderer.toneMapping = q === 'low' ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping; this.world.sichtweite = { low: 700, mid: 1100, high: 1700, ultra: 2600 }[q]; this.world.grasWeite = { high: 38, ultra: 48 }[q] || 28; this.world.waldNah = q === 'ultra' ? 1.7 : 1; feinstufe(q === 'ultra'); this.world._gx = undefined; this.resize();
     if (this.settings.bigText) { this.settings.fontScale = 120; this.settings.bigText = false; }
     document.body.style.fontSize = 14 * (this.settings.fontScale || 100) / 100 + 'px';
     document.body.classList.toggle('cb', !!this.settings.colorBlind);
   }
-  /** Aufloesung folgt der echten Bildrate; reicht das nicht, faellt die Grafikstufe einmalig auf niedrig */
+  /** Aufloesung folgt der echten Bildrate; reicht das nicht, faellt die Grafikstufe um eine Stufe */
   tempo(ms) {
     if (!this.started || this.paused || !this.bereit || ms > 1000) return;
     this.ms = (this.ms || 17) + (ms - (this.ms || 17)) * 0.05; if (this.settings.autoRes === false) return; this.msT = (this.msT || 0) + ms; if (this.msT < 2500) return; const k = this.skala || 1; let n = k;
     if (this.ms > 25) n = Math.max(0.55, k * 0.86); else if (this.ms < 14 || (this.ms < 17.5 && k < 0.8)) n = Math.min(1, k * 1.06); this.msT = 0;
-    if (n !== k) { this.skala = n; this.applySettings(); } else if (this.ms > 45 && k <= 0.55 && this.settings.quality !== 'low') { this.settings.quality = 'low'; this.skala = 1; this.applySettings(); this.ui.notify('Grafik auf niedrig gestellt, damit es flüssiger läuft (Einstellungen)'); }
+    if (n !== k) { this.skala = n; this.applySettings(); } else if (this.ms > 45 && k <= 0.55 && this.settings.quality !== 'low') { const q = this.settings.quality = STUFEN[STUFEN.indexOf(this.settings.quality) + 1]; this.skala = 1; this.applySettings(); this.ui.notify('Grafik auf „' + { high: 'hoch', mid: 'mittel', low: 'niedrig' }[q] + '“ gestellt, damit es flüssiger läuft (Einstellungen)'); }
   }
   /** Ein Bild: niedrig direkt, sonst ueber HDR-Ziel mit Nachbearbeitung */
   zeichne() {
     const r = this.renderer; r.info.reset(); if (this.settings.quality === 'low') { r.setRenderTarget(null); r.render(this.world.scene, this.camera); return; }
     // Ferne Schattenkarte jedes zweite Bild, nahe bei hoher Stufe jedes, sonst im Wechsel (Karte und Lichtmatrix bleiben zusammen)
-    r.shadowMap.autoUpdate = false; this._sb = (this._sb || 0) ^ 1; { const w = this.world, hoch = this.settings.quality === 'high'; w.sun.shadow.autoUpdate = w.sunNah.shadow.autoUpdate = false; w.sun.shadow.needsUpdate = this._sb === 0 || !w.sun.shadow.map; w.sunNah.shadow.needsUpdate = hoch || this._sb === 1 || !w.sunNah.shadow.map; } r.shadowMap.needsUpdate = true;
+    r.shadowMap.autoUpdate = false; this._sb = (this._sb || 0) ^ 1; { const w = this.world, hoch = fein(this.settings.quality); w.sun.shadow.autoUpdate = w.sunNah.shadow.autoUpdate = false; w.sun.shadow.needsUpdate = this._sb === 0 || !w.sun.shadow.map; w.sunNah.shadow.needsUpdate = hoch || this._sb === 1 || !w.sunNah.shadow.map; } r.shadowMap.needsUpdate = true;
     const b = r.getDrawingBufferSize(this._gr || (this._gr = new THREE.Vector2())); this.nachbild.groesse(b.x, b.y, this.settings.quality); this.nachbild.render(this.world.scene, this.camera, this.now);
   }
   resize() { this.renderer.setSize(innerWidth, innerHeight); this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix(); }
