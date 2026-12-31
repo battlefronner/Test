@@ -14,7 +14,7 @@ export function optionen(e, p, look) {
   const id = e.id, r = (k) => hash(id + k), role = e.role || p.name || '', armor = e.armor || p.armor_id || 'cloth', undead = /Zombie|Ghul|Skelett|mutant/i.test(role), construct = p.body_kind === 'construct', mythic = p.body_kind === 'mythic', cyc = p.body_kind === 'cyclops';
   const form = FEM.test(role) || (GEMISCHT.test(role) && r('form') < 0.45) ? 'f' : 'm', T = (n) => form + '_' + n, teile = [];
   const caster = p.ai_role === 'caster', schwer = ['heavy', 'elite', 'shieldheavy'].includes(armor), mittel = armor === 'medium' || schwer;
-  teile.push(T(armor === 'cloth' && !caster ? 'bauer' : 'jaeger'));
+  teile.push(T(armor === 'cloth' && (!caster || form === 'm') ? 'bauer' : 'jaeger')); /* Magier und Priester ohne Ruestung tragen Robe statt Kampfweste */
   if (construct) teile.push('m_kopf', 'm_brust', 'm_platte', 'm_schulter');
   else {
     let helm = null;
@@ -23,7 +23,8 @@ export function optionen(e, p, look) {
     if (/König$|Abt|Graf$/.test(role)) helm = null;
     const kap = !helm && (caster || p.faction_id === 9 || p.faction_id === 15 || /Assassin|Schatten|Bogen|jäger|Kundschafter|Späher|Bote|Hehler|Schwarz/i.test(role));
     teile.push(T('kopf')); if (mittel) teile.push(T('brust'), T('schulter')); if (schwer) teile.push(T('platte'));
-    if (kap) teile.push(T('kapuze')); else if (!helm && !undead) { const h = r('haar'); teile.push(T(form === 'f' ? (h < 0.45 ? 'lang' : h < 0.8 ? 'knoten' : 'kurz') : h < 0.45 ? 'kurz' : h < 0.9 ? 'scheitel' : 'kurz')); }
+    const hut = !helm && armor === 'cloth' && !undead && !cyc && !mythic ? gewand(role, form, caster, r, teile, T) : null;
+    if (kap) teile.push(T('kapuze')); else if (hut) teile.push(T('kurz'), T(hut)); else if (!helm && !undead) { const h = r('haar'); teile.push(T(form === 'f' ? (h < 0.45 ? 'lang' : h < 0.8 ? 'knoten' : 'kurz') : h < 0.45 ? 'kurz' : h < 0.9 ? 'scheitel' : 'kurz')); }
     if (form === 'm' && !undead && r('bart') < (p.faction_id === 10 || cyc ? 0.95 : 0.45) && helm !== 'topf') teile.push('m_bart');
     var kopfhelm = helm;
   }
@@ -33,11 +34,18 @@ export function optionen(e, p, look) {
   // Kopfform und Bauch je Person fest aus der Kennung; Untote hohlwangig, Kaempfer selten beleibt
   const w = (k) => r(k) * 2 - 1, kopf = construct ? null : [w('kb') * (kopfhelm ? 0.3 : 1), w('kk'), w('kn'), undead ? -1.6 : w('kw'), w('kr') * 0.5 + 0.5, w('ki'), undead ? -0.5 : Math.max(-0.4, r('kd') * (zivil ? 1.5 : 0.7) - 0.45), r('ns') < (zivil ? 0.08 : 0.28) ? (r('nl') < 0.5 ? 1 : 2) : 0];
   const haar = HAIR[Math.floor(r('hf') * HAIR.length)], q = new THREE.Color(haar), grau = Math.max(q.r, q.g, q.b) - Math.min(q.r, q.g, q.b) < 0.12 && q.r > 0.3, alter = (undead ? 1 : grau ? 0.85 : r('alt') * 0.55) * (form === 'f' ? 0.6 : 1);
-  return { form, kopf, alter, saat: r('saat'), teile, stoff: S, zweit: look.accent, haut: undead ? [0x8e9a74, 0x9a9a8a, 0x7c8a70][Math.floor(r('u') * 3)] : SKIN[Math.floor(r('haut') * SKIN.length)], haar, helm: kopfhelm || null, helmFarbe: look.helmet ? look.accent : null,
+  return { form, kopf, alter, saat: r('saat'), teile, stoff: S, zweit: zivil ? vary([look.accent, 0x5a3a2a, 0x465040, 0x3c4854, 0x6e5c40][Math.floor(r('zweit') * 5)], 'z') : look.accent, haut: undead ? [0x8e9a74, 0x9a9a8a, 0x7c8a70][Math.floor(r('u') * 3)] : SKIN[Math.floor(r('haut') * SKIN.length)], haar, helm: kopfhelm || null, helmFarbe: look.helmet ? look.accent : null,
     stahl: p.faction_id === 9 ? 0x2c2426 : p.faction_id === 5 ? 0x8e939c : p.faction_id === 14 ? 0x8a7040 : p.faction_id === 4 ? 0x4e5156 : null, weapon: e.weapon || p.weapon_id, shield: e.shield || p.shield_id, scale: (p.height_m || 1.8) / 1.8 * (0.96 + r('gr') * 0.07), eisen: construct, dreck: undead ? 1 : zivil ? 0.7 : 0.45,
     hunch: /Zombie|Ghul|mutant/i.test(role), glut: construct ? (p.faction_id === 7 ? 0x6aa0ff : 0xff8a30) : /Skelett/.test(role) ? 0x9ad0a0 : null, auge: cyc, fluegel: role === 'Engel', blut: undead ? 0.35 + r('bl') * 0.4 : 0 };
 }
 
+/** Tracht der einfachen Leute nach Beruf: legt Rock, Kittel, Schuerze ab und nennt die Kopfbedeckung (oder null) */
+function gewand(role, form, caster, r, teile, T) {
+  const feld = /Bauer|Bäuerin|Hirte|Fischer|Landstreicher/.test(role), werk = /Schmied|Zimmermann|Mechanik|Ingenieur|Handwerk/.test(role), kueche = /Koch|Wirt|Vorratsmeister|Feldscher|Heiler/.test(role), handel = /[Hh]ändler|Quartiermeister|Münzherr|Schlichter|Meister/.test(role), geist = /Mönch|Novize|Litanei|prediger|Priester|Abt|Gelehrter|Schuldbuch/.test(role), k = r('schnitt'), kampf = /[Ww]ache|Bande|Räuber|Kämpfer|Veteran|Deserteur|Berserker|Krieger|Schütze|schütze|Assassin|Leibwächter|Söldner|Schleuderer|schläger/.test(role);
+  if (caster || geist) teile.push(T('robe')); else if (kampf) return null; else if (form === 'f') teile.push('f_rock'); else if (handel) teile.push(k < 0.7 ? 'm_schoss' : 'm_robe'); else if (werk || k < 0.62) teile.push('m_kittel');
+  if (werk) teile.push(T('lederschurz')); else if (kueche || (form === 'f' && !geist && k < 0.45)) teile.push(T('schuerze'));
+  const h = r('hut'); return caster || geist ? null : form === 'f' ? (h < (feld || kueche ? 0.6 : 0.35) ? 'haube' : h > 0.88 && feld ? 'strohhut' : null) : feld ? (h < 0.5 ? 'strohhut' : h < 0.7 ? 'kappe' : null) : h < 0.28 ? 'kappe' : null;
+}
 // Kriegsmaschinen ohne Menschengestalt (Balliste, Skorpion, Ramme): Rahmen, Laeufe, Waffe
 export function maschine(p) {
   const art = p.weapon_id === 'ram' ? 'ramme' : /Skorpion/.test(p.name) ? 'skorpion' : 'kaenguru'; // Eigenhoehe der Netze: Kaenguru 1.75, Skorpion 1.75, Ramme 1.7
@@ -47,7 +55,7 @@ export function maschine(p) {
 export function starrArt(e, p) { const r = e.role || p.name || ''; if (/Skelett/.test(r)) return 'knochen'; if (p.body_kind !== 'construct') return null; if (/Inkasso-Golem/.test(r)) return 'inkasso'; if (/Golem/.test(r)) return /Torwächter/.test(r) ? 'tor' : 'stein'; return /Titan|Mech/.test(r) ? 'titan' : 'blech'; }
 export function makePerson(e, p, look) {
   if (['ballista', 'ram'].includes(p.weapon_id)) return maschine(p, look);
-  const o = optionen(e, p, look), art = starrArt(e, p), h = makeFigure(art ? { ...o, glut: null, hunch: false } : o); if (art) { starr(h, art, art === 'knochen' ? 0x9ad0a0 : o.glut); h.grundblut = 0; return h; } h.grundblut = o.blut; setBlut(h, o.blut); if (!o.hunch) tragePlatz(h); kleide(h, e.role || p.name); h.wuerde = !o.hunch && WUERDE.test(e.role || p.name || ''); h.links = h.group.id % 2 === 1; return h;
+  const o = optionen(e, p, look), art = starrArt(e, p), h = makeFigure(art ? { ...o, glut: null, hunch: false } : o); if (art) { starr(h, art, art === 'knochen' ? 0x9ad0a0 : o.glut); h.grundblut = 0; return h; } h.grundblut = o.blut; setBlut(h, o.blut); if (!o.hunch) tragePlatz(h); kleide(h, e.role || p.name); h.wuerde = !o.hunch && WUERDE.test(e.role || p.name || ''); h.links = h.group.id % 2 === 1; h.gebeugt = p.ai_role === 'civilian' && o.alter > 0.5 ? 0.16 * o.alter : 0; /* Alte gehen gebeugt */ return h;
 }
 
 const FERN = new Set(['bow', 'crossbow', 'arquebus', 'musket', 'shieldmusket', 'sling', 'ballista']), STANGE = new Set(['spear', 'pike', 'halberd', 'glaive', 'staff']), ZWEI = new Set(['greatsword', 'flamberge', 'hammer']);
