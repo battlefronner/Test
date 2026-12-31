@@ -9,7 +9,7 @@ import { GLTFLoader } from './lib/GLTFLoader.js';
 const THREE = window.THREE;
 const BASE = new URL('../../assets/', import.meta.url).href;
 
-export const FIG = { ready: false, rigs: {}, teile: {}, clips: {}, atlas: null, gear: {}, tier: {} };
+export const FIG = { fernAb: 26, ready: false, rigs: {}, teile: {}, clips: {}, atlas: null, gear: {}, tier: {} };
 
 /** Seitenverkehrter Ablauf: Drehungen im Koerperrahmen an der Mittelebene spiegeln und zwischen links und rechts tauschen */
 function spiegeln(c) {
@@ -447,7 +447,7 @@ export function play(h, name, { fade = 0.18, once = false, dauer = 0, t = 0, neu
 }
 export function setBlut(h, v) { if (h.mat) h.mat.userData.u.uBlut.value = v; }
 /** Entfernung zur Kamera: Detailstufe, Schatten, Animationstakt */
-export function setNaehe(h, d) { h.weit = d; const f = d > 26; if (!f && !h.isFern && !h.ich) { const g = d > (h.body.geometry === h.nah ? 6 : 5) ? h.mittel : h.nah; if (h.body.geometry !== g) h.body.geometry = g; } if (h.isFern !== f) { h.isFern = f; h.body.geometry = f ? h.fern : h.nah; if (!h.wurf) { h.wurf = []; h.group.traverse((o) => { if (o.isMesh && o !== h.body && o.castShadow) h.wurf.push(o); }); } for (const o of h.wurf) o.castShadow = !f; } /* Kleinteile werfen nur nah Schatten */ h.takt = d > 90 ? 0.12 : d > 45 ? 0.06 : 0; h.body.castShadow = d < 60; if (h.scheide) h.scheide.visible = !f; }
+export function setNaehe(h, d) { h.weit = d; const f = d > FIG.fernAb; if (!f && !h.isFern && !h.ich) { const g = d > (h.body.geometry === h.nah ? 6 : 5) ? h.mittel : h.nah; if (h.body.geometry !== g) h.body.geometry = g; } if (h.isFern !== f) { h.isFern = f; h.body.geometry = f ? h.fern : h.nah; if (!h.wurf) { h.wurf = []; h.group.traverse((o) => { if (o.isMesh && o !== h.body && o.castShadow) h.wurf.push(o); }); } for (const o of h.wurf) o.castShadow = !f; } /* Kleinteile werfen nur nah Schatten */ h.takt = d > 90 ? 0.12 : d > 45 ? 0.06 : 0; h.body.castShadow = d < 60; if (h.scheide) h.scheide.visible = !f; }
 export function tick(h, dt) {
   h.acc += dt; if (h.acc < (h.takt || 0)) return; const d = h.acc; h.acc = 0;
   // Der Mischer schreibt nur geaenderte Werte: vor ihm die unveraenderte Haltung zuruecklegen

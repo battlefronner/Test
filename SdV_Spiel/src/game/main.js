@@ -144,7 +144,7 @@ class Game {
     if (this.settings.rohmaus === false || this._rohNein) return einfach();
     try { const v = c.requestPointerLock({ unadjustedMovement: true }); if (v && v.catch) v.catch((e) => { if (e && e.name === 'NotSupportedError') { this._rohNein = true; einfach(); } }); } catch (e) { einfach(); }
   }
-  applySettings() {
+  applySettings() { FIG.fernAb = /low|mid/.test(this.settings.quality) ? 13 : 26;
     try { localStorage.setItem('sdv17:settings', JSON.stringify(this.settings)); } catch (e) { /* */ }
     const q = this.settings.quality;
     const dpr = q === 'low' ? 0.75 : fein(q) ? Math.min(2, devicePixelRatio || 1) : 1, punkte = innerWidth * innerHeight * dpr * dpr, grenze = { ultra: 8.4e6, high: 3.8e6 }[q] || 2.4e6; /* 4K, 1440p, sonst knapp ueber 1080p */

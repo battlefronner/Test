@@ -143,7 +143,7 @@ export class Actors {
     // Passanten: tags bis 12, nachts bis 2, nur auf Strassen und Wegen in der Naehe, Auftauchen ausserhalb des Nahbereichs
     const std = hourOf(W.time), nacht = std >= 21 || std < 6; let n = 0; for (const a of this.live.values()) if (a.e.passant) n++; const q = VOLK[this.g.settings.quality] || 1; if (n >= (nacht ? 5 : 32) * q || this.live.size > 76 * q) return;
     const nah = []; for (const k of D.edges) { if (k.type === 'tunnel') continue; const A = D.locationById.get(k.a), B = D.locationById.get(k.b), dx = B.x_m - A.x_m, dy = B.y_m - A.y_m, l = Math.hypot(dx, dy), t = Math.max(0, Math.min(1, ((pf.x - A.x_m) * dx + (pf.y - A.y_m) * dy) / (l * l))); if (l > 30 && Math.hypot(A.x_m + dx * t - pf.x, A.y_m + dy * t - pf.y) < 60) nah.push([A, dx / l, dy / l, l, t * l, k.type]); }
-    if (!nah.length) return; const [A, ux, uy, l, t0, typ] = nah[Math.floor(Math.random() * nah.length)]; if (typ !== 'street' && n >= 8) return;
+    if (!nah.length) return; const [A, ux, uy, l, t0, typ] = nah[Math.floor(Math.random() * nah.length)]; if (typ !== 'street' && n >= 14 * q) return;
     for (let nr = this.kalt ? Math.round((nacht ? 5 : 24) * q) : 1; nr > 0; nr--) this.neuerPassant(A, ux, uy, l, t0, this.kalt);
   }
   neuerPassant(A, ux, uy, l, t0, kalt) {

@@ -14,10 +14,13 @@ const HALT = {
   lager: [['lager', -1.4, -1, 0.2], ['saecke', 2, 0.2, 0.4], ['holzstapel', 1.8, -2.4, 0.2]],
   ruine: [['mauerrest', -2, -1.8, 0], ['mauerrest', 2.4, -1.8, 0], ['mauerrest', -4.1, 0.4, PI / 2], ['truemmer', 0.6, 0.4, 0], ['kahl', 4.8, 0.8, 0]],
   mal: [['mal', 0, 0, 0], ['bank', 2.8, 0.6, -0.4]],
+  hof: [['mauerrest', -3, -3, 0], ['mauerrest', 1.1, -3, 0], ['mauerrest', -5, -0.8, PI / 2], ['mauerrest', 3.2, -0.6, PI / 2], ['truemmer', -1, -0.4, 0.4], ['heu', 6.8, -1.6, 0.3], ['holzstapel', 5.4, 1.4, 1.5], ['zaun', 8.4, 1.6, 0.06], ['kahl', -7, 1.4, 0], ['karren', 0.4, 2.6, 1.2]],
+  holzplatz: [['saegebock', 0, 0.6, 0.2], ['holzstapel', -3, -0.6, 0.1], ['holzstapel', -3.2, -2.6, 0], ['holzstapel', 3.2, -1.4, 1.4], ['kahl', 5.4, 0.6, 0]],
+  friedhof: [...[-4.4, -2.2, 0, 2.2, 4.4].flatMap((x, i) => [['grab', x, 0.9, (i - 2) * 0.05], ['grab', x + 0.3, -1.7, (2 - i) * 0.06]]), ['mauerrest', -3, -4, 0], ['mauerrest', 1.4, -4, 0.03], ['kahl', 6.6, -2.6, 0], ['mal', 0, 3.4, 0]],
 };
 /** Reihenfolge am Startweg; die uebrigen Wege beginnen versetzt */
 const FOLGE = ['unfall', 'feld', 'graeber', 'rast', 'weide', 'ruine', 'lager', 'mal'];
-const ABSTAND = 175, RAND = 95;
+const ABSTAND = 95, RAND = 95;
 
 export function wegrand(W, D, wild) {
   const wege = D.edges.filter((e) => e.type === 'road' || e.type === 'trail'), stellen = []; let r = 4711; const R = () => (r = (r * 16807) % 2147483647) / 2147483647;
@@ -28,11 +31,18 @@ export function wegrand(W, D, wild) {
       for (let v = 0; v < 8; v++) {
         const t = (RAND + (n ? i * (l - 2 * RAND) / n : (l - 2 * RAND) / 2) + (R() - 0.5) * 50) / l, seite = (i + nr + v) % 2 ? 1 : -1, d = 8.5 + R() * 2.5, x = a.x_m + dx * t - dy / l * d * seite, y = a.y_m + dy * t + dx / l * d * seite;
         const h = W.T.height(x, y), eben = [[breit, 0], [-breit, 0], [0, 3], [0, -3]].every(([p, q]) => Math.abs(W.T.height(x + p, y + q) - h) < 0.9);
-        if (!eben || h < 0.8 || !wild(x, y, 0) || stellen.some((s) => Math.hypot(s[0] - x, s[1] - y) < 70) || W.colliders.some((c) => x > c.minX - breit && x < c.maxX + breit && y > c.minY - breit && y < c.maxY + breit)) continue;
+        if (!eben || h < 0.8 || !wild(x, y, 0) || stellen.some((s) => Math.hypot(s[0] - x, s[1] - y) < 52) || W.colliders.some((c) => x > c.minX - breit && x < c.maxX + breit && y > c.minY - breit && y < c.maxY + breit)) continue;
         setze(W, teile, x, y, Math.atan2(dy / l * seite, dx / l * seite), R); stellen.push([x, y, breit + 2, name]); break;
       }
     }
   });
+  // Abseits der Wege: verfallene Hoefe, vergessene Graeber, Lager und Holzplaetze; so liegt in jeder Richtung etwas am Horizont (D-232)
+  const FERN = ['hof', 'friedhof', 'holzplatz', 'ruine', 'lager', 'mal', 'hof', 'graeber'];
+  for (let i = 0, n = 0; i < 6000 && n < 230; i++) {
+    const x = 200 + R() * 7600, y = 200 + R() * 7600, name = FERN[n % FERN.length], teile = HALT[name], breit = Math.max(...teile.map((t) => Math.max(Math.abs(t[1]), Math.abs(t[2])))) + 1.8; if (!W.T.inside(x, y)) continue;
+    const h = W.T.height(x, y); if (h < 4 || h > 300 || !wild(x, y, 14) || stellen.some((s) => Math.hypot(s[0] - x, s[1] - y) < 130) || ![[breit, 0], [-breit, 0], [0, breit], [0, -breit]].every(([p, q]) => Math.abs(W.T.height(x + p, y + q) - h) < 1.3) || W.colliders.some((c) => x > c.minX - breit && x < c.maxX + breit && y > c.minY - breit && y < c.maxY + breit)) continue;
+    setze(W, teile, x, y, R() * 6.283, R); stellen.push([x, y, breit + 2, name, 1]); n++;
+  }
   return stellen;
 }
 /** w = Drehung um die Hochachse: Teil-x laeuft entlang des Weges, Teil-z zum Weg hin */
