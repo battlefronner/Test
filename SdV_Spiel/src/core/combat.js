@@ -44,13 +44,14 @@ function setState(f, s) { f.state = s; f.t = 0; }
 // ---------------------------------------------------------------- Aktionen
 export function startAttack(D, f, heavy, now) {
   const w = weaponOf(D, f);
-  if (f.state !== 'idle') return { ok: false, why: 'busy' };
+  const folge = f.fluss && f.state === 'recovery' && f.attack && w.kind !== 'ranged' && f.t >= f.attack.recovery * 0.45; // Spieler: der naechste Hieb faellt aus dem Schwung (D-224)
+  if (f.state !== 'idle' && !folge) return { ok: false, why: 'busy' };
   if (w.kind === 'ranged' && !f.loaded) return { ok: false, why: 'empty' };
   const cost = w.stamina * (heavy ? w.heavy_stamina_multiplier : 1);
   if (f.stamina < cost) return { ok: false, why: 'stamina' };
   f.stamina -= cost;
   const mastery = 1 - Math.min(0.1, Math.max(0, (skillValue(f, w) - 5) / 950)); // max 10% schnelleres Ausholen
-  f.attack = { id: newActionId(f.id), heavy, windup: w.windup_s * (heavy ? w.heavy_windup_multiplier : 1) * mastery,
+  f.attack = { id: newActionId(f.id), heavy, windup: w.windup_s * (heavy ? w.heavy_windup_multiplier : 1) * mastery * (f.fluss && w.kind !== 'ranged' ? 0.85 : 1),
     active: w.active_s, recovery: w.recovery_s * (heavy ? 1.2 : 1), hits: new Set(), fired: false, riposte: f.riposte };
   f.riposte = false;
   f.lastActionAt = now;

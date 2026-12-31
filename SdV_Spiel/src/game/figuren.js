@@ -1,5 +1,6 @@
 // Figuren mit Skelett (assets/chars, CC0 Quaternius, gebaut mit tools/assets/chars.mjs).
 // Eine Person = ein Netz + ein Material (Atlas); Waffe und Schild haengen an den Handknochen.
+import { schildAn, schildLage } from './schild.js';
 import { straehnen, istHaar } from './haar.js';
 import { GEWAND, STOFF, ZIVIL, teil, saumVon, ohneBeine, beineSchmal } from './gewand.js';
 import { helm, ohneInseln, blech, brustplatte, turmschild } from './ruestung.js';
@@ -363,6 +364,11 @@ export function grip(form, side) {
   return (R[k] = { q: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)), pos: m.clone().multiplyScalar(0.98), y, z, x });
 }
 
+/** Baut hoechstens ein fehlendes Netz der Figur; true, wenn alle da sind. So verteilt sich eine neue Gestalt auf mehrere Bilder */
+export function netzeBereit(o) {
+  const teile = o.auge ? [...o.teile, 'lidring'] : o.teile, k = teile.join('+');
+  for (const [x, fern, grob] of [['', false, false], ['!', true, false], ['~', false, true]]) if (!geoCache.has(k + x)) { geometry(teile, fern, grob); return false; } return true;
+}
 /** o: {form, teile[], stoff, zweit, haut, haar, weapon, shield, helm, scale, eisen, dreck, hunch} */
 export function makeFigure(o) {
   const g = new THREE.Group(), root = new THREE.Group(); g.add(root);
@@ -371,7 +377,7 @@ export function makeFigure(o) {
   const bone = (n) => sk.bones[FIG.names.indexOf(n)], meshes = [body], h = { group: g, root, body, form, bones: { hr: bone('hand_r'), hl: bone('hand_l'), head: bone('Head'), spine: bone('spine_02') }, meshes, mat: m, nah, fern, mittel, mixer: new THREE.AnimationMixer(body), lay: { u: { cur: null, acts: {} }, o: { cur: null, acts: {} } }, hunch: o.hunch, rock: teile.some((k) => /_(rock|robe|kittel|schoss|schuerze|lederschurz)$/.test(k)), kittel: teile.some((k) => /_kittel$/.test(k)), lang: teile.some((k) => /_(rock|robe)$/.test(k)), eisen: !!o.eisen, real: true, weaponId: o.weapon, shieldId: o.shield, skip: 0, acc: 0 };
   const w = o.weapon && makeWeapon(o.weapon), gr = grip(form, 'r'), gl = grip(form, 'l');
   if (w) { const left = o.weapon === 'bow', B = left ? gl : gr, H = left ? h.bones.hl : h.bones.hr; w.quaternion.copy(B.q); if (left) w.rotateY(Math.PI / 2); w.position.copy(B.pos); w.position.addScaledVector(B.z, left ? 0.03 : -0.03); H.add(w); h.weapon = w; w.traverse((x) => x.isMesh && meshes.push(x)); }
-  if (o.shield && o.shield !== 'none') { const s = makeShield(o.shield, o.zweit); s.quaternion.copy(gl.q); s.position.copy(gl.pos); h.bones.hl.add(s); h.schild = s; s.traverse((x) => x.isMesh && meshes.push(x)); if (SHIELD.rot) { s.rotateX(SHIELD.rot[0]); s.rotateY(SHIELD.rot[1]); s.rotateZ(SHIELD.rot[2]); s.translateZ(SHIELD.z); s.translateY(SHIELD.y); } }
+  if (o.shield && o.shield !== 'none') { const s = makeShield(o.shield, o.zweit); s.traverse((x) => x.isMesh && meshes.push(x)); schildAn(h, s, FIG.names); }
   if (o.helm) { const k = makeHelmet(o.helm, o.helmFarbe); h.bones.head.add(k); k.traverse((x) => x.isMesh && meshes.push(x)); }
   if (o.auge) { const e = zyklopenauge(), R = FIG.rigs[form]; e.applyMatrix4(sk.boneInverses[R.names.indexOf('Head')]); h.bones.head.add(e); }
   if (o.glut) for (const x of [-0.031, 0.031]) { const e = mesh(G.gl = G.gl || new THREE.SphereGeometry(0.0085, 8, 6), new THREE.MeshBasicMaterial({ color: o.glut }), h.bones.head, x, 0.112, 0.105); e.castShadow = false; }
@@ -395,7 +401,6 @@ export function tragePlatz(h, alles = false) {
 }
 /** Waffe in die Hand (true) oder an den Trageplatz */
 export function ziehe(h, an) { if (!h.platz || h.gezogen === an) return; h.gezogen = an; const w = h.weapon; if (an) { h.hand[0].add(w); w.position.copy(h.hand[1]); w.quaternion.copy(h.hand[2]); } else { h.platz.add(w); w.position.set(0, 0, 0); w.quaternion.identity(); } }
-export const SHIELD = { rot: [0, Math.PI, 0], z: 0.05, y: 0 };
 
 // Zeitpunkt des linken Fersenaufsatzes je Gangart (Anteil am Zyklus), an den Fussbahnen der Ablaeufe gemessen
 export const GANG = { gehen: 0.05, schreiten: 0.05, laufen: 0.03, rennen: 0.03, schleichen: 0, ztgehen: 0.05 };
@@ -422,6 +427,7 @@ export function tick(h, dt) {
   if (h.beinRoh) { for (let i = 0; i < 6; i++) h.bein[i].quaternion.copy(h.beinQ[i]); h.kette[0].position.copy(h.beckenP); h.beinRoh = false; }
   h.mixer.update(d); if (!h.isFern) { haltung(h, d); locker(h, d); fuesse(h, d); if (!(h.weit > 14)) miene(h, d); } else if (h.roh) { h.roh = null; h.beinRoh = false; }
   if (h.rock) stoffLage(h, d);
+  if (h.schild) schildLage(h, d);
   const u = h.lay.u, a = u.cur && u.acts[u.cur], g = u.cur && GANG[u.cur];
   if (g !== undefined && a) { const x = Math.floor((a.time / a.getClip().duration - g) * 2 + 2); if (h.tr !== undefined && x !== h.tr) h.tritte = (h.tritte || 0) + 1; h.tr = x; } else h.tr = undefined;
 }
@@ -449,8 +455,8 @@ function locker(h, dt) {
   const n = h.lay.o.cur, z = !h.zWut && !h.zTot && !h.hunch && !h.eisen && n && RUHIG.test(n) ? 1 : 0; h.lock = (h.lock || 0) + (z - (h.lock || 0)) * Math.min(1, dt * 4); if (h.lock < 0.02 || h.weit > 22) return;
   if (!h.lockB) { const R = FIG.rigs[h.form], S = h.body.skeleton, L = [FIG.names.indexOf('upperarm_l'), FIG.names.indexOf('upperarm_r')]; FIG.names.forEach((x, i) => { if (FINGER.test(x)) L.push(i); }); h.lockB = L.map((i) => S.bones[i]); h.lockQ = L.map(() => new THREE.Quaternion()); h.lockO = L.map((i) => new THREE.Quaternion().fromArray(R.rest[i][1])); }
   const B = h.lockB, voll = h.weapon && !h.steckt; for (let i = 0; i < B.length; i++) h.lockQ[i].copy(B[i].quaternion); h.lockRoh = true;
-  for (let i = 0; i < 2; i++) { if (i ? voll : h.schild) continue; hP.identity(); for (let q = B[i].parent; q && q.isBone; q = q.parent) hP.premultiply(q.quaternion); hR.setFromAxisAngle(lZ, (i ? 1 : -1) * (h.rock ? 0.06 : 0.17) * h.lock); hI.copy(hP).invert(); B[i].quaternion.premultiply(hP).premultiply(hR).premultiply(hI); }
-  if (h.weit > 14) return; for (let i = 2; i < B.length; i++) { const r = B[i].name.endsWith('_r'); if (r ? voll : h.schild) continue; B[i].quaternion.slerp(h.lockO[i], 0.62 * h.lock); }
+  for (let i = 0; i < 2; i++) { if (i ? voll : h.schildArm) continue; hP.identity(); for (let q = B[i].parent; q && q.isBone; q = q.parent) hP.premultiply(q.quaternion); hR.setFromAxisAngle(lZ, (i ? 1 : -1) * (h.rock ? 0.06 : 0.17) * h.lock); hI.copy(hP).invert(); B[i].quaternion.premultiply(hP).premultiply(hR).premultiply(hI); }
+  if (h.weit > 14) return; for (let i = 2; i < B.length; i++) { const r = B[i].name.endsWith('_r'); if (r ? voll : h.schildArm) continue; B[i].quaternion.slerp(h.lockO[i], 0.62 * h.lock); }
 }
 /** Mimik: Lidschlag, Blicksprung, Sprechen, Zorn und Schmerz. Eingaben setzt bewege(): zRede, zWut, zAuf (Mund), zFroh, zTot */
 function miene(h, dt) {

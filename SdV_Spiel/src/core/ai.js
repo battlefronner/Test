@@ -36,15 +36,20 @@ export function updateDetection(level, { visible, near, crouch, cover }, dt) {
   return Math.min(100, level + gain);
 }
 
+/** Kaempfer im Dienst der Ausbildung oder Werkstatt: bewaffnet und ab Kampfstufe 4 geuebt. Sie fliehen nicht, auch wenn die Quelle sie als unterstuetzend fuehrt (D-223) */
+export const wehrhaft = (p) => (p.runtime_balance_tier || 0) >= 4 && p.weapon_id !== 'fists' && p.weapon_id !== 'none';
 // Liefert Absicht: 'flee' | 'engage' | 'idle' | 'routine:<name>'
+/** Wer vom Spieler fast totgeschlagen wurde, verliert den Mut (D-226). Elite ab Kampfstufe 7, Untote, Tiere und Maschinen kennen das nicht */
+export const verzagt = (p, hp, hpMax) => hp > 0 && hp < hpMax * 0.35 && (p.runtime_balance_tier || 1) < 7 && !['fauna', 'flora', 'construct', 'undead'].includes(p.body_kind);
 export function decide(profile, ctx) {
-  const role = profile.ai_role;
+  const scheu = ['civilian', 'merchant', 'worker'].includes(profile.ai_role) && !wehrhaft(profile);
+  if (ctx.angst && ctx.playerVisible) return ctx.playerDist <= 18 ? 'flee' : 'watch';
   if (ctx.threat && ctx.threatVisible) {
-    if (['civilian', 'merchant', 'worker'].includes(role)) return ctx.threatDist <= 15 ? 'flee' : 'watch';
+    if (scheu) return ctx.threatDist <= 15 ? 'flee' : 'watch';
     if (profile.body_kind === 'animal') return ctx.threatDist <= 12 ? 'flee' : 'idle';
     return 'engage';
   }
-  if (ctx.hostileToPlayer && ctx.playerVisible) return ['civilian', 'merchant', 'worker'].includes(role) ? 'flee' : 'engage';
+  if (ctx.hostileToPlayer && ctx.playerVisible) return scheu ? 'flee' : 'engage';
   return 'routine:' + routineAt(ctx.hour ?? 12);
 }
 

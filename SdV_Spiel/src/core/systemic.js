@@ -84,6 +84,7 @@ export function finishSystemic(D, W, o) {
   if (o.kind === 'security') safety(W, D.edges.filter((e) => e.a === o.dest || e.b === o.dest).map((e) => e.id), 10);
   if (o.kind === 'repair') W.locations[o.dest].condition = Math.min(100, W.locations[o.dest].condition + 5);
   if (o.kind === 'bounty') W.locations[o.dest].safety = Math.min(100, W.locations[o.dest].safety + 5);
+  const ob = W.player.obligation; if (ob && ob.faction === o.faction) { ob.rest = (ob.rest ?? 2) - 1; if (ob.rest <= 0) { W.player.obligation = null; changeRep(W, o.faction, 5); } } // Arbeitsauflage abgearbeitet
   const g = W.entities[o.giver]; if (g) { g.rel = Math.min(100, (g.rel || 0) + 5); g.consequential = (g.consequential || 0) + 1; }
   if (o.kind === 'delivery') { const L = W.locations[o.dest]; L.stocks[o.item] = (L.stocks[o.item] || 0) + 10; W.economy.ledger.produced += 10; }
   addEvent(W, { type: 'systemic_done', order: o.id, key: 'sysdone:' + o.id });
@@ -130,6 +131,7 @@ export function systemicEvent(D, W, ev) {
 }
 export function release(D, e) { e.status = 'active'; e.hp = D.profileById.get(e.profile).hp; e.capturedAt = undefined; e.heldAt = undefined; e.hostile = false; }
 export function systemicDay(D, W) {
+  const ob = W.player.obligation; if (ob && W.time > ob.due) { W.player.obligation = null; changeRep(W, ob.faction, -10); }
   for (const o of activeSystemic(W)) {
     const e = W.entities[o.giver];
     if (W.time > o.due) failSystemic(D, W, o, 'Die Frist ist verstrichen.');

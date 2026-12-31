@@ -3,7 +3,7 @@
 import { starr, kriegsmaschine } from './gebein.js';
 import { kleide, wehe } from './tracht.js';
 import { GEWAND } from './gewand.js';
-import { FIG, makeFigure, geometry, play, setBlut, setNaehe, tick, tragePlatz, ziehe, SCHAFT } from './figuren.js';
+import { FIG, netzeBereit, makeFigure, geometry, play, setBlut, setNaehe, tick, tragePlatz, ziehe, SCHAFT } from './figuren.js';
 const THREE = window.THREE;
 const hash = (s) => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0) / 4294967296; };
 const SKIN = [0xffffff, 0xf2dccb, 0xe0c0a8, 0xc79a7c, 0xa87c60], HAIR = [0x1c1512, 0x3a2a1c, 0x5c4028, 0x7a5a36, 0x8a8078, 0x2a2220];
@@ -55,6 +55,13 @@ export function maschine(p) {
 }
 /** Koerper aus starren Teilen statt Menschennetz */
 export function starrArt(e, p) { const r = e.role || p.name || ''; if (/Skelett/.test(r)) return 'knochen'; if (p.body_kind !== 'construct') return null; if (/Inkasso-Golem/.test(r)) return 'inkasso'; if (/Golem/.test(r)) return /Torwächter/.test(r) ? 'tor' : 'stein'; return /Titan|Mech/.test(r) ? 'titan' : 'blech'; }
+/** Netze einer Person stueckweise vorbereiten; true, wenn makePerson nichts mehr bauen muss */
+export const personBereit = (e, p, look) => !FIG.ready || ['ballista', 'ram'].includes(p.weapon_id) || !!starrArt(e, p) || netzeBereit(optionen(e, p, look));
+/** Beim Laden alle Zusammenstellungen der Rollen vorbereiten (rund 100, etwa eine Sekunde), damit im Spiel niemand beim Auftauchen das Bild anhaelt */
+export async function vorrat(D) {
+  const look = { cloth: 0x5a4a3a, accent: 0x6a3a2a }; let t = performance.now();
+  for (let i = 0; i < 8; i++) for (const p of D.profiles) { const e = { id: p.name + i, role: p.name }; while (!personBereit(e, p, look)); if (performance.now() - t > 30) { await new Promise((r) => setTimeout(r)); t = performance.now(); } }
+}
 export function makePerson(e, p, look) {
   if (['ballista', 'ram'].includes(p.weapon_id)) return maschine(p, look);
   const o = optionen(e, p, look), art = starrArt(e, p), h = makeFigure(art ? { ...o, glut: null, hunch: false } : o); if (art) { starr(h, art, art === 'knochen' ? 0x9ad0a0 : o.glut); h.grundblut = 0; return h; } h.grundblut = o.blut; setBlut(h, o.blut); if (!o.hunch) tragePlatz(h); kleide(h, e.role || p.name); h.wuerde = !o.hunch && WUERDE.test(e.role || p.name || ''); h.links = h.group.id % 2 === 1; h.gebeugt = p.ai_role === 'civilian' && o.alter > 0.5 ? 0.16 * o.alter : 0; /* Alte gehen gebeugt */ return h;
@@ -134,20 +141,13 @@ export function bewege(h, f, s, dt, dist) {
   else { akt = false; if (FERN.has(w) && s.kampf && !h.hunch) ober('zielen', { fade: 0.2 }); else if (s.kampf && !geht && !h.hunch) ober(w === 'fists' ? 'kampf' : h.schild ? 'schild' : 'kampf', { fade: 0.28 }); else if (s.kampf && h.schild) ober('schild', { fade: 0.25 }); else if (!geht && bein[0] === 'gehen') ober(s.kampf ? 'kampf' : ruhe, { fade: 0.25 }); else ober(bein[0], { rate: bein[1], fade: 0.2 }); }
   h.st0 = st;
   // Klingen stecken im Frieden an Huefte oder Ruecken, Stangenwaffen stehen aufrecht
-  { const blank = s.kampf || (st !== 'idle' && st !== 'stagger') || s.routine === 'hacken'; h.blank = blank ? 2.5 : Math.max(0, (h.blank || 0) - dt); if (h.platz && !h.steckt) ziehe(h, h.blank > 0); }
+  { const blank = s.kampf || (st !== 'idle' && st !== 'stagger') || s.routine === 'hacken'; h.blank = blank ? 2.5 : Math.max(0, (h.blank || 0) - dt); if (h.platz && !h.steckt) ziehe(h, h.blank > 0); h.schildArm = h.blank > 0; }
   // Schusswaffen im Anschlag nach vorn, sonst getragen
   if (h.weapon && FERN.has(w) && w !== 'bow' && w !== 'sling') { const z = s.kampf && st !== 'reload' ? 1 : 0; h.ziel = (h.ziel || 0) + (z - (h.ziel || 0)) * Math.min(1, dt * 8); if (!h.q0) h.q0 = h.weapon.quaternion.clone(); h.weapon.quaternion.copy(h.q0).multiply(Q.setFromAxisAngle(Z, -h.ziel * Math.PI / 2)); }
   tick(h, dt);
   if (h.weapon && !h.steckt && !h.isFern && SCHAFT[w] && !h.hunch) schaft(h, h.blank > 0 ? 0 : 1, dt, SCHAFT[w]);
-  if (h.schild) trage(h, s.kampf || st === 'block' || st === 'parry' || st === 'windup' || st === 'active' || st === 'recovery' ? 0 : 1, dt);
 }
-const TQ = new THREE.Quaternion(), TG = new THREE.Quaternion(), TS = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 2 - 0.25, 0)), TV = new THREE.Vector3();
-/** Getragener Schild: senkrecht aussen am Unterarm statt mit der Hand pendelnd; im Kampf wieder im Griff */
-function trage(h, ziel, dt) {
-  const S = h.schild; if (!S.userData.q) { S.userData.q = S.quaternion.clone(); S.userData.p = S.position.clone(); h.trag = ziel; } h.trag += (ziel - h.trag) * Math.min(1, dt * 7);
-  if (h.trag < 0.01) { S.quaternion.copy(S.userData.q); S.position.copy(S.userData.p); return; }
-  h.bones.hl.getWorldQuaternion(TQ).invert(); h.group.getWorldQuaternion(TG); TQ.multiply(TG); TV.set(0.09, 0.13, 0.02).applyQuaternion(TQ); S.position.copy(S.userData.p).lerp(TV, h.trag); S.quaternion.copy(S.userData.q).slerp(TQ.multiply(TS), h.trag);
-}
+const TQ = new THREE.Quaternion(), TG = new THREE.Quaternion(), TV = new THREE.Vector3();
 /** Stangenwaffe im Frieden: senkrecht neben dem Koerper, unteres Ende ueber dem Boden */
 function schaft(h, ziel, dt, L) {
   const W = h.weapon; if (!W.userData.q) { W.userData.q = W.quaternion.clone(); W.userData.p = W.position.clone(); h.auf1 = ziel; } h.auf1 += (ziel - h.auf1) * Math.min(1, dt * 7);

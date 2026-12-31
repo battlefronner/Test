@@ -299,6 +299,11 @@ T('T017', (check) => {
   check(captivityOptions(D, W).some((o) => o.id === 'released'), 'nach 48 h Entlassung moeglich');
   check(leaveCaptivity(D, W, 'released') && !W.player.captive, 'kein Softlock');
   check(!!W.player.questItems.q01_supply_crate, 'Questgegenstaende erhalten');
+  // Arbeitsauflage bringt wirklich Frieden (D-224)
+  resolveDefeat(D, W, { attacker: { faction: 13, role: 'Straßenschläger', human: true }, captorAlive: true, location: 'lower_entry' });
+  W.player.rep[13] = -80; W.crimes.push({ id: 'x', type: 'assault', jurisdiction: 13, reported: true, settled: false, time: W.time, fine: 200 });
+  W.entities.boese = { id: 'boese', faction: 13, hostile: true, location: 'lower_entry' };
+  check(leaveCaptivity(D, W, 'work') && !W.entities.boese.hostile && W.player.rep[13] > -50 && W.crimes.at(-1).settled && W.player.obligation.rest === 2, 'nach der Arbeitsauflage greift niemand mehr an');
 });
 
 // ------------------------------------------------------------------ M3 (Kern)

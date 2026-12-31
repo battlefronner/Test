@@ -4,6 +4,7 @@
 import { addEvent, learn, DAY } from './world.js';
 import { advanceTime } from './sim.js';
 import { rand, randInt } from './rng.js';
+import { openCrimes } from './politics.js';
 
 const SHELTER_TYPES = ['hq', 'village', 'market', 'gate', 'farm'];
 
@@ -78,14 +79,23 @@ export function captivityOptions(D, W) {
   return o;
 }
 
+/** Rechtmaessig frei: offene Delikte dort sind abgegolten, und weder die Fraktion noch Umstehende greifen weiter an (bis man selbst wieder zuschlaegt) */
+export function frieden(W, faction, ort) {
+  for (const k of openCrimes(W, faction)) k.settled = true;
+  for (const e of Object.values(W.entities)) if (e.hostile && !e.battle && (e.faction === faction || e.location === ort)) { e.hostile = false; e.hostileAt = undefined; }
+  const r = W.player.rep; if ((r[faction] || 0) <= -50) r[faction] = -45;
+  W.player.protectedUntil = Math.max(W.player.protectedUntil || 0, W.time + 1800);
+}
+
 export function leaveCaptivity(D, W, how) {
   const c = W.player.captive;
   if (!c) return false;
   if (how === 'ransom') { if (W.player.cash < c.ransom) return false; W.player.cash -= c.ransom; W.factions[c.by].treasury += c.ransom; }
-  if (how === 'work') { W.player.obligation = { faction: c.by, label: 'Arbeitsauflage: zwei Lieferungen für ' + (D.factionById.get(c.by) || {}).name, due: W.time + 3 * DAY }; advanceTime(D, W, 4 * 3600); }
+  if (how === 'work') { W.player.obligation = { faction: c.by, label: 'Arbeitsauflage: zwei Aufträge für ' + (D.factionById.get(c.by) || {}).name, rest: 2, due: W.time + 3 * DAY }; advanceTime(D, W, 4 * 3600); }
   if (how === 'released' && W.time < c.until) return false;
   if (how === 'escape') { W.player.rep[c.by] = Math.max(-100, (W.player.rep[c.by] || 0) - 5); }
   W.player.captive = null;
+  if (how !== 'escape') frieden(W, c.by, c.location);
   addEvent(W, { type: 'captivity_end', how, key: 'free:' + W.time });
   return true;
 }

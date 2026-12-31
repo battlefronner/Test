@@ -1,6 +1,6 @@
 # Abnahmetests v17 – Kern-Ebene (Browser-Projekt)
 
-Befehl: `node tests/acceptance.mjs` · Node v22.24.0 · 2026-12-31T16:30:26.505Z
+Befehl: `node tests/acceptance.mjs` · Node v22.24.0 · 2026-12-31T19:54:50.020Z
 
 **48 PASS · 5 PARTIAL · 0 FAIL · 0 NOT_RUN** (von 53)
 
@@ -24,7 +24,7 @@ Kern-Ebene bedeutet: Spiellogik ohne Darstellung. Darstellungsbezogene Teile (z.
 | T014 | M2 | Knowledge | PASS | 4 |  |
 | T015 | M2 | Persistence | PASS | 4 |  |
 | T016 | M2 | Defeat | PASS | 8 |  |
-| T017 | M2 | Capture | PASS | 5 |  |
+| T017 | M2 | Capture | PASS | 6 |  |
 | T018 | M3 | Economy | PASS | 3 |  |
 | T019 | M3 | Trade | PASS | 2 |  |
 | T020 | M3 | Property | PASS | 9 |  |

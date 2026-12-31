@@ -3,7 +3,7 @@
 import { mat, toV } from './scene.js';
 import { TEX, makeTextures } from './look.js';
 import { FIG, disposeFigure } from './figuren.js';
-import { makePerson, bewege, geste } from './gestalt.js';
+import { makePerson, personBereit, bewege, geste } from './gestalt.js';
 import { makeFighter, startAttack, startBlock, stopBlock, startReload, startParry, startCast, applySpell, update as updFighter, meleeHit, receiveHit, weaponOf } from '../core/combat.js';
 import { decide, canSee, reactionTime } from '../core/ai.js';
 import { drehe, drehrate, winkel, imHieb, abwehr, darfSchlagen } from '../core/kampftaktik.js';
@@ -79,11 +79,13 @@ export function animate(h, moving, dt, attacking, blocking) {
 }
 
 const LAUNE = { stehen: ['arme', 'stehen', 'nein', 'reden'], arme: ['stehen', 'stehen', 'nein'], ernten: ['saeen', 'giessen', 'stehen'], hacken: ['stehen', 'arme'], trinken: ['stehen', 'reden', 'arme'], reden: ['arme', 'ja', 'nein', 'rufen'] };
+const TASTEN = [0.6, -0.6, 1.1, -1.1, 1.6, -1.6, 2.2, -2.2];
+const BLICK = new window.THREE.Vector3();
 const VOLK = { low: 0.6, mid: 0.85, high: 1, ultra: 1 };
 export class Actors {
   constructor(game) {
     this.g = game; this.live = new Map(); // entityId -> actor
-    this.nextScan = 0;
+    this.nextScan = 0; this.warte = []; this.seit = new WeakMap(); this.kalt = true; // kalt: erster Blick auf einen Ort, alle duerfen sofort da sein
   }
   get D() { return this.g.D; } get W() { return this.g.W; }
 
@@ -95,6 +97,7 @@ export class Actors {
       const d = Math.hypot(l.x_m - P.pos.x, l.y_m - P.pos.y);
       if (d < lod.near_enter_m + 60) { materialize(D, W, l.id, Math.round((l.type === 'hq' ? 24 : 18) * q)); if (l.type === 'market') besucher(D, W, l.id, Math.round(34 * q)); else if (l.type === 'gate') besucher(D, W, l.id, Math.round(12 * q)); else if (l.type === 'village' || l.type === 'farm') besucher(D, W, l.id, Math.round(18 * q), 4500); /* Doerfer ohne eigene Einwohnerzahl: Leute aus der Umgebung arbeiten dort */ }
     }
+    if (this.pX !== undefined && Math.hypot(P.pos.x - this.pX, P.pos.y - this.pY) > 45) this.kalt = true; this.pX = P.pos.x; this.pY = P.pos.y; this.warte = this.warte.filter((q) => q.h);
     this.anwohner(now);
     for (const e of Object.values(W.entities)) {
       if (e.haus || e.passant) { if (!this.live.has(e.id)) heimkehr(D, W, e); continue; }
@@ -107,26 +110,45 @@ export class Actors {
       if (e.versetzt) { if (a) { this.despawn(a); e.versetzt = false; continue; } e.versetzt = false; }
       // Persoenliche Feindschaft nach einem Uebergriff klingt nach einem Tag ausser Sicht ab (sonst blieben einzigartige Auftraggeber fuer immer gesperrt)
       if (e.hostile && !a && !e.hunting && !e.battle) { if (e.hostileAt === undefined) { if (e.unique) e.hostileAt = W.time; } else if (W.time > e.hostileAt + 86400) { e.hostile = false; e.hostileAt = undefined; } }
-      if (!a && d < lod.near_enter_m && (this.live.size < lod.near_actor_budget || e.battle) && e.hp > 0) this.spawn(e);
+      if (!a && d < lod.near_enter_m && e.hp > 0) this.warte.push({ e, d });
       if (a) {
         if (d > lod.near_leave_m) { a.farSince = a.farSince || now; if (now - a.farSince > lod.leave_delay_real_s && a.f.state !== 'windup' && a.f.state !== 'active') this.despawn(a); }
         else a.farSince = 0;
       }
     }
+    this.warte.sort((a, b) => (a.d || 0) - (b.d || 0)); if (this.kalt) { while (this.warte.length) this.hole(this.warte.shift(), true); this.kalt = false; }
   }
+  /** Sieht der Spieler diese Stelle, und ist sie nah genug, dass ein Auftauchen auffiele? */
+  imBlick(x, y, weit) { const c = this.g.camera, p = c.position, dx = x - p.x, dy = -y - p.z, d = Math.hypot(dx, dy); if (d < 6) return true; if (d > weit) return false; c.getWorldDirection(BLICK); return (dx * BLICK.x + dy * BLICK.z) / d > 0.35 * Math.hypot(BLICK.x, BLICK.z); }
+  /** Eine wartende Person in die Welt holen; false, wenn sie noch warten muss */
+  hole(q, sofort) {
+    const e = q.e, B = this.D.sim.lod.near_actor_budget; if (this.live.has(e.id) || e.hp <= 0 || !e.alive) return true;
+    if (q.h) { const A = this.g.world.stadt.wohnungen.aktiv.get(q.h); if (!A) return true; const w = this.g.world.raum; if (!sofort && w && w.haus === q.h && this.imBlick(e.pos.x, e.pos.y, 20)) return false; }
+    else {
+      if (!sofort && this.imBlick(e.pos.x, e.pos.y, 60)) { const seit = this.seit.get(e) || (this.seit.set(e, this.g.now), this.g.now); if (!(e.battle || e.hunting) || this.g.now - seit < 3) return false; }
+      if (this.live.size >= B && !e.battle) { let f = null, fd = Math.max(q.d + 30, 70); for (const a of this.live.values()) { if (a.e.battle || a.haus || a.f.state !== 'idle') continue; const d = Math.hypot(a.f.x - this.pX, a.f.y - this.pY); if (d > fd) { fd = d; f = a; } } if (!f) return true; this.despawn(f); }
+    }
+    if (!sofort && !personBereit(e, this.D.profileById.get(e.profile), LOOK[e.faction] || LOOK[0])) return false;
+    this.seit.delete(e); const a = this.spawn(e); if (q.h) { a.haus = q.h; a.nr = q.i; a.f.hz = q.s.z; a.platz = q.s; a.wechsel = this.g.now + 15 + Math.random() * 30; this.setzen(a); this.place(a); } return true;
+  }
+  /** Je Bild hoechstens eine Person, damit nichts ruckelt */
+  nachschub() { for (let i = 0; i < Math.min(this.warte.length, 6); i++) { const q = this.warte[i], n = this.live.size, t = performance.now(); if (this.hole(q, false)) { this.warte.splice(i, 1); i--; } if (this.live.size !== n || performance.now() - t > 1.5) return; } }
 
   /** Bewohner der ausgebauten Haeuser und Passanten auf den Strassen anlegen und wieder aufloesen */
   anwohner(now) {
     const D = this.D, W = this.W, w = this.g.world, H = w.stadt.wohnungen, pf = this.g.player.f;
     for (const a of [...this.live.values()]) if ((a.haus && !H.aktiv.has(a.haus)) || (a.e.passant && Math.hypot(a.f.x - pf.x, a.f.y - pf.y) > 125)) this.despawn(a);
     if (this.g.player.underground) return;
-    for (const [h, A] of H.aktiv) { if (A.bewohnt === W) continue; A.bewohnt = W; hausBewohner(D, W, h).forEach((e, i) => { if (this.live.has(e.id) || e.hp <= 0) return; const s = this.stelle(h, A, i, hourOf(W.time)); if (!s) return; e.pos = { x: s.x, y: s.y }; const a = this.spawn(e); a.haus = h; a.nr = i; a.f.hz = s.z; a.platz = s; a.wechsel = now + 15 + Math.random() * 30; this.setzen(a); this.place(a); }); }
+    for (const [h, A] of H.aktiv) { if (A.bewohnt === W) continue; A.bewohnt = W; hausBewohner(D, W, h).forEach((e, i) => { if (this.live.has(e.id) || e.hp <= 0) return; const s = this.stelle(h, A, i, hourOf(W.time)); if (!s) return; e.pos = { x: s.x, y: s.y }; this.warte.push({ e, h, i, s, d: Math.hypot(h.x - pf.x, h.y - pf.y) }); }); }
     // Passanten: tags bis 12, nachts bis 2, nur auf Strassen und Wegen in der Naehe, Auftauchen ausserhalb des Nahbereichs
     const std = hourOf(W.time), nacht = std >= 21 || std < 6; let n = 0; for (const a of this.live.values()) if (a.e.passant) n++; const q = VOLK[this.g.settings.quality] || 1; if (n >= (nacht ? 5 : 32) * q || this.live.size > 76 * q) return;
     const nah = []; for (const k of D.edges) { if (k.type === 'tunnel') continue; const A = D.locationById.get(k.a), B = D.locationById.get(k.b), dx = B.x_m - A.x_m, dy = B.y_m - A.y_m, l = Math.hypot(dx, dy), t = Math.max(0, Math.min(1, ((pf.x - A.x_m) * dx + (pf.y - A.y_m) * dy) / (l * l))); if (l > 30 && Math.hypot(A.x_m + dx * t - pf.x, A.y_m + dy * t - pf.y) < 60) nah.push([A, dx / l, dy / l, l, t * l, k.type]); }
     if (!nah.length) return; const [A, ux, uy, l, t0, typ] = nah[Math.floor(Math.random() * nah.length)]; if (typ !== 'street' && n >= 8) return;
-    const vor = Math.random() < 0.5 ? -1 : 1, t = t0 + vor * (this.warm ? 65 + Math.random() * 35 : 12 + Math.random() * 85); if (t < 14 || t > l - 14) return; const ri = Math.random() < 0.7 ? -vor : vor, sp = ri * (1.3 + Math.random() * 1.6), x = A.x_m + ux * t + uy * sp, y = A.y_m + uy * t - ux * sp;
-    const e = passant(D, W, x, y); if (!e) return; const a = this.spawn(e); a.strasse = { A, ux, uy, l, ri, sp }; a.f.yaw = Math.atan2(ux * ri, uy * ri); a.kyaw = a.f.yaw; if (n > 18 * q) this.warm = true;
+    for (let nr = this.kalt ? Math.round((nacht ? 5 : 24) * q) : 1; nr > 0; nr--) this.neuerPassant(A, ux, uy, l, t0, this.kalt);
+  }
+  neuerPassant(A, ux, uy, l, t0, kalt) {
+    const D = this.D, W = this.W, vor = Math.random() < 0.5 ? -1 : 1, t = t0 + vor * (kalt ? 8 + Math.random() * 90 : 45 + Math.random() * 70); if (t < 14 || t > l - 14) return; const ri = Math.random() < 0.7 ? -vor : vor, sp = ri * (1.3 + Math.random() * 1.6), x = A.x_m + ux * t + uy * sp, y = A.y_m + uy * t - ux * sp;
+    if (!kalt && this.imBlick(x, y, 95)) return; const e = passant(D, W, x, y); if (!e) return; const a = this.spawn(e); a.strasse = { A, ux, uy, l, ri, sp }; a.f.yaw = Math.atan2(ux * ri, uy * ri); a.kyaw = a.f.yaw;
   }
   /** Aufenthaltsort im Haus nach Tageszeit */
   stelle(h, A, i, std) { const l = A.plaetze, bett = l.filter((q) => q.art === 'bett'), rest = l.filter((q) => q.art !== 'bett'); if ((std < 6 || std >= 22) && bett.length) return bett[i % bett.length]; return rest.length ? rest[Math.floor(Math.random() * rest.length)] : null; }
@@ -167,7 +189,7 @@ export class Actors {
   despawn(a) { this.flush(a); this.g.world.scene.remove(a.h.group); if (a.h.body) disposeFigure(a.h); this.live.delete(a.e.id); }
   flush(a) { const e = a.e; if (!e.versetzt) e.pos = { x: a.f.x, y: a.f.y }; if (a.werk && !e.versetzt) e.heim = { ...a.home, l: e.location }; else if (e.heim) delete e.heim; e.yaw = a.f.yaw; e.hp = a.f.hp; e.lastSeen = this.W.time; e.version++; }
   flushAll() { for (const a of this.live.values()) this.flush(a); }
-  clear() { for (const A of this.g.world.stadt.wohnungen.aktiv.values()) A.bewohnt = null; this.warm = false; for (const a of [...this.live.values()]) { this.g.world.scene.remove(a.h.group); if (a.h.body) disposeFigure(a.h); } this.live.clear(); }
+  clear() { for (const A of this.g.world.stadt.wohnungen.aktiv.values()) A.bewohnt = null; this.kalt = true; this.warte.length = 0; this.pX = undefined; for (const a of [...this.live.values()]) { this.g.world.scene.remove(a.h.group); if (a.h.body) disposeFigure(a.h); } this.live.clear(); }
 
   place(a) {
     const T = this.g.terrain, ug = this.g.world.underground;
@@ -199,7 +221,7 @@ export class Actors {
 
   update(dt, now) {
     const D = this.D, W = this.W, G = this.g, P = W.player, pf = G.player.f;
-    if (now >= this.nextScan) { this.nextScan = now + 0.5; this.scan(now); }
+    if (now >= this.nextScan) { this.nextScan = now + 0.5; this.scan(now); } else if (this.warte.length) this.nachschub();
     const playerTarget = pf;
     this.schlagende = 0; for (const a of this.live.values()) if (a.target && a.target.isPlayer && (a.f.state === 'windup' || a.f.state === 'active')) this.schlagende++;
     let meleeOnPlayer = 0; const w0 = G.world.stadt.wohnungen;
@@ -225,7 +247,7 @@ export class Actors {
             if (d < td && d < (a.e.battle ? 70 : 30)) { td = d; threat = o; }
           }
         }
-        const hostile = this.hostileToPlayer(a);
+        const hostile = this.hostileToPlayer(a), angst = a.e.angst > W.time && !a.e.battle && !a.e.spar && !a.e.following;
         if (hostile && playerVisible && (!threat || pd < td)) { threat = { f: pf, isPlayer: true }; td = pd; }
         // Gefolge: Feinde des Spielers sind Bedrohungen (nur gesehene, Reichweite 30 m)
         if (a.e.following && !a.e.escortOnly) {
@@ -237,8 +259,8 @@ export class Actors {
           }
           if (ord === 'retreat') threat = null;
         }
-        a.intent = decide(a.p, { threat: !!threat, threatVisible: !!threat, threatDist: td, hostileToPlayer: hostile, playerVisible, hour: hourOf(W.time) });
-        a.target = threat;
+        a.intent = decide(a.p, { threat: !!threat, threatVisible: !!threat, threatDist: td, hostileToPlayer: hostile, playerVisible, angst, playerDist: pd, hour: hourOf(W.time) });
+        a.target = angst && a.intent === 'flee' ? { f: pf, isPlayer: true } : threat;
         if (a.intent === 'engage' && threat && threat.isPlayer) a.engagedPlayer = true;
       }
       // 06: 00-06 Schlaf - Zivilisten sind im Haus (unsichtbar, nicht ansprechbar), Wachen bleiben im Dienst
@@ -299,10 +321,15 @@ export class Actors {
       const dx = tx - f.x, dy = ty - f.y, d = Math.hypot(dx, dy);
       if (d <= stop) return d;
       const s = Math.min(d - stop, speed * mf * (f.effects.bind ? 0.35 : 1) * dt);
-      f.x += dx / d * s; f.y += dy / d * s; f.yaw = Math.atan2(dx, dy);
-      const pos = { x: f.x, y: f.y };
-      G.world.collide(pos, 0.35, G.world.fuss(f), a.haus || true);
+      // Hindernisse umgehen: wer nicht vorankommt, tastet seitlich nach einem freien Weg und bleibt eine Weile dabei
+      const x0 = f.x, y0 = f.y, um = a.umBis > now ? a.um : 0, w = Math.atan2(dx, dy) + um, ux = Math.sin(w), uy = Math.cos(w), pos = this._go || (this._go = {}), fu = G.world.fuss(f); pos.x = x0 + ux * s; pos.y = y0 + uy * s;
+      G.world.collide(pos, 0.35, fu, a.haus || true); f.yaw = w;
+      if (s > 1e-4 && d > 0.8 && (pos.x - x0) * ux + (pos.y - y0) * uy < s * 0.5 && !(a.tastBis > now)) {
+        a.tastBis = now + 0.25; const g0 = Math.atan2(dx, dy), se = a.umSeite || (a.umSeite = Math.random() < 0.5 ? -1 : 1); let frei = false;
+        for (const k of TASTEN) { const q = g0 + k * se, p = this._ta || (this._ta = {}), px = x0 + Math.sin(q) * 0.9, py = y0 + Math.cos(q) * 0.9; p.x = px; p.y = py; G.world.collide(p, 0.35, fu, a.haus || true); if (Math.hypot(p.x - px, p.y - py) < 0.12) { a.um = k * se; if (k < 0) a.umSeite = -se; a.umBis = now + 0.6 + Math.abs(k) * 0.5; frei = true; break; } } if (!frei || d < 1.4) a.stockt = true;
+      }
       f.x = pos.x; f.y = pos.y; a.moving = true;
+      if (!(now - a.wegT < 1.6)) { if (now - a.wegT < 2 && Math.hypot(f.x - a.wegX, f.y - a.wegY) < Math.min(0.6, speed * 0.6)) a.stockt = true; a.wegT = now; a.wegX = f.x; a.wegY = f.y; if (a.stockt) a.umSeite = -(a.umSeite || 1); }
       return d;
     };
     const ord = this.W.player.retinueOrder || 'follow';
@@ -313,7 +340,7 @@ export class Actors {
       if (a.intent !== 'engage' || !a.target || a.target.isPlayer) { go(pf.x, pf.y, d > 6 ? a.run : a.speed, 2.5); return; }
     }
     if ((a.intent === 'engage' || a.intent === 'flee') && a.sitzt) { a.sitzt = null; a.los = now; }
-    if (a.intent === 'engage' && a.target) {
+    if (a.intent === 'engage' && a.target) { a.stockt = false;
       const t = a.target.f;
       const w = weaponOf(this.D, f);
       const range = w.kind === 'ranged' ? 18 : w.range_m;
@@ -353,7 +380,7 @@ export class Actors {
     } else if (a.haus) { this.daheim(a, now, go);
     } else if (a.strasse) {
       const s = a.strasse, t = (f.x - s.A.x_m) * s.ux + (f.y - s.A.y_m) * s.uy, z = t + s.ri * 5; if (z < 12 || z > s.l - 12) { s.ri = -s.ri; s.sp = -s.sp; }
-      const vx = f.x, vy = f.y; go(s.A.x_m + s.ux * z + s.uy * s.sp, s.A.y_m + s.uy * z - s.ux * s.sp, a.speed * 0.62, 0.3); if (Math.hypot(f.x - vx, f.y - vy) < dt * 0.2) { s.fest = (s.fest || 0) + dt; if (s.fest > 1.5) { s.fest = 0; s.sp = -s.sp; } } else s.fest = 0;
+      go(s.A.x_m + s.ux * z + s.uy * s.sp, s.A.y_m + s.uy * z - s.ux * s.sp, a.speed * 0.62, 0.3); if (a.stockt) { a.stockt = false; s.ri = -s.ri; s.sp = -s.sp; }
     } else {
       // Routine nach 06-Tagesplan: Arbeit am Platz, 18-22 Uhr Treffpunkt am Ortszentrum (Taverne/Feuer),
       // Ruhe/Vorbereitung langsam am Heim, Soldaten patrouillieren zwischen zwei Punkten.
@@ -365,13 +392,13 @@ export class Actors {
         if (routine === 'social' && civ && !a.e.mandatory) { cx = L.x_m + 4; cy = L.y_m - 6; r = 5; stay = 15; }
         else if ((routine === 'rest' || routine === 'prepare') && !a.e.mandatory) { r = 3; stay = 12; }
         else if (!civ && !a.e.mandatory && !a.e.following) { a.patrol = !a.patrol; cx = a.home.x + (a.patrol ? 12 : -12); cy = a.home.y + (a.patrol ? 6 : -6); r = 2; stay = 10; }
-        a.werk = this.werkplatz(a, routine, civ); if (a.werk) { a.wander = { x: a.werk.x, y: a.werk.y, until: now + 45 + Math.random() * 60 }; if (!a.begonnen && Math.hypot(a.werk.x - G.player.f.x, a.werk.y - G.player.f.y) > 32 && Math.hypot(f.x - G.player.f.x, f.y - G.player.f.y) > 32) { f.x = a.werk.x; f.y = a.werk.y; } } else a.wander = { x: cx + (Math.random() - 0.5) * r * 2, y: cy + (Math.random() - 0.5) * r * 2, until: now + stay };
+        a.werk = this.werkplatz(a, routine, civ); if (a.werk) { a.wander = { x: a.werk.x, y: a.werk.y, until: now + 45 + Math.random() * 60 }; a.wegT = undefined; if (!a.begonnen && Math.hypot(a.werk.x - G.player.f.x, a.werk.y - G.player.f.y) > 32 && Math.hypot(f.x - G.player.f.x, f.y - G.player.f.y) > 32) { f.x = a.werk.x; f.y = a.werk.y; } } else { a.wander = { x: cx, y: cy, until: now + stay }; for (let i = 0; i < 4; i++) { const p = { x: cx + (Math.random() - 0.5) * r * 2, y: cy + (Math.random() - 0.5) * r * 2 }, x = p.x, y = p.y; G.world.collide(p, 0.45, G.world.T.height(x, y), true); if (Math.hypot(p.x - x, p.y - y) < 0.02) { a.wander.x = x; a.wander.y = y; break; } } a.wegT = undefined; }
       }
       a.routine = routine; a.begonnen = true; // nur beim Erscheinen in der Ferne darf jemand schon am Platz stehen
       if (a.werk && Math.hypot(f.x - a.werk.x, f.y - a.werk.y) < 0.6) { f.yaw = a.werk.yaw; a.taetig = true; return; }
       if (a.e.location === 'schinder' && G.world.underground) { const r = G.world.underground.room, w = a.wander; w.x = Math.max(r.minX + 1, Math.min(r.maxX - 1, w.x)); w.y = Math.max(r.minY + 1, Math.min(r.maxY - 1, w.y)); }
-      const vx = f.x, vy = f.y; go(a.wander.x, a.wander.y, a.speed * 0.6, 0.5);
-      if (a.werk) { a.fest = Math.hypot(f.x - vx, f.y - vy) < dt * 0.2 ? (a.fest || 0) + dt : 0; if (a.fest > 1.5) { a.fest = 0; a.wander = null; } } // haengt fest: neues Ziel
+      go(a.wander.x, a.wander.y, a.speed * 0.6, 0.5);
+      if (a.stockt) { a.stockt = false; a.werk = null; a.wander = { x: f.x, y: f.y, until: now + 3 + Math.random() * 6 }; } // kein Durchkommen: hier verweilen, dann ein neues Ziel
     }
   }
 
@@ -481,7 +508,7 @@ export class Actors {
       const f = a.f;
       if (f.state === 'downed' || this.geschont(a, now)) continue;
       const d = Math.hypot(f.x - hit.fromX, f.y - hit.fromY);
-      if (d > (hit.range || 1.5) + 0.35) continue;
+      if (d > (hit.range || 1.5) + 0.35 + (a.p.body_kind === 'cyclops' ? 0.35 : 0)) continue;
       const ang = Math.abs(((Math.atan2(f.x - hit.fromX, f.y - hit.fromY) - G.player.f.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
       if (ang > 0.9) continue;
       if (G.world.segmentBlocked(hit.fromX, hit.fromY, G.player.feet() + 1.4, f.x, f.y, G.world.fuss(f) + 1.2)) continue;

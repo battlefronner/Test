@@ -50,6 +50,8 @@ function sammel(mat) {
 }
 /** Gemeinsame Normalen an Eckpunkten gleicher Lage: Findlinge ohne Facetten */
 const glaette = (g) => { const p = g.attributes.position, n = g.attributes.normal, m = new Map(), key = (i) => Math.round(p.getX(i) * 2000) + ',' + Math.round(p.getY(i) * 2000) + ',' + Math.round(p.getZ(i) * 2000), S = []; g.computeVertexNormals(); const q = g.attributes.normal || n; for (let i = 0; i < p.count; i++) { const k = key(i), v = m.get(k) || [0, 0, 0]; v[0] += q.getX(i); v[1] += q.getY(i); v[2] += q.getZ(i); m.set(k, v); S.push(v); } S.forEach((v, i) => { const l = Math.hypot(...v) || 1; q.setXYZ(i, v[0] / l, v[1] / l, v[2] / l); }); q.needsUpdate = true; };
+/** Fuehrt eine haeppchenweise Arbeit am Stueck aus */
+export const zuEnde = (i) => { let r; while (!(r = i.next()).done); return r.value; };
 export class Satz {
   constructor() { this.m = new Map(); this.o = new THREE.Object3D(); this.versatz = 0; }
   add(geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) { const o = this.o; o.position.set(x, y, z); o.rotation.set(rx, ry, rz, 'YXZ'); o.scale.set(sx, sy, sz); o.updateMatrix(); return this.roh(geo, mat, o.matrix); }
@@ -61,22 +63,25 @@ export class Satz {
   /** Teile eines anderen Satzes versetzt uebernehmen */
   uebernehme(z, x, y, zz) { const v = new THREE.Matrix4().makeTranslation(x, y, zz); for (const [m, l] of z.m) { if (!this.m.has(m)) this.m.set(m, []); const t = this.m.get(m); for (const [g, q] of l) t.push([g, q.premultiply(v)]); } }
   /** -> [[material, geometrie]] */
-  bauen() {
+  bauen() { return zuEnde(this.bauenG()); }
+  /** dasselbe in Haeppchen: gibt zwischendurch ab, damit kein Bild haengt */
+  *bauenG() {
     // Bauteile gleicher Oberflaeche in verschiedenen Toenungen: Farbe in die Eckpunkte, ein Material, ein Zeichenaufruf
     const m0 = this.m, ton = new Map(); this.m = new Map(); for (const [mat, l] of m0) { const g = sammel(mat); if (!this.m.has(g)) this.m.set(g, []); const q = this.m.get(g); for (const e of l) { if (g !== mat) ton.set(e, mat.color); q.push(e); } }
-    const out = []; const v = new THREE.Vector3(), nm = new THREE.Matrix3();
+    let takt = 0; const out = []; const v = new THREE.Vector3(), nm = new THREE.Matrix3();
     for (const [mat, list] of this.m) {
       let nv = 0, ni = 0; for (const [g] of list) { nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
       const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), U = new Float32Array(nv * 2), C = mat.vertexColors ? new Float32Array(nv * 3) : null, I = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni); let a = 0, b = 0;
       for (const e of list) { const [g, m] = e, fc = C && ton.get(e); if (fc) for (let i = 0; i < g.attributes.position.count; i++) C.set([fc.r, fc.g, fc.b], (a + i) * 3); const p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv; nm.getNormalMatrix(m);
         for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m); P.set([v.x, v.y, v.z], (a + i) * 3); v.fromBufferAttribute(n, i).applyMatrix3(nm).normalize(); N.set([v.x, v.y, v.z], (a + i) * 3); if (u) { U[(a + i) * 2] = u.getX(i); U[(a + i) * 2 + 1] = u.getY(i); } }
         const spiegel = m.determinant() < 0; if (g.index) { for (let i = 0; i < g.index.count; i += 3) { const t = [g.index.getX(i), g.index.getX(i + 1), g.index.getX(i + 2)]; if (spiegel) t.reverse(); I[b++] = t[0] + a; I[b++] = t[1] + a; I[b++] = t[2] + a; } } else for (let i = 0; i < p.count; i++) I[b++] = i + a;
-        a += p.count; }
+        a += p.count; if ((takt += p.count) > 1200) { takt = 0; yield; } }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.BufferAttribute(U, 2)); if (C) g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.setIndex(new THREE.BufferAttribute(I, 1)); g.computeBoundingSphere(); out.push([mat, g]);
     }
     return out;
   }
-  in(group, x = 0, y = 0, z = 0) { for (const [m, g] of this.bauen()) { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; group.add(o); } }
+  in(group, x = 0, y = 0, z = 0) { zuEnde(this.inG(group, x, y, z)); }
+  *inG(group, x = 0, y = 0, z = 0) { for (const [m, g] of yield* this.bauenG()) { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; group.add(o); } }
 }
 
 const holz = () => pbr('bretter', 0x4a3424), dunkel = () => pbr('bretter', 0x33251b);

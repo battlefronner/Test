@@ -1,7 +1,7 @@
 // Haeuserzeilen der Metropole entlang der Strassen: namenlose Buergerhaeuser, alle begehbar (Innenausbau siehe wohnung.js).
 // Fern: je 500-m-Block ein einfaches Netz. Nah: 120-m-Zellen mit vollem Bauschmuck, beim Naeherkommen gebaut.
 import { pbr, wandMat } from './material.js';
-import { Satz, hausDeko, hausdach, FENSTER } from './bau.js';
+import { Satz, zuEnde, hausDeko, hausdach, FENSTER } from './bau.js';
 import { TEIL } from './platz.js';
 import { Wohnungen, gruende, hausKoerper, TUER, WAND as DICKE } from './wohnung.js';
 const THREE = window.THREE;
@@ -74,7 +74,8 @@ export class Stadt {
     bau(leer, (m, a, hh, d, ry = 0) => W.einrichtung.stell(m, x + a * k + d * s, b + hh, -y - a * s + d * k, ry + h.yaw + D.dreh), zufall(D.seed));
     const rx = Math.min(rad, quer ? 1.3 : rad) * 0.8, bx = Math.abs(c) * rx + Math.abs(q) * tief, by = Math.abs(q) * rx + Math.abs(c) * tief; W.colliders.push({ minX: x - bx, maxX: x + bx, minY: y - by, maxY: y + by, bottom: b, top: b + hoch, haus: h, ob: { x, y, c, q, w: rx, d: tief * 0.85 } });
   }
-  netz(z, voll) {
+  netz(z, voll) { return zuEnde(this.netzG(z, voll)); }
+  *netzG(z, voll) {
     const s = new Satz(), m = new THREE.Matrix4(), g = new THREE.Group();
     for (const h of z.list) { const t = new Satz(), w = h.w - 0.5, d = h.d - 0.5, wm = wandMat(h.wand); t.versatz = (h.seed % 100) / 100; { const H = h.floors * 3 + h.sockel, y = h.floors * 3 - H / 2; if (!voll) t.box(wm, h.w, H, h.d, 0, y, 0); else { const q = (h.w - TUER) / 2; t.box(wm, h.w, H, DICKE, 0, y, -h.d / 2 + DICKE / 2); for (const e of [-1, 1]) { t.box(wm, DICKE, H, h.d - 2 * DICKE, e * (h.w / 2 - DICKE / 2), y, 0); t.box(wm, q, H, DICKE, e * (TUER + q) / 2, y, h.d / 2 - DICKE / 2); } t.box(wm, TUER, h.sockel - 0.05, DICKE, 0, -h.sockel / 2 - 0.025, h.d / 2 - DICKE / 2); }
         if (h.vor) { const o = h.floors * 3; t.box(wm, h.w, o - 2.95, h.vor, 0, (o + 2.95) / 2, h.d / 2 + h.vor / 2); if (voll) { const hz = pbr('bretter', 0x33251b), n = Math.max(2, Math.round(h.w / 2.2)); for (let i = 0; i <= n; i++) { const x = (i / n - 0.5) * (h.w - 0.3); if (Math.abs(x) < 0.7) continue; t.box(hz, 0.18, 0.2, h.vor + 0.25, x, 2.86, h.d / 2 + h.vor / 2); t.box(hz, 0.14, 0.62, 0.14, x, 2.5, h.d / 2 + 0.24, 0, 0.72); } } } // vorkragendes Obergeschoss auf Knaggen
@@ -82,20 +83,21 @@ export class Stadt {
       if (voll) { const o = { w, d, floors: h.floors, wand: h.wand, dach: h.dach, tuer: 's', offen: true, stadt: true, seed: h.seed, giebel: h.giebel, walm: h.walm, vor: h.vor, gauben: h.gauben }; hausDeko(t, o); if (o.schlot && h.seed % 5 < 3 && !h.schlot) { const [a, b, e] = o.schlot, c = Math.cos(h.yaw), q = Math.sin(h.yaw); h.schlot = [h.x + a * c + e * q, h.g0 + b, h.y + a * q - e * c]; } } else { for (let f = 0; f < h.floors; f++) for (const x of [-0.31, 0.31]) for (const e of [-1, 1]) t.add(SCHEIBE, FENSTER, x * w, f * 3 + 1.75, e * (h.d / 2 + 0.02) + (e > 0 && f ? h.vor : 0), 0, e < 0 ? Math.PI : 0); t.add(TUERBLATT, pbr('bretter', 0x33251b), 0, 1.1, h.d / 2 + 0.02); hausdach(t, h.w, h.d, h.floors * 3, h.dach, wm, h); }
       if (voll && h.deko) { const D = h.deko, S = new Satz(), v = new THREE.Matrix4().makeRotationY(D.dreh).setPosition(D.lx, D.h, D.lz); D.bau(S, () => {}, zufall(D.seed)); for (const [mt, l] of S.m) for (const [geo, a] of l) t.roh(geo, mt, a.premultiply(v)); }
       if (voll && !h.vor && h.seed % 3 === 0) { const dm = pbr('schiefer', h.dach), hz = pbr('bretter', 0x3a2a1c); t.box(dm, 2.3, 0.07, 1.15, 0, 2.72, h.d / 2 + 0.5, 0, 0.32); for (const e of [-1, 1]) { t.box(hz, 0.09, 0.09, 1.1, e * 0.95, 2.45, h.d / 2 + 0.45, 0, 0.75); t.box(hz, 0.1, 0.7, 0.1, e * 0.95, 2.2, h.d / 2 + 0.05); } } /* Vordach */
-      m.makeRotationY(h.yaw).setPosition(h.x - z.x, h.g0, -(h.y - z.y)); for (const [mt, l] of t.m) { if (!s.m.has(mt)) s.m.set(mt, []); const q = s.m.get(mt); for (const [geo, a] of l) q.push([geo, a.premultiply(m)]); } }
-    s.in(g); g.position.set(z.x, 0, -z.y); g.visible = false; this.W.scene.add(g); return g;
+      m.makeRotationY(h.yaw).setPosition(h.x - z.x, h.g0, -(h.y - z.y)); for (const [mt, l] of t.m) { if (!s.m.has(mt)) s.m.set(mt, []); const q = s.m.get(mt); for (const [geo, a] of l) q.push([geo, a.premultiply(m)]); } yield; }
+    yield* s.inG(g); g.position.set(z.x, 0, -z.y); g.visible = false; this.W.scene.add(g); return g;
   }
   weg(z, art) { const g = z[art]; if (!g) return; this.W.scene.remove(g); g.traverse((o) => o.geometry && o.geometry.dispose()); z[art] = null; }
-  /** hoechstens eine neue Zelle je Aufruf */
+  /** Neue Zellen entstehen in Haeppchen von wenigen Millisekunden; bis dahin bleibt die grobe Fassung stehen */
   update(px, py, weit, sofort = false) {
-    let bau = sofort ? 1e9 : 1;
+    if (this.auftrag) { const A = this.auftrag, bis = performance.now() + 2.5; let r; do r = A.i.next(); while (!r.done && (sofort || performance.now() < bis)); if (r.done) { A.z[A.art] = r.value; this.auftrag = null; } }
+    const baue = (z, art) => { if (sofort) z[art] = this.netz(z, art === 'nah'); else if (!this.auftrag) this.auftrag = { z, art, i: this.netzG(z, art === 'nah') }; };
     for (const b of this.bloecke.values()) {
       const db = Math.max(Math.abs(b.x - px), Math.abs(b.y - py)) - 1.5 * Z; // Abstand zum Blockrand
       let offen = db < 120 && b.zellen.some((z) => Math.hypot(z.x - px, z.y - py) < 170);
-      if (offen) for (const z of b.zellen) if (!z.fern) { if (bau > 0) { z.fern = this.netz(z, false); z.fern.visible = false; bau--; } else offen = false; }
+      if (offen) for (const z of b.zellen) if (!z.fern) { baue(z, 'fern'); if (!z.fern) offen = false; }
       b.netz.visible = !offen && db < weit;
       for (const z of b.zellen) {
-        const d = Math.hypot(z.x - px, z.y - py), nah = offen && d < 150; if (nah && !z.nah && bau > 0) { z.nah = this.netz(z, true); bau--; }
+        const d = Math.hypot(z.x - px, z.y - py), nah = offen && d < 150; if (nah && !z.nah) baue(z, 'nah');
         if (z.nah && d > 420) this.weg(z, 'nah'); if (z.fern && db > 300) this.weg(z, 'fern');
         const v = !!(nah && z.nah); if (z.nah) z.nah.visible = v; if (z.fern) z.fern.visible = offen && !v;
       }

@@ -1,6 +1,7 @@
 // Ich-Ansicht: eigener Koerper unter der Kamera und Waffenfuehrung vor der Kamera (D-193). Nur Darstellung:
 // Zeiten kommen aus dem laufenden Angriff, Treffer und Reichweite rechnet weiterhin der Kampfkern.
 import { FIG, grip } from './figuren.js';
+import { schildLage } from './schild.js';
 const V = (x, y, z) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), glatt = (a, b, v) => { const q = Math.max(0, Math.min(1, (v - a) / (b - a))); return q * q * (3 - 2 * q); };
 const ZWEI = new Set(['greatsword', 'flamberge', 'hammer', 'axe']), STANGE = new Set(['spear', 'pike', 'halberd', 'glaive', 'staff']), STICH = new Set(['spear', 'pike', 'rapier']), FERN = new Set(['bow', 'crossbow', 'arquebus', 'musket', 'shieldmusket', 'sling']);
 // Haltungen im Kamerarahmen (x rechts, y hoch, z vorn): Griff, Klingenrichtung, Schneide
@@ -72,5 +73,5 @@ export function ichKoerper(h, cam, vor, neig, heb, f, dt, schw, gang) {
   if (zwei && !h.schild) schliesse(h);
   if (!h.schild && !zwei) { z1.copy(LINKS); z1.z = -z1.z; }
   const frei = !h.schild && !zwei; welt(T, z1, C, sk); if (!frei) { z1.copy(h.griffL.pos).multiplyScalar(sk).applyQuaternion(qh); T.sub(z1); } welt(S, kp, C, sk); arm(h, 0, k, frei);
-  h.group.updateMatrixWorld(true);
+  h.group.updateMatrixWorld(true); if (h.schild) schildLage(h, dt, 1);
 }

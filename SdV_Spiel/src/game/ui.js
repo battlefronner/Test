@@ -1,7 +1,7 @@
 // Oberflaeche (09_WELTJOURNAL_UI): HUD, Dialog, Journal, Karte, Inventar, Handel, Lehrer, Speichern, Einstellungen.
 // Reines DOM, keine Spiellogik: alle Aenderungen laufen ueber Kernfunktionen.
 import { ETAPPEN, ergebnis, wahlVon, wegGueltig } from '../core/herkunft.js';
-import { dayOf, hourOf, removeItem, changeRep } from '../core/world.js';
+import { dayOf, hourOf, removeItem, hinlegen, changeRep } from '../core/world.js';
 import { ST, currentStep } from '../core/quests.js';
 import { activeSystemic, systemicObjective } from '../core/systemic.js';
 import { resolveDowned } from '../core/social.js';
@@ -372,7 +372,8 @@ export class UI {
       const group = (st, title) => { const qs = D.quests.filter((q) => W.quests[q.id].status === st); return !qs.length ? '' : '<h3>' + title + ' (' + qs.length + ')</h3>' + qs.map((q) => {
         const s = currentStep(D, W, q.id); return row(esc(q.title) + ' <span class="dim">' + (q.category === 'main' ? 'Haupt' : q.category === 'endgame' ? 'Endspiel' : 'Fraktion') + '</span>' + (s ? dim(esc(s.objective)) + (s.journal ? dim('„' + esc(s.journal) + '“') : '') + lohn(q) : st === ST.OFFERED || st === ST.READY ? dim(esc(q.giver_role) + ' · ' + esc((D.locationById.get(q.offer_location) || {}).name)) + lohn(q) : ''), st === ST.ACTIVE ? pin(q.id) : ''); }).join(''); };
       const sys = activeSystemic(W);
-      body = group(ST.ACTIVE, 'Aktiv') + group(ST.READY, 'Abzugeben') + (sys.length ? '<h3>Laufende Arbeiten (' + sys.length + '/12)</h3>' + sys.map((o) => row(esc(o.title) + ' <span class="dim">' + o.copper + ' K, ' + o.xp + ' Erfahrung</span>' + dim(esc(systemicObjective(D, W, o)) + ' · Frist ' + when(o.due)), pin(o.id))).join('') : '') + group(ST.OFFERED, 'Angeboten') + group(ST.DONE, 'Abgeschlossen');
+      const ob = P.obligation;
+      body = (ob ? row(esc(ob.label) + dim('Noch ' + (ob.rest ?? 2) + ' · Frist ' + when(ob.due))) : '') + group(ST.ACTIVE, 'Aktiv') + group(ST.READY, 'Abzugeben') + (sys.length ? '<h3>Laufende Arbeiten (' + sys.length + '/12)</h3>' + sys.map((o) => row(esc(o.title) + ' <span class="dim">' + o.copper + ' K, ' + o.xp + ' Erfahrung</span>' + dim(esc(systemicObjective(D, W, o)) + ' · Frist ' + when(o.due)), pin(o.id))).join('') : '') + group(ST.OFFERED, 'Angeboten') + group(ST.DONE, 'Abgeschlossen');
     } else if (tab === 'log') {
       body = (P.meldungen || []).slice().reverse().map(([t, x]) => row(esc(x), '<span class="dim">Tag ' + dayOf(t) + ' ' + String(hourOf(t)).padStart(2, '0') + ':' + String(Math.floor(t % 3600 / 60)).padStart(2, '0') + '</span>')).join('') || none('Noch keine Meldungen.');
     } else if (tab === 'people') {
@@ -459,11 +460,11 @@ export class UI {
     const wert = (n, v, alt, e = '', gut = 1) => { const d = alt === undefined || alt === null ? 0 : v - alt; return '<div class="row"><span>' + n + '</span><span>' + zahl(v) + e + (Math.abs(d) > 1e-6 ? ' <span class="' + (d * gut > 0 ? 'good' : 'bad') + '">(' + (d > 0 ? '+' : '−') + zahl(Math.abs(d)) + ')</span>' : '') + '</span></div>'; }, zahl = (v) => String(Math.round(v * 100) / 100).replace('.', ',');
     const platz = (n, id, name, ab) => '<div class="platz">' + (id && id !== 'none' && id !== 'fists' ? symbol(id) : '<span class="leer"></span>') + '<span><span class="dim">' + n + '</span><br>' + esc(name) + '</span>' + (ab ? '<button data-a="' + ab + '" title="' + n + ' ablegen">✕</button>' : '') + '</div>';
     let det = '<div class="dim">Hier ist nichts.</div>';
-    if (k) { const w = D.weaponById.get(k), a = D.armorById.get(k), s = D.shieldById.get(k), n = P.inventory[k]; let act = '';
+    if (k) { const w = D.weaponById.get(k), a = D.armorById.get(k), s = D.shieldById.get(k), n = P.inventory[k], ab = P.weapon === k ? 'eqw:fists' : P.shield === k ? 'eqs:none' : P.armor === k && k !== 'cloth' && P.inventory.cloth ? 'eqa:cloth' : ''; let act = '';
       if (w) act = P.weapon === k ? '<span class="good">ausgerüstet</span>' : '<button data-a="eqw:' + k + '">Ausrüsten</button>'; else if (a) act = P.armor === k ? '<span class="good">getragen</span>' : '<button data-a="eqa:' + k + '">Anziehen</button>'; else if (s) act = P.shield === k ? '<span class="good">getragen</span>' : '<button data-a="eqs:' + k + '">Anlegen</button>'; else if (['food', 'fish', 'fruit', 'meat', 'water', 'bandage'].includes(k)) act = '<button data-a="use:' + k + '">Benutzen</button>';
       det = '<div class="kopf">' + symbol(k) + '<span><b>' + esc(D.itemName(k)) + '</b><br><span class="dim">' + n + ' Stück · ' + zahl(D.itemMass(k) * n) + ' kg' + (D.itemPrice(k) ? ' · Grundwert ' + money(D.itemPrice(k)) : '') + '</span></span></div>' +
         (w ? wert('Schaden', w.damage, w0.damage) + wert('Durchschlag', w.armor_penetration, w0.armor_penetration) + wert('Reichweite', w.range_m, w0.range_m, ' m') + wert('Ausholen', w.windup_s, w0.windup_s, ' s', -1) + wert('Ausdauer je Hieb', w.stamina, w0.stamina, '', -1) : '') + (a ? wert('Rüstwert', a.armor, a0.armor) + wert('Behinderung', a.mobility_penalty * 100, a0.mobility_penalty * 100, ' %', -1) + wert('Gewicht', a.mass_kg, a0.mass_kg, ' kg', -1) : '') + (s ? wert('Blockwirkung', s.block_pct * 100, s0.block_pct * 100, ' %') + wert('Standfestigkeit', s.stability, s0.stability) : '') +
-        '<div class="tabs" style="margin-top:10px">' + act + ' <button data-a="drop:' + k + '">Ablegen</button>' + (n > 1 ? ' <button data-a="dropall:' + k + '">Alle ablegen</button>' : '') + '</div>'; }
+        '<div class="tabs" style="margin-top:10px">' + act + (ab ? ' <button data-a="' + ab + '">Ablegen</button>' : '') + ' <button data-a="drop:' + k + '">Auf den Boden legen</button>' + (n > 1 ? ' <button data-a="dropall:' + k + '">Alle auf den Boden</button>' : '') + '</div>'; }
     const qi = Object.keys(P.questItems), alt = this.kind === 'inventory' && this.panel ? this.panel.querySelector('.panel').scrollTop : 0;
     const o = this.open('<h2>Inventar</h2><div class="tasche"><div class="ich"><canvas id="figur" aria-label="Deine Figur"></canvas>' + platz('Waffe', P.weapon, w0.name, P.weapon !== 'fists' && 'eqw:fists') + platz('Rüstung', P.armor, a0.name) + platz('Schild', P.shield, s0.name, P.shield !== 'none' && 'eqs:none') +
       '<div class="row"><span>Geld</span><span>' + money(P.cash) + '</span></div><div class="row"><span>Last</span><span class="' + (load > 1 ? 'bad' : '') + '">' + (load * kap).toFixed(1).replace('.', ',') + ' / ' + kap + ' kg</span></div><div class="last"><i style="width:' + Math.min(100, load * 100) + '%"' + (load > 1 ? ' class="voll"' : '') + '></i></div></div>' +
@@ -479,11 +480,11 @@ export class UI {
         if (c === 'eqs') { P.shield = q; this.g.player.setWeapon(this.g.player.f.weaponId); }
         if (c === 'dis') wearDisguise(W, P.disguise === Number(q) ? null : Number(q));
         if (c === 'use') this.notify(this.g.useItem(q));
-        if (c === 'drop' || c === 'dropall') { removeItem(W, q, c === 'drop' ? 1 : P.inventory[q]); if (P.weapon === q && !P.inventory[q]) { P.weapon = 'fists'; this.g.player.setWeapon('fists'); } }
+        if (c === 'drop' || c === 'dropall') { const m = c === 'drop' ? 1 : P.inventory[q]; if (removeItem(W, q, m)) { hinlegen(W, q, m, this.g.player.f, this.g.player.underground); this.g.bodenDinge(); if (!P.inventory[q]) { const w = P.weapon === q; if (w) { P.weapon = 'fists'; P.drawn = false; } if (P.shield === q) P.shield = 'none'; if (P.armor === q) P.armor = 'cloth'; this.g.player.setWeapon(w ? 'fists' : this.g.player.f.weaponId); } this.notify(D.itemName(q) + ' liegt vor dir (E: aufheben)'); } }
         this.inventory(); const b = [...this.panel.querySelectorAll('[data-a]')].find((x) => x.dataset.a === a); if (b) b.focus({ preventScroll: true });
       });
     o.querySelector('.panel').classList.add('breit'); o.querySelector('.panel').scrollTop = alt; this.kind = 'inventory';
-    try { figurBild(this.g.renderer, this.g.player.h.group, o.querySelector('#figur')); } catch (e) { console.warn('Figurbild', e); }
+    try { figurBild(this.g.renderer, this.g.player.h, o.querySelector('#figur')); } catch (e) { console.warn('Figurbild', e); }
   }
 
   saveLoad(mode) {
@@ -542,7 +543,7 @@ export class UI {
     p.querySelectorAll('[data-k]').forEach((el) => el.addEventListener('input', () => {
       const k = el.dataset.k;
       const v = el.type === 'checkbox' ? el.checked : el.tagName === 'SELECT' ? el.value : Number(el.value);
-      if (k === 'difficulty') { s.difficulty = v; if (this.g.W) { this.g.W.player.difficulty = v; this.g.player.applyDifficulty(); } } else s[k] = v;
+      if (k === 'difficulty') { s.difficulty = v; if (this.g.W) { this.g.W.player.difficulty = v; this.g.player.applyDifficulty(); } } else s[k] = v; if (k === 'quality') s.stufeSelbst = true;
       this.g.applySettings();
     }));
   }

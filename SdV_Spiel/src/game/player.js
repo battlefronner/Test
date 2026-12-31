@@ -19,7 +19,7 @@ export class Player {
     this.g = game;
     const W = game.W, D = game.D, P = W.player;
     this.f = makeFighter(D, { id: 'player', x: P.pos.x, y: P.pos.y, yaw: P.yaw, hp: P.hp, hpMax: P.hpMax, stamina: P.stamina, staminaMax: P.staminaMax,
-      mana: P.mana, manaMax: P.manaMax, weaponId: P.drawn ? P.weapon : 'fists', armorId: P.armor, shieldId: P.shield, skills: P.skills, spells: P.spells });
+      mana: P.mana, manaMax: P.manaMax, weaponId: P.drawn ? P.weapon : 'fists', armorId: P.armor, shieldId: P.shield, skills: P.skills, spells: P.spells }); this.f.fluss = true;
     this.f.loaded = !!P.loaded;
     this.applyDifficulty();
     this.h = this.figur(P.drawn ? P.weapon : 'fists');
@@ -107,13 +107,13 @@ export class Player {
   }
   halten(now) {
     if (!this.lmbDown) return; const f = this.f; if (weaponOf(this.D, f).kind === 'ranged') return;
-    if (!this.hiebAb) { if (f.state === 'idle' && now - this.lmbDown > 0.02) { this.attack(false, now); if (f.state === 'windup') this.hiebAb = now; else this.lmbDown = 0; } return; }
+    if (!this.hiebAb) { if ((f.state === 'idle' || f.state === 'recovery') && now - this.lmbDown > 0.02) { this.attack(false, now); if (f.state === 'windup') this.hiebAb = now; else if (f.state === 'idle') this.lmbDown = 0; } return; }
     const seit = now - this.hiebAb; if (seit < 0.2) return; this.lmbDown = 0; verstaerken(this.D, f, seit, 0.36);
   }
   rmb(down, now) {
     const D = this.D, f = this.f;
     this.rmbHalt = down;
-    if (down) { this.rmbDown = now; startBlock(D, f, now); return; }
+    if (down) { this.rmbDown = now; if (!this.W.player.captive && !this.mounted) this.zieheWaffe(); startBlock(D, f, now); return; }
     const held = now - this.rmbDown;
     stopBlock(f);
     if (held < 0.2) startParry(D, f, now); // Antippen = Parade
@@ -121,25 +121,26 @@ export class Player {
   attack(heavy, now) {
     if (this.W.player.captive || this.g.tactical) return;
     if (this.mounted) { this.g.ui.notify('Erst absteigen (G)'); return; }
+    this.zieheWaffe();
     if (this.f.state === 'block') stopBlock(this.f); // aus der Deckung zuschlagen
     const r = startAttack(this.D, this.f, heavy, now);
     if (!r.ok && r.why === 'busy') { this.puffer = heavy; this.pufferBis = now + this.D.combat.melee_attack_buffer_s; } // 03: Eingabepuffer 0,15 s
     if (r.ok) { this.pufferBis = 0; this.zielA = weaponOf(this.D, this.f).kind === 'ranged' ? null : this.hiebZiel(weaponOf(this.D, this.f).range_m + 1.5); }
-    if (!r.ok && r.why === 'empty') this.g.ui.notify('Waffe ist nicht geladen (R)');
-    if (!r.ok && r.why === 'stamina') this.g.ui.flashStat('stamina');
+    if (!r.ok && r.why === 'empty') this.reload(now); // Klick mit leerer Waffe laedt
+    if (!r.ok && r.why === 'stamina') { this.g.ui.flashStat('stamina'); if (now - (this.mattAb ?? -9) > 4) { this.mattAb = now; this.g.ui.notify('Zu erschöpft für einen Hieb'); } }
   }
   /** Gegner in Laufrichtung zuerst (Verfolgerkamera), sonst vor der Kamera */
   hiebZiel(m) {
     const e = this.eingabe; if (this.lock) return this.lock;
     if (e && !this.W.player.fp && this.g.settings.zielhilfe !== false) { const z = this.vorne(m, 0.6, e); if (z) return z; }
-    return this.vorne(m, 0.75);
+    return this.vorne(m, 0.75) || this.vorne(m - 0.6, 0.45, 0, true); // kein Feind da: wer unmittelbar vor einem steht
   }
   dodge(now) { if (!startDodge(this.D, this.f, now)) { if (this.f.stamina < this.D.combat.dodge_stamina) this.g.ui.flashStat('stamina'); else this.rolleBis = now + 0.2; /* kurz zu frueh gedrueckt: sobald moeglich */ } else { this.rolleBis = 0; /* in Laufrichtung, ohne Eingabe nach hinten */
     const i = this.g.input, v = (i.KeyW ? 1 : 0) - (i.KeyS ? 1 : 0), q = (i.KeyD ? 1 : 0) - (i.KeyA ? 1 : 0), w = this.yaw + (v || q ? Math.atan2(q, v) : Math.PI); this.dodgeDir = { x: Math.sin(w), y: Math.cos(w), back: false }; } }
   /** Naechster Feind vor dem Spieler: Reichweite m, halber Winkel w */
-  vorne(m, w, richtung = 0) {
+  vorne(m, w, richtung = 0, alle = false) {
     let b = null, bd = m; const f = this.f, yaw = this.yaw + richtung;
-    for (const a of this.g.actors.live.values()) { const dx = a.f.x - f.x, dy = a.f.y - f.y, d = Math.hypot(dx, dy); if (d < bd && a.f.state !== 'downed' && a.h.group.visible && Math.abs(winkel(Math.atan2(dx, dy) - yaw)) < w && this.g.actors.hostileToPlayer(a)) { b = a; bd = d; } }
+    for (const a of this.g.actors.live.values()) { const dx = a.f.x - f.x, dy = a.f.y - f.y, d = Math.hypot(dx, dy); if (d < bd && a.f.state !== 'downed' && a.h.group.visible && Math.abs(winkel(Math.atan2(dx, dy) - yaw)) < w && (alle || this.g.actors.hostileToPlayer(a))) { b = a; bd = d; } }
     return b;
   }
   reload(now) {
@@ -206,6 +207,8 @@ export class Player {
   }
   // Heilung ueber Zeit: Verband 20 HP/4 s (Treffer unterbricht), Mahlzeit 10 % in 10 Spielminuten
   addRegen(kind, hp, secs) { this.regen = (this.regen || []).filter((r) => r.kind !== kind); this.regen.push({ kind, rate: hp * talent(this.W.player, 'zaeh', 1.25) / secs, left: secs }); }
+  /** Wer zuschlaegt oder deckt, zieht dabei die Waffe: sonst kaempft man unbemerkt mit blossen Faeusten */
+  zieheWaffe() { const P = this.W.player; if (P.drawn || P.weapon === 'fists' || !['idle', 'block'].includes(this.f.state)) return; P.drawn = true; this.setWeapon(P.weapon); }
   toggleDraw() {
     const P = this.W.player;
     if (this.f.state !== 'idle') return;
@@ -246,10 +249,10 @@ export class Player {
       onCastComplete: (ff, cast) => G.castComplete(ff, cast, now),
     });
     if (this.rolleBis > now && !G.dialogOpen) { const bis = this.rolleBis; this.dodge(now); if (this.rolleBis) this.rolleBis = bis; } // auch im Ausweichfenster am Ende der Erholung
-    if (f.state === 'idle' && !G.dialogOpen) {
-      if (this.pufferBis > now && !this.lmbDown) this.attack(this.puffer, now);
+    if ((f.state === 'idle' || (f.state === 'recovery' && this.pufferBis > now)) && !G.dialogOpen) {
+      if (this.pufferBis > now && !this.lmbDown) { const bis = this.pufferBis; this.attack(this.puffer, now); if (this.pufferBis) this.pufferBis = bis; }
       else if (this.lmbDown && !this.hiebAb) this.halten(now);
-      else if (this.rmbHalt && now - this.rmbDown > 0.2) startBlock(D, f, now); // gehaltene Deckung steht nach Hieb oder Taumeln wieder
+      else if (f.state === 'idle' && this.rmbHalt && now - this.rmbDown > 0.2) startBlock(D, f, now); // gehaltene Deckung steht nach Hieb oder Taumeln wieder
     }
     if (this.lmbDown && this.hiebAb && !G.dialogOpen) this.halten(now);
     // Bewegung
@@ -277,7 +280,7 @@ export class Player {
     if (P.injuries.some((i) => i.kind === 'heavy')) speed *= 0.8; else if (wantSprint && P.injuries.length) speed *= 0.9;
     this.sprinting = wantSprint && !!(fwd || side);
     speed *= moveFactor(f, this.D);
-    if (weaponOf(D, f).kind !== 'ranged') speed *= f.state === 'windup' ? 0.8 : f.state === 'active' ? 0.55 : f.state === 'recovery' ? 0.7 : 1; // Gewicht im Hieb
+    if (weaponOf(D, f).kind !== 'ranged') speed *= f.state === 'windup' ? 0.92 : f.state === 'active' ? 0.7 : f.state === 'recovery' ? 0.88 : 1; // Gewicht im Hieb
     let mx = 0, my = 0;
     if (fwd || side) {
       const s = Math.sin(this.yaw), c = Math.cos(this.yaw);
@@ -286,10 +289,10 @@ export class Player {
     }
     if (f.state === 'dodge' && this.dodgeDir) { const k = this.dodgeDir.back ? -1 : 1; mx = this.dodgeDir.x * k; my = this.dodgeDir.y * k; speed = 6.5 * (1 - (this.D.armorById.get(f.armorId).mobility_penalty || 0)); }
     // Gewicht: schwere Schritte beim Anlaufen, Auslaufen und Richtungswechsel; Ruestung macht traeger. Hoechsttempo bleibt nach Vorgabe
-    { const vx = mx * speed, vy = my * speed, k = f.state === 'dodge' ? 1 : this.luft ? Math.min(1, dt * 3) : /* im Sprung kaum lenkbar */ Math.min(1, dt * (this.mounted ? 2.4 : (fwd || side ? (f.inCombat ? 13 : wantSprint ? 4.6 : 6.5) : f.inCombat ? 15 : 8) /* im Kampf zaehlt der schnelle Ausfallschritt */ * (1 - (D.armorById.get(f.armorId).mobility_penalty || 0) * 1.5))); this.gx = (this.gx || 0) + (vx - (this.gx || 0)) * k; this.gy = (this.gy || 0) + (vy - (this.gy || 0)) * k; if (!vx && !vy && Math.hypot(this.gx, this.gy) < 0.15) this.gx = this.gy = 0; }
+    { const vx = mx * speed, vy = my * speed, k = f.state === 'dodge' ? 1 : this.luft ? Math.min(1, dt * 3) : /* im Sprung kaum lenkbar */ Math.min(1, dt * (this.mounted ? 2.4 : (fwd || side ? (f.inCombat ? 14 : wantSprint ? 8 : 10) : f.inCombat ? 15 : 11) /* im Kampf zaehlt der schnelle Ausfallschritt */ * (1 - (D.armorById.get(f.armorId).mobility_penalty || 0) * 1.5))); this.gx = (this.gx || 0) + (vx - (this.gx || 0)) * k; this.gy = (this.gy || 0) + (vy - (this.gy || 0)) * k; if (!vx && !vy && Math.hypot(this.gx, this.gy) < 0.15) this.gx = this.gy = 0; }
     const pos = { x: f.x + this.gx * dt, y: f.y + this.gy * dt };
     { const z = this.zielA, A = f.attack; // Ausfallschritt zum Gegner im letzten Teil des Ausholens
-      if (z && A && z.f.state !== 'downed' && (f.state === 'active' || (f.state === 'windup' && f.t > A.windup * 0.45))) { const dx = z.f.x - f.x, dy = z.f.y - f.y, d = Math.hypot(dx, dy), soll = Math.max(0.95, weaponOf(D, f).range_m * 0.72); if (d > soll) { const k = Math.min(d - soll, (A.heavy ? 4.4 : 3.2) * dt) / d; pos.x += dx * k; pos.y += dy * k; } }
+      if (z && A && z.f.state !== 'downed' && (f.state === 'active' || (f.state === 'windup' && f.t > A.windup * 0.45))) { const dx = z.f.x - f.x, dy = z.f.y - f.y, d = Math.hypot(dx, dy), soll = Math.max(0.95, weaponOf(D, f).range_m * 0.72); if (d > soll) { const k = Math.min(d - soll, (A.heavy ? 5.6 : 4.6) * dt) / d; pos.x += dx * k; pos.y += dy * k; } }
       if (f.kx || f.ky) { pos.x += f.kx * dt; pos.y += f.ky * dt; const k = Math.exp(-8 * dt); f.kx *= k; f.ky *= k; if (Math.abs(f.kx) + Math.abs(f.ky) < 0.05) f.kx = f.ky = 0; } }
     if (!this.underground && !this.satz) { // Felswaende: bergauf wird es ab rund 40 Grad muehsam, ab 52 Grad geht es nicht weiter
       const T = this.g.terrain, h0 = T.height(f.x, f.y), l = Math.hypot(pos.x - f.x, pos.y - f.y); if (l > 1e-5 && this.z < h0 + 0.3) { const st = (T.height(f.x + (pos.x - f.x) / l * 0.8, f.y + (pos.y - f.y) / l * 0.8) - h0) / 0.8; if (st > 0.85) { const k = Math.max(0, 1 - (st - 0.85) / 0.45); pos.x = f.x + (pos.x - f.x) * k; pos.y = f.y + (pos.y - f.y) * k; } } }
@@ -390,7 +393,7 @@ export class Player {
     // Schrittgewicht: Kopf senkt sich mit jedem Schritt, wiegt leicht zur Standbeinseite; abschaltbar mit dem Kamerawackeln
     { const v = this.luft || this.mounted ? 0 : this.v || 0, k = this.schwK = (this.schwK || 0) + ((s.shake === false ? 0 : Math.min(1, v / 5)) - (this.schwK || 0)) * Math.min(1, dt * 6); this.schw = (this.schw || 0) + dt * (4.2 + v * 0.95) * (v > 0.3 ? 1 : 0); if (k > 0.01) { const m = k * (0.25 + 0.75 * this.camBlend); cam.position.y -= Math.abs(Math.sin(this.schw)) * 0.045 * m; cam.position.addScaledVector(right, Math.sin(this.schw) * 0.022 * m); cam.rotateZ(Math.sin(this.schw) * 0.0045 * m); } }
     if (this.g.shake > 0.002) { const k = this.g.shake, t = this.g.now; cam.rotateX(Math.sin(t * 47) * k * 0.05); cam.rotateY(Math.sin(t * 39 + 2) * k * 0.045); cam.rotateZ(Math.sin(t * 31 + 4) * k * 0.06); this.g.shake *= Math.exp(-dt * 7); } else this.g.shake = 0;
-    const targetFov = (fp ? s.fovFirst : s.fovThird) + (this.sprinting && this.v > 5 ? 5 : 0) - 24 * zk;
+    const targetFov = (fp ? s.fovFirst : s.fovThird) + (this.sprinting && this.v > 5 ? 9 : 0) - 24 * zk;
     this.fov += (targetFov - this.fov) * Math.min(1, dt * 8);
     cam.fov = Math.atan(Math.tan(this.fov * Math.PI / 360) * 9 / 16) * 360 / Math.PI; cam.updateProjectionMatrix(); // Sichtfeld der Vorgabe ist waagerecht (bei 16:9), die Kamera rechnet senkrecht
     const ich = this.camBlend > 0.85, eng = !ich && this.arm < 0.75 * sc; // Kamera im Ruecken einer Wand: Figur ausblenden statt Hinterkopf zeigen

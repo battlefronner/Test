@@ -2,7 +2,7 @@
 import { loadData } from '../core/data.js';
 import { newGame as coreNewGame } from '../core/game.js';
 import { advanceTime, deliverInfo, questTick } from '../core/sim.js';
-import { locationAt, addEvent, changeRep, learn, removeItem, hourOf, DAY } from '../core/world.js';
+import { locationAt, addEvent, changeRep, learn, removeItem, aufheben, hourOf, DAY } from '../core/world.js';
 import { ST, currentStep, questEvent } from '../core/quests.js';
 import { resolveDefeat, captivityOptions, leaveCaptivity } from '../core/defeat.js';
 import { writeSlot, readSlot, listSlots, autosaveSlot } from '../core/save.js';
@@ -19,7 +19,7 @@ import { battleAt, localizeBattle, foldLocal } from '../core/war.js';
 import { pickpocket, hausTruhe, hasMount } from '../core/services.js';
 import { makeEntity, practice } from '../core/world.js';
 import { talent } from '../core/herkunft.js';
-import { canSee, updateDetection } from '../core/ai.js';
+import { canSee, updateDetection, verzagt } from '../core/ai.js';
 import { Terrain, WorldScene, toV, mat } from './scene.js';
 import { makeRain, updateRain } from './look.js';
 import { makeHimmel, Umgebung, Nachbild } from './himmel.js';
@@ -33,7 +33,8 @@ import { richte, NAHBREITE } from './schatten.js';
 import { FIG, loadFiguren, disposeFigure } from './figuren.js';
 import { Player } from './player.js';
 import { Actors } from './actors.js';
-import { geste } from './gestalt.js';
+import { buendel } from './platz.js';
+import { geste, makePerson, vorrat } from './gestalt.js';
 import { UI, ESSEN } from './ui.js';
 import { ACTIONS, taste } from './keys.js';
 import { dingName } from './namen.js';
@@ -53,7 +54,7 @@ const lsStorage = {
 };
 /** Grafikstufen von fein nach grob; ultra ist die Vorgabe des eigenstaendigen Programms auf starken Grafikkarten */
 const STUFEN = ['ultra', 'high', 'mid', 'low'], fein = (q) => q === 'high' || q === 'ultra';
-const DEFAULT_SETTINGS = { sens: 1, invert: false, fovFirst: 90, fovThird: 80, quality: 'mid', volume: 0.6, volAmb: 1, volFx: 1, fontScale: 100, shake: true, toggleMove: false, colorBlind: false, difficulty: 'normal', bigText: false };
+const DEFAULT_SETTINGS = { sens: 1, invert: false, fovFirst: 90, fovThird: 80, quality: 'mid', stufeSelbst: false, volume: 0.6, volAmb: 1, volFx: 1, fontScale: 100, shake: true, toggleMove: false, colorBlind: false, difficulty: 'normal', bigText: false };
 
 class Game {
   constructor(D) {
@@ -63,7 +64,7 @@ class Game {
     this.input = {}; this.now = 0; this.lastAuto = 0; this.fixtureMeshes = new Map(); this.tracers = [];
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); this.renderer.info.autoReset = false; this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.shadowMap.enabled = true;
-    if (PROGRAMM && !localStorage.getItem('sdv17:settings')) { const gl = this.renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'), n = e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''; this.settings.quality = /intel|swiftshader|llvmpipe|basic render/i.test(n) ? 'high' : 'ultra'; } /* erster Start: Vorgabe nach Grafikkarte, tempo() stuft bei Bedarf ab */
+    if (PROGRAMM && !localStorage.getItem('sdv17:settings')) { const gl = this.renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'), n = e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''; this.settings.quality = /intel|swiftshader|llvmpipe|basic render/i.test(n) ? 'mid' : 'high'; } if (this.settings.quality === 'ultra' && !this.settings.stufeSelbst) this.settings.quality = 'high'; /* ultra nur auf Wunsch: sie war als Vorgabe zu schwer */ /* erster Start: Vorgabe nach Grafikkarte, tempo() stuft bei Bedarf ab */
     this.renderer.outputEncoding = THREE.sRGBEncoding; this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.0;
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     document.body.prepend(this.renderer.domElement);
@@ -96,10 +97,13 @@ class Game {
   begin() {
     if (this.actors) this.actors.clear();
     if (this.player) { this.world.scene.remove(this.player.h.group); this.camera.remove(this.player.fpArms); }
+    // Nichts aus dem vorigen Spielstand mitnehmen: eine alte Uebung machte sonst alle Umstehenden unverwundbar
+    this.sparring = null; this.sparQuest = null; this.sparEnde = 0; this.arenaDuel = false; this.lastAttacker = null; this.gegner = null; this.battle = null; this.zeitlupe = 0; this.tactical = false; this.input = {};
+    for (const e of Object.values(this.W.entities)) if (e.spar) { e.spar = false; if (!e.hostileAt) e.hostile = false; }
     this.player = new Player(this); this.world.spieler = this.player;
     this.actors = new Actors(this);
     if (this.tiere) this.tiere.leeren(); this.tiere = new Tiere(this);
-    ensureQuestRoles(this.D, this.W);
+    ensureQuestRoles(this.D, this.W); this.bodenDinge();
     this.started = true; $('#hud').hidden = false;
     this.lastLoc = null;
     this.setPaused(false);
@@ -140,7 +144,8 @@ class Game {
   applySettings() {
     try { localStorage.setItem('sdv17:settings', JSON.stringify(this.settings)); } catch (e) { /* */ }
     const q = this.settings.quality;
-    this.renderer.setPixelRatio((q === 'low' ? 0.75 : fein(q) ? Math.min(2, devicePixelRatio || 1) : 1) * (this.settings.autoRes === false ? 1 : this.skala || 1));
+    const dpr = q === 'low' ? 0.75 : fein(q) ? Math.min(2, devicePixelRatio || 1) : 1, punkte = innerWidth * innerHeight * dpr * dpr, grenze = { ultra: 8.4e6, high: 3.8e6 }[q] || 2.4e6; /* 4K, 1440p, sonst knapp ueber 1080p */
+    this.renderer.setPixelRatio(dpr * Math.min(1, Math.sqrt(grenze / punkte)) * (this.settings.autoRes === false ? 1 : this.skala || 1));
     this.renderer.shadowMap.enabled = q !== 'low'; this._sb = 0;
     const ms = q === 'ultra' ? 4096 : q === 'high' ? 2048 : 1024; for (const l of [this.world.sun, this.world.sunNah]) if (l.shadow.mapSize.x !== ms) { l.shadow.mapSize.set(ms, ms); l.shadow.normalBias = l === this.world.sun ? 140 / ms * 1.4 : NAHBREITE / ms * 2.4; /* sonst streift die Karte schraeg beleuchtete Rundungen */ if (l.shadow.map) { l.shadow.map.dispose(); l.shadow.map = null; } }
     this.renderer.toneMapping = q === 'low' ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping; this.world.sichtweite = { low: 700, mid: 1100, high: 1700, ultra: 2600 }[q]; this.world.grasWeite = { high: 38, ultra: 48 }[q] || 28; this.world.waldNah = q === 'ultra' ? 1.7 : 1; feinstufe(q === 'ultra'); this.world._gx = undefined; this.resize();
@@ -152,8 +157,9 @@ class Game {
   tempo(ms) {
     if (!this.started || this.paused || !this.bereit || ms > 1000) return;
     this.ms = (this.ms || 17) + (ms - (this.ms || 17)) * 0.05; if (this.settings.autoRes === false) return; this.msT = (this.msT || 0) + ms; if (this.msT < 2500) return; const k = this.skala || 1; let n = k;
-    if (this.ms > 25) n = Math.max(0.55, k * 0.86); else if (this.ms < 14 || (this.ms < 17.5 && k < 0.8)) n = Math.min(1, k * 1.06); this.msT = 0;
-    if (n !== k) { this.skala = n; this.applySettings(); } else if (this.ms > 45 && k <= 0.55 && this.settings.quality !== 'low') { const q = this.settings.quality = STUFEN[STUFEN.indexOf(this.settings.quality) + 1]; this.skala = 1; this.applySettings(); this.ui.notify('Grafik auf „' + { high: 'hoch', mid: 'mittel', low: 'niedrig' }[q] + '“ gestellt, damit es flüssiger läuft (Einstellungen)'); }
+    if (this.ms > 21 && k <= 0.8 && this.settings.quality !== 'low') { const q = this.settings.quality = STUFEN[STUFEN.indexOf(this.settings.quality) + 1]; this.skala = 1; this.msT = -1500; this.ms = 17; this.applySettings(); this.ui.notify('Grafik auf „' + { high: 'hoch', mid: 'mittel', low: 'niedrig' }[q] + '“ gestellt, damit es flüssiger läuft (Einstellungen)'); return; } /* lieber eine Stufe tiefer als dauerhaft unscharf und zaeh */
+    if (this.ms > 21) n = Math.max(0.55, k * 0.86); else if (this.ms < 14 || (this.ms < 17.5 && k < 0.8)) n = Math.min(1, k * 1.06); this.msT = 0;
+    if (n !== k) { this.skala = n; this.applySettings(); }
   }
   /** Ein Bild: niedrig direkt, sonst ueber HDR-Ziel mit Nachbearbeitung */
   zeichne() {
@@ -217,20 +223,24 @@ class Game {
     cv.addEventListener('mousedown', (e) => {
       this.klang.start();
       if (!this.started || this.paused) return;
-      if (!document.pointerLockElement) { this.requestLock(); return; }
+      if (this.touch) return; // nachgereichte Mausereignisse einer Beruehrung
+      if (!document.pointerLockElement && !this.fangLos) { this.requestLock(); const t = this.klickAb = performance.now(); setTimeout(() => { if (this.klickAb === t && !document.pointerLockElement && !this.fangLos && this.started) { this.fangLos = true; this.ui.notify('Maus lässt sich hier nicht einfangen: Blick folgt der Mausbewegung'); } }, 600); return; }
+      if (this.fangLos && !document.pointerLockElement) this.requestLock();
       if (e.button === 0) this.player.lmb(true, this.now);
       if (e.button === 2) this.player.rmb(true, this.now);
     });
     addEventListener('mouseup', (e) => { if (!this.started || this.paused) return; if (e.button === 0) this.player.lmb(false, this.now); if (e.button === 2) this.player.rmb(false, this.now); });
     cv.addEventListener('contextmenu', (e) => e.preventDefault());
-    addEventListener('mousemove', (e) => { if (document.pointerLockElement === cv && !this.paused) this.player.onMouse(e.movementX, e.movementY); });
-    document.addEventListener('pointerlockchange', () => { const had = this.hadLock; this.hadLock = !!document.pointerLockElement; const expected = this.expectUnlock; if (!document.pointerLockElement) this.expectUnlock = false; if (had && !expected && !document.pointerLockElement && this.started && !this.paused && !this.ui.panel && !this.touch) this.ui.pause(); });
+    addEventListener('mousemove', (e) => { if (this.paused || !this.started) return; if (document.pointerLockElement === cv) this.player.onMouse(e.movementX, e.movementY); else if (this.fangLos) { this.player.onMouse(e.movementX, e.movementY); const r = e.clientX / innerWidth; this.randX = r < 0.03 ? -1 : r > 0.97 ? 1 : 0; } });
+    document.addEventListener('pointerlockchange', () => { const had = this.hadLock; this.hadLock = !!document.pointerLockElement; if (this.hadLock) this.fangLos = false; const expected = this.expectUnlock; if (!document.pointerLockElement) this.expectUnlock = false; if (had && !expected && !document.pointerLockElement && this.started && !this.paused && !this.ui.panel && !this.touch) this.ui.pause(); });
     // Touch: einfache Bedienelemente (Bewegung links, Blick durch Ziehen rechts)
-    if ('ontouchstart' in window) this.setupTouch();
+    // Erst eine echte Beruehrung schaltet um, die Maus schaltet zurueck: viele PCs haben einen Touchbildschirm und werden mit der Maus gespielt
+    addEventListener('touchstart', () => { if (!this.touchDa) this.setupTouch(); this.touch = true; $('#touch').hidden = false; }, { passive: true, capture: true });
+    addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' && this.touch) { this.touch = false; $('#touch').hidden = true; } }, true);
   }
   setupTouch() {
-    this.touch = true;
-    const t = $('#touch'); t.hidden = false;
+    this.touchDa = true;
+    const t = $('#touch');
     const pads = [['W', 70, 150, 'KeyW'], ['S', 70, 20, 'KeyS'], ['A', 5, 85, 'KeyA'], ['D', 135, 85, 'KeyD'], ['E', -80, 160, 'KeyE'], ['Schlag', -80, 85, 'atk'], ['Block', -150, 85, 'blk'], ['Spr.', -150, 160, 'Space'], ['Menü', -80, 235, 'Escape']];
     for (const [label, x, y, code] of pads) {
       const b = document.createElement('div'); b.className = 'pad'; b.textContent = label;
@@ -257,6 +267,7 @@ class Game {
       if ((fx.location === 'schinder') !== under) continue;
       if (near(fx.x, fx.y, 2.6)) out.push({ kind: 'fixture', fx, label: (fx.event === 'pickup' ? 'Lieferung aufnehmen' : fx.event === 'interact' ? 'Bedienen (halten)' : fx.event === 'retrieve' ? 'Aufnehmen' : 'Untersuchen') + ': ' + dingName(fx.id), d: wert(fx.x, fx.y) - 0.5, hold: fx.duration });
     }
+    for (const b of W.boden || []) if (!!b.unten === !!under && near(b.x, b.y, 2.2)) out.push({ kind: 'boden', b, label: 'Aufheben: ' + D.itemName(b.id) + (b.n > 1 ? ' (' + b.n + ')' : ''), d: wert(b.x, b.y) });
     for (const it of this.world.interactables) {
       if (it.kind === 'fixture') continue; // Questobjekte kommen aus activeFixtures
       const ug = it.id === 'schinder_stairs';
@@ -267,6 +278,11 @@ class Game {
     if (!under) { const z = this.world.stadt.wohnungen.ziel(f.x, f.y, this.player.z); if (z) out.push(z); }
     out.sort((p, q) => p.d - q.d);
     return out[0] || null;
+  }
+  /** Abgelegte Dinge als Buendel zeigen */
+  bodenDinge() {
+    const L = this.W.boden || [], G = this.bodenG || (this.bodenG = new THREE.Group()); if (!G.parent) this.world.scene.add(G); while (G.children.length > L.length) G.remove(G.children[G.children.length - 1]);
+    L.forEach((b, i) => { const m = G.children[i] || buendel(); if (!m.parent) G.add(m); m.position.set(b.x, b.unten ? this.player.groundAt(b.x, b.y) : this.world.fuss(b), -b.y); m.rotation.y = i * 2.4; });
   }
   interactRelease() {
     if (!this.ePressed) return; // schon beim Druecken erledigt
@@ -281,6 +297,7 @@ class Game {
     const D = this.D, W = this.W, P = W.player;
     if (this.player.mounted) this.player.mounted = false;
     if (c.kind === 'downed') { this.ui.downed(c.a); return; }
+    if (c.kind === 'boden') { geste(this.player.h, 'aufheben'); if (aufheben(W, c.b)) { this.bodenDinge(); this.ui.notify('Aufgehoben: ' + D.itemName(c.b.id) + (c.b.n > 1 ? ' (' + c.b.n + ')' : '')); } return; }
     if (c.kind === 'tier') { geste(this.player.h, 'saeen', 1.8); this.ui.notify(this.tiere.ausnehmen(c.tier)); this.klang.spiel('fleisch', null, 0.5, 0.8); return; }
     if (c.kind === 'steal') {
       const r = pickpocket(D, W, c.a.e.id, this.detect || 0);
@@ -456,6 +473,7 @@ class Game {
   onPlayerHitNpc(a, r) {
     this.gegner = a; this.gegnerZeit = this.now;
     const W = this.W;
+    if (r.damage > 0 && !a.e.spar && !a.e.unique && !UNDEAD.test(a.e.role) && verzagt(a.p, a.f.hp, a.f.hpMax)) { a.e.angst = W.time + 86400; a.nextThink = 0; }
     if (a.e.spar) { if (r.damage > 0 || r.result === 'stagger') this.training('hit'); return; }
     // Angriff auf Friedliche: Ruf und Feindseligkeit (nur bei echtem Schaden)
     if (!this.actors.hostileToPlayer(a) && r.damage > 0) {
@@ -658,6 +676,7 @@ class Game {
     if (!this.paused) {
       for (const [uid, type] of tacticalStep(W, this.now, false)) if (uid === 'retinue') { const inv = { move: 'follow', hold: 'hold', attack: 'attack', retreat: 'retreat' }; W.player.retinueOrder = inv[type] || 'follow'; this.ui.notify('Gefolge: ' + ({ follow: 'folgt', hold: 'hält die Stellung', attack: 'greift an', retreat: 'zieht sich zu dir zurück' }[W.player.retinueOrder])); }
       advanceTime(D, W, dt * TIME_SCALE);
+      if (this.fangLos && this.randX) this.player.yaw += this.randX * dt * 1.9; // am Bildrand weiterdrehen
       this.player.update(dt, this.now, this.input);
       this.blood.tick(dt); this.actors.update(dt, this.now); this.tiere.update(dt, this.now);
       { const p = this.player.f; this.spur.folge(this.player.h, p, dt); for (const o of this.actors.live.values()) if (o.h.real && !o.h.maschine && Math.abs(o.f.x - p.x) < 18 && Math.abs(o.f.y - p.y) < 18) this.spur.folge(o.h, o.f, dt); this.spur.m.uniforms.hell.value = 0.12 + 0.9 * this.sky.material.uniforms.hell.value; }
@@ -713,7 +732,7 @@ class Game {
           if (r.captured) { this.siegeInfo = null; this.ui.notify(c.name + ' gehört jetzt ' + D.factionById.get(W.player.faction).name + '.'); changeRep(W, W.player.faction, 10); }
         } else this.siegeInfo = null;
       } else this.siegeInfo = null;
-      if ((this._qt = (this._qt || 0) + dt) > 1) { this._qt = 0; if (this.sparring && !this.actors.live.has(this.sparring.e.id)) { this.sparring.e.spar = false; this.sparring = null; } this.afterQuestChange(); this.syncFixtures(); if (W.flags.q01_recovery_requested && !W.flags.militia_recovery_arrived && W.time >= W.flags.q01_recovery_eta && W.player.location === 'west_farm') { W.flags.militia_recovery_arrived = true; this.ui.notify('Der Bergungstrupp der Miliz ist am Westhof eingetroffen.'); } }
+      if ((this._qt = (this._qt || 0) + dt) > 1) { this._qt = 0; if (W.player.captive && !this.ui.panel && !document.querySelector('#wasted')) this.captivityMenu(); /* auch nach dem Laden oder Speichern in der Zelle */ { const s = this.sparring; /* Partner fort: die Uebung ist vorbei, sonst blieben alle anderen unverwundbar */ if (s && (!this.actors.live.has(s.e.id) || Math.hypot(s.f.x - this.player.f.x, s.f.y - this.player.f.y) > 20)) { s.e.spar = false; s.intent = 'routine'; s.target = null; this.onSparEnd(s, false); } } this.afterQuestChange(); this.syncFixtures(); if (W.flags.q01_recovery_requested && !W.flags.militia_recovery_arrived && W.time >= W.flags.q01_recovery_eta && W.player.location === 'west_farm') { W.flags.militia_recovery_arrived = true; this.ui.notify('Der Bergungstrupp der Miliz ist am Westhof eingetroffen.'); } }
       if (this.now - this.lastAuto > 300) { this.autosave(); this.lastAuto = this.now; }
       if (this.hintQueue && this.hintQueue.length && this.now - (this._hintT ?? -9) > 5 && (this._hintP = (this._hintP || 0) + dt) > 0.4) { this._hintP = 0; const i = this.hintQueue.findIndex(([wann]) => wann()); if (i >= 0) { this._hintT = this.now; this.ui.notify(this.hintQueue.splice(i, 1)[0][1]()); } }
       if (f.state === 'downed') this.handleDefeat();
@@ -832,7 +851,7 @@ class Game {
     const mond = el < -0.03, a = (h - 6) / 12 * Math.PI, dir = F.v; if (mond) dir.set(-0.45, 0.8, 0.4); else dir.set(Math.cos(a), Math.max(0.16, Math.sin(a) * 0.62), 0.5); /* tief stehende Herbstsonne: lange Schatten */ dir.normalize(); u.sonne.value.copy(dir); u.sonneK.value = mond ? 0.02 : gl(-0.05, 0.1, el) * (1 - truebe) * 0.8;
     const innen = this.innen += ((w.raum && !ug ? 1 : 0) - this.innen) * Math.min(1, dt * 3);
     w.sun.color.copy(F.w).lerp(F.a, abend * 0.8); if (mond) w.sun.color.copy(F.n);
-    w.sun.intensity = ug ? 0 : mond ? 0.75 * (1 - truebe * 0.7) * gl(-0.03, -0.17, el) : 6.4 * gl(-0.03, 0.3, el) * (1 - truebe * 0.82);
+    w.sun.intensity = ug ? 0 : mond ? 0.75 * (1 - truebe * 0.7) * gl(-0.03, -0.17, el) : 5.4 * gl(-0.03, 0.3, el) * (1 - truebe * 0.82);
     w.hemi.color.copy(F.h).multiplyScalar(1 / Math.max(0.02, F.h.r * 0.3 + F.h.g * 0.6 + F.h.b * 0.1)); w.hemi.groundColor.setRGB(0.36, 0.3, 0.24); w.hemi.intensity = (ug ? 0.05 : 0.09 + 0.58 * hell + nacht * 0.10) * (1 - innen * 0.6); w.amb.intensity = ug ? 0.05 : 0.035 + 0.075 * innen * hell;
     this.umgebung.update(S, ug ? 'unten' : [A.uuid, Math.round(hell * 24), truebe, Math.round(abend * 6)].join(), this.now, LADEN.fertig >= LADEN.offen ? 1 : 0, ug);
     if (S.environment) S.userData.umg = hell;
@@ -840,10 +859,10 @@ class Game {
     F.x.set(0, 1, 0).cross(dir).normalize(); F.y.copy(dir).cross(F.x); { const ca = this.camera.getWorldDirection(this._cw || (this._cw = new THREE.Vector3())), m = this._sm || (this._sm = new THREE.Vector3()); m.set(px + ca.x * 28, pz, -py + ca.z * 28); richte(w.sun, m, dir, F, 140); m.set(px + ca.x * 8, pz + 1, -py + ca.z * 8); richte(w.sunNah, m, dir, F, NAHBREITE); w.sunNah.visible = w.sun.visible; }
     { // Raeumlicher Dunst: morgens und bei Naesse dicht am Boden, mittags duenn; in Raeumen nur Staub im Licht
       const N = this.nachbild, D = N.dunst.uniforms, frueh = gl(0.75, 0.1, el) * (1 - nacht * 0.4); N.sonne.copy(dir); N.licht = w.sun; N.kontakt = !ug && !w.raum && w.sun.intensity > 0.5; N.nass = ug || w.raum ? -1 : this.nass || 0; /* -1: keine Spiegelung */
-      const dicht = ug ? 0 : (0.0011 + frueh * 0.0030 + truebe * 0.0016) * (1 - innen) + innen * 0.010; D.mass.value.set(dicht, pz - 1.5, innen > 0.5 ? 40 : 16 + (1 - frueh) * 26, 1);
-      D.sF.value.copy(w.sun.color).multiplyScalar(w.sun.intensity * (innen > 0.5 ? 0.16 : 0.30)); D.hF.value.copy(F.h).multiplyScalar(1.05 * (1 - innen * 0.9)); }
+      const dicht = ug ? 0 : (0.0011 + frueh * 0.0017 + truebe * 0.0016) * (1 - innen) + innen * 0.010; D.mass.value.set(dicht, pz - 1.5, innen > 0.5 ? 40 : 16 + (1 - frueh) * 26, 1);
+      D.sF.value.copy(w.sun.color).multiplyScalar(w.sun.intensity * (innen > 0.5 ? 0.12 : 0.13)); D.hF.value.copy(F.h).multiplyScalar(1.05 * (1 - innen * 0.9)); }
     // Belichtung passt sich an (Auge): nachts und innen heller
-    const bel = ug ? 1.7 : 1.0 + nacht * 1.45 + abend * (1 - nacht) * 0.85 + innen * 0.55 * (1 - nacht * 0.5) + truebe * tag * 0.2; this.bel = (this.bel || bel) + (bel - (this.bel || bel)) * Math.min(1, dt * 2.5); this.renderer.toneMappingExposure = this.bel; const e = this.nachbild.end.uniforms; e.bel.value = this.bel * 1.0; { const q = F.p || (F.p = new THREE.Vector3()); q.copy(dir).multiplyScalar(1000).add(this.camera.position).project(this.camera); const vorn = q.z < 1 && Math.abs(q.x) < 1.6 && Math.abs(q.y) < 1.6; e.strahl.value.set(q.x * 0.5 + 0.5, q.y * 0.5 + 0.5, vorn && !ug && !innen ? (mond ? 0.12 : 0.55) * (1 - truebe) * (1 - Math.max(0, Math.max(Math.abs(q.x), Math.abs(q.y)) - 0.9) / 0.7) * gl(-0.06, 0.05, mond ? 1 : el) : 0); } e.sat.value = 0.92 - truebe * 0.12 - nacht * 0.12;
+    const bel = ug ? 1.6 : 0.82 + nacht * 1.5 + abend * (1 - nacht) * 0.85 + innen * 0.55 * (1 - nacht * 0.5) + truebe * tag * 0.2; this.bel = (this.bel || bel) + (bel - (this.bel || bel)) * Math.min(1, dt * 2.5); this.renderer.toneMappingExposure = this.bel; const e = this.nachbild.end.uniforms; e.bel.value = this.bel * 1.0; { const q = F.p || (F.p = new THREE.Vector3()); q.copy(dir).multiplyScalar(1000).add(this.camera.position).project(this.camera); const vorn = q.z < 1 && Math.abs(q.x) < 1.6 && Math.abs(q.y) < 1.6; e.strahl.value.set(q.x * 0.5 + 0.5, q.y * 0.5 + 0.5, vorn && !ug && !innen ? (mond ? 0.10 : 0.24) * (1 - truebe) * (1 - Math.max(0, Math.max(Math.abs(q.x), Math.abs(q.y)) - 0.9) / 0.7) * gl(-0.06, 0.05, mond ? 1 : el) : 0); } e.sat.value = 0.92 - truebe * 0.12 - nacht * 0.12;
     FENSTER_INNEN.color.copy(F.h).multiplyScalar(nacht > 0.5 ? 0.6 : 1.5); FENSTER.emissiveIntensity = (1 - gl(0.0, 0.3, el)) * (h > 23.5 || h < 4.5 ? 0.35 : 1.1); w.boden.m.userData.u.uNass.value = this.nass = (this.nass || 0) + ((wetter === 'rain' ? 1 : 0) - (this.nass || 0)) * Math.min(1, dt * 0.25);
     updateRain(this.rain, this.camera, dt, ug || w.raum ? null : wetter === 'rain', this.bodenHoehe || (this.bodenHoehe = (x, y) => this.terrain.height(x, y)), F.h);
     this.klang.tick(dt, el, wetter);
@@ -857,6 +876,13 @@ class Game {
     void hourOf;
   }
 }
+/** Vor dem Spiel alle Figurennetze bauen und die Shader seltener Teile uebersetzen; die Muster bleiben unsichtbar in der Szene, sonst gaebe three.js die Programme wieder frei */
+async function aufwaermen(game) {
+  await vorrat(game.D); const g = new THREE.Group(), D = game.D; g.visible = false;
+  const muster = ['Fahrender Händler', 'Gardist', 'Der König', 'Bürger', 'Miliz-Schildträger', 'Mönch', 'Zyklop'], gesehen = new Set();
+  for (const p of D.profiles) { const art = [p.weapon_id, p.shield_id, p.armor_id].join(); if (gesehen.has(art) && !muster.includes(p.name)) continue; gesehen.add(art); g.add(makePerson({ id: 'muster' + g.children.length, role: p.name, profile: p.id, hp: 1 }, p, { cloth: 0x5a4a3a, accent: 0x6a3a2a }).group); if (g.children.length % 6 === 0) await new Promise((r) => setTimeout(r)); }
+  game.world.scene.add(g); game.applySettings(); const r = game.renderer, b = r.getDrawingBufferSize(new THREE.Vector2()), alt = r.getRenderTarget(); if (game.settings.quality !== 'low') { game.nachbild.groesse(b.x, b.y, game.settings.quality); r.setRenderTarget(game.nachbild.rt); } /* die Programme haengen am Ziel */ r.compile(game.world.scene, game.camera); r.setRenderTarget(alt);
+}
 function segDist(px, py, ax, ay, bx, by) { const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy || 1; const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / L)); return Math.hypot(px - ax - t * dx, py - ay - t * dy); }
 function nearestId(D, x, y) { let b = null, bd = Infinity; for (const l of D.locations) { const d = Math.hypot(l.x_m - x, l.y_m - y); if (d < bd) { bd = d; b = l.id; } } return b; }
 
@@ -869,7 +895,7 @@ function nearestId(D, x, y) { let b = null, bd = Infinity; for (const l of D.loc
     const game = new Game(D);
     window.__sdv = game; // fuer automatisierte Browser-Tests
     { const z = $('#lade'); const tick = () => { if (game.bereit) { if (z) z.remove(); return; } if (z) { z.hidden = false; z.firstElementChild.style.width = Math.round(100 * LADEN.fertig / Math.max(1, LADEN.offen)) + '%'; } setTimeout(tick, 120); }; tick(); }
-    game.world.fertig.then(() => { const w = () => { if (LADEN.fertig >= LADEN.offen) game.bereit = true; else setTimeout(w, 100); }; w(); });
+    game.world.fertig.then(() => { const w = () => { if (LADEN.fertig >= LADEN.offen) aufwaermen(game).catch((e) => console.warn('Aufwaermen:', e.message)).then(() => { game.bereit = true; }); else setTimeout(w, 100); }; w(); });
     $('#boot').remove();
     game.ui.mainMenu();
     let last = performance.now();

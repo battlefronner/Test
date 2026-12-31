@@ -222,6 +222,13 @@ export function removeItem(W, id, qty = 1) {
   return true;
 }
 
+/** Abgelegtes bleibt in der Welt liegen; Gleiches am selben Ort wird ein Haufen, hoechstens 40 Stellen */
+export function hinlegen(W, id, n, pos, unten = false) {
+  const L = W.boden || (W.boden = []), da = L.find((b) => b.id === id && !!b.unten === !!unten && Math.hypot(b.x - pos.x, b.y - pos.y) < 1.5);
+  if (da) { da.n += n; return da; } const b = { id, n, x: pos.x, y: pos.y, unten: !!unten }; L.push(b); if (L.length > 40) L.shift(); return b;
+}
+export function aufheben(W, b) { const i = (W.boden || []).indexOf(b); if (i < 0) return false; W.boden.splice(i, 1); addItem(W, b.id, b.n); return true; }
+
 export function grantXp(W, D, xp) {
   const P = W.player, C = D.combat;
   P.xp += xp;
