@@ -25,7 +25,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
         const a = [...g.actors.live.values()].find((x) => x.e.role === role && x.f.state !== 'downed');
         if (!a) return 'kein ' + role + ' (live: ' + [...g.actors.live.values()].map((x) => x.e.role).join(',') + ')';
         g.player.f.x = a.f.x + 1.2; g.player.f.y = a.f.y; g.player.z = g.terrain.height(g.player.f.x, g.player.f.y);
-        a.intent = 'routine'; g.frame(0.02);
+        a.intent = 'routine'; g.player.yaw = -Math.PI / 2; /* ihn ansehen */ g.frame(0.02);
         const c = g.candidates(); if (!c || c.kind !== 'npc') return 'kein Gespraechspartner in Reichweite';
         g.interact(c); return 'ok:' + c.a.e.role;
       },
