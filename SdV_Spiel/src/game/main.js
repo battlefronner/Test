@@ -669,7 +669,7 @@ class Game {
   frame(dt) {
     const D = this.D, W = this.W;
     this.now += dt; this._dt = dt;
-    if (this.film) { this.film.tick(dt); this.zeichne(); return; }
+    if (this.film) { this.pollGamepad(dt); if (this.film) this.film.tick(dt); this.zeichne(); return; }
     if (!this.started) { this.pollGamepad(dt); this.menuBild(); this.zeichne(); return; }
     this.pollGamepad(dt);
     if (!this.dialogWith) this.lampen.zurueck();
@@ -765,6 +765,7 @@ class Game {
     if (!gp) { if (this._gp) { this._gp = null; this.padLos(); } return; } // abgezogen: nichts bleibt gedrueckt
     const prev = this._gp || [], b = gp.buttons.map((x) => x.pressed), edge = (i) => b[i] && !prev[i], up = (i) => !b[i] && prev[i];
     this._gp = b; if (b.some(Boolean) || gp.axes.some((v) => Math.abs(v) > 0.4)) this.amPad = true;
+    if (this.film) { if ([0, 1, 9].some(edge)) this.film.ende(); return; } // Vorspann ueberspringen mit A, B oder Start
     const runden = (x, y, t) => { const l = Math.hypot(x || 0, y || 0); if (l < t) return [0, 0]; const k = Math.min(1, (l - t) / (0.95 - t)) / l; return [x * k, y * k]; }; // runde Totzone, stufenlos bis zum Anschlag
     const [lx, ly] = runden(gp.axes[0], gp.axes[1], 0.18), [rx, ry] = runden(gp.axes[2], gp.axes[3], 0.14);
     if (this.shake > (this._rs || 0) + 0.03 && this.settings.vibration !== false && gp.vibrationActuator && gp.vibrationActuator.playEffect) { const v = Math.min(1, this.shake * 4); try { const e = gp.vibrationActuator.playEffect('dual-rumble', { duration: 90 + v * 130, strongMagnitude: v, weakMagnitude: v * 0.6 }); if (e && e.catch) e.catch(() => {}); } catch (e) { /* Geraet ohne Vibration */ } } this._rs = this.shake || 0;
