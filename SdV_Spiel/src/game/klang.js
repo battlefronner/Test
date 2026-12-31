@@ -11,7 +11,7 @@ export class Klang {
   start() {
     if (this.a) { if (this.a.state === 'suspended') this.a.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; try { this.a = new AC(); } catch (e) { return; }
-    const a = this.a, G = () => a.createGain(); this.haupt = G(); const k = a.createDynamicsCompressor(); this.haupt.connect(k).connect(a.destination); this.bFx = G(); this.bAmb = G(); this.bMus = G(); for (const b of [this.bFx, this.bAmb, this.bMus]) b.connect(this.haupt);
+    const a = this.a, G = () => a.createGain(); this.haupt = G(); const k = a.createDynamicsCompressor(); this.haupt.connect(k).connect(a.destination); this.bFx = G(); this.bAmb = G(); this.bMus = G(); this.bStimme = G(); for (const b of [this.bFx, this.bAmb, this.bMus, this.bStimme]) b.connect(this.haupt);
     const lade = (n) => fetch(BASE + n).then((r) => { if (!r.ok) throw new Error(n); return r.arrayBuffer(); }).then((b) => a.decodeAudioData(b));
     // Zwei Geraeuschbaender; gleichnamige Eintraege des zweiten ersetzen die des ersten. Eintrag: [start, dauer, band]
     this.fx = []; const band = (n, i) => Promise.all([fetch(BASE + n + '.json').then((r) => r.json()), lade(n + '.mp3')]).then(([t, b]) => { this.fx[i] = b; const alt = this.tab || {}, neu = {}; for (const k in t) neu[k] = t[k].map((x) => [x[0], x[1], i]); this.tab = i ? { ...alt, ...neu } : { ...neu, ...alt }; }).catch((e) => console.warn('Ton:', e.message));
@@ -20,7 +20,7 @@ export class Klang {
     this.hall = {}; for (const [n, T, vor, dumpf] of [['stube', 0.55, 0.004, 0.45], ['gewoelbe', 2.6, 0.018, 0.3], ['gasse', 1.1, 0.045, 0.22]]) { const c = a.createConvolver(), L = Math.floor(a.sampleRate * T), b = a.createBuffer(2, L, a.sampleRate); for (let k = 0; k < 2; k++) { const d = b.getChannelData(k); let y = 0; for (let i = 0; i < L; i++) { const t = i / a.sampleRate; if (t < vor) continue; const q = dumpf * (1 - 0.75 * t / T) + 0.03; y += ((Math.random() * 2 - 1) - y) * q; d[i] = y * Math.pow(10, -3 * t / T); } } c.buffer = b; const g = G(); g.gain.value = 0; this.bFx.connect(g).connect(c).connect(this.haupt); this.hall[n] = g.gain; }
     const dreh = (b) => { const s = a.createBufferSource(); s.buffer = b; s.loop = true; s.loopStart = 0.03; s.loopEnd = b.duration - 0.03; return s; };
     for (const n of SCHLEIFEN) lade('l_' + n + '.mp3').then((b) => { const s = dreh(b), g = G(); g.gain.value = 0; s.connect(g).connect(n === 'trab' ? this.bFx : this.bAmb); s.start(0, Math.random() * b.duration); this.l[n] = { g: g.gain, w: 0 }; }).catch(() => {});
-    this.lade = lade; this.stimmen = 0;
+    this.lade = lade; this.stimmen = 0; this.g.stimme.laden();
   }
   /** Musik: Stuecke erst bei Bedarf laden (Arbeitsspeicher), nach dem Ende eine Pause nur mit Umgebung; Kampfmusik laeuft durch */
   musik(soll, t, dt) {
@@ -69,7 +69,7 @@ export class Klang {
   }
   tick(dt, el, wetter) {
     if (!this.a) return; const g = this.g, s = g.settings, t = this.a.currentTime, W = g.W, f = g.player && g.player.f, aus = g.started && g.paused ? 0.35 : 1;
-    this.haupt.gain.setTargetAtTime(s.volume * aus * 1.8, t, 0.1); this.bFx.gain.value = s.volFx ?? 1; this.bAmb.gain.value = s.volAmb ?? 1;
+    this.haupt.gain.setTargetAtTime(s.volume * aus * 1.8, t, 0.1); this.bFx.gain.value = s.volFx ?? 1; this.bAmb.gain.value = s.volAmb ?? 1; this.bStimme.gain.value = (s.volStimme ?? 1) * 1.3; g.stimme.raum();
     let kampf = false; const ug = g.started && g.player.underground, innen = !!(g.started && g.world.raum), Z = {};
     if (g.started && !g.paused) {
       const pl = g.player; this.figur('player', f, pl.mounted ? 0 : pl.v || 0, dt, true, /heavy|chain|plate|medium/.test(f.armorId), pl.crouch, false, pl.h); { const luft = pl.z > pl.groundAt(f.x, f.y) + 0.25; if (this.flog && !luft) { this.spiel(this.grund(f.x, f.y), null, 0.75, 0.85); this.spiel('leder', null, 0.3); } this.flog = luft; }

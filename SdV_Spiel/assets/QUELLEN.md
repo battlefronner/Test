@@ -124,6 +124,9 @@ OpenGameArt, CC0, über `github.com/zuujis-cc0/opengameart-music-*`; nur Lauthei
 | m_stadt.mp3 | dark-castle-part-i | 48 |
 | m_schenke.mp3 | medieval-the-old-tower-inn | 69 |
 
+## Stimmen (`snd/stimmen.*`)
+Maschinell gesprochen mit ElevenLabs (Modell eleven_v4, Stimmen aus der ElevenLabs-Bibliothek), gebaut mit `tools/assets/stimmen`. Es spricht kein Mensch; wer das Spiel weitergibt, muss die Nutzungsbedingungen des eigenen ElevenLabs-Tarifs beachten.
+
 ## Programmbibliotheken
 three.js r149 (MIT) per CDN; `src/game/lib/GLTFLoader.js` ist eine angepasste Fassung des three.js-Laders (MIT).
 

@@ -136,7 +136,7 @@ export class UI {
     o.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) onBind && onBind(b.dataset.a, b); });
     return o;
   }
-  close(silent) { document.body.classList.remove('spricht'); this.g.dialogWith = null; this._gesagt = null; if (this.panel) { this.panel.remove(); this.panel = null; } this.g.dialogOpen = false; this.g.tactical = false; this.capture = null; if (!silent) this.g.setPaused(false); }
+  close(silent) { document.body.classList.remove('spricht'); if (this.g.dialogWith) this.g.stimme.still(); this.g.dialogWith = null; this._gesagt = null; if (this.panel) { this.panel.remove(); this.panel = null; } this.g.dialogOpen = false; this.g.tactical = false; this.capture = null; if (!silent) this.g.setPaused(false); }
 
   /** Alle Aktionen als Liste: damit ist auch ohne Tastatur alles erreichbar */
   aktionen(tipp) {
@@ -145,7 +145,7 @@ export class UI {
   }
 
   /** Gespraechsfenster am unteren Bildrand; die Kamera zeigt derweil die Person (main.js gespraech) */
-  rede(actor, html, onBind) { const o = this.open(html, onBind); o.classList.add('rede'); document.body.classList.add('spricht'); this.g.dialogOpen = true; this.g.dialogWith = actor.e.id; { const t = o.querySelector('.speech'), n = t ? t.textContent.length : 0; if (n && t.textContent !== this._gesagt) { this._gesagt = t.textContent; this.g.redeRest = Math.max(1.5, Math.min(9, n / 15)); } } return o; }
+  rede(actor, html, onBind) { const o = this.open(html, onBind); o.classList.add('rede'); document.body.classList.add('spricht'); this.g.dialogOpen = true; this.g.dialogWith = actor.e.id; { const t = o.querySelector('.speech'), n = t ? t.textContent.length : 0; if (n && t.textContent !== this._gesagt) { this._gesagt = t.textContent; this.g.redeRest = this.g.stimme.sag(actor, t.textContent) || Math.max(1.5, Math.min(9, n / 15)); } } return o; }
 
   // Dialog mit NPC (Akteur aus Actors)
   dialogue(actor, intro) {
@@ -168,7 +168,7 @@ export class UI {
       if (!o) return;
       if (o.disabled) { this.notify(o.reason); return; }
       if (o.kind === 'offer' && !this._confirm) { this._confirm = o; this.rede(actor, '<h2>' + esc(D.questById.get(o.quest).title) + '</h2><div class="speech">' + esc(o.text) + '</div><div class="opts"><button data-a="y">Annehmen</button><button data-a="n">Ablehnen</button></div>', (a) => { const c = this._confirm; this._confirm = null; if (a === 'y') { const r = chooseDialogue(D, W, npc, c, ctx); this.g.afterQuestChange(); render(r.text); } else render(); }); this.g.dialogOpen = true; return; }
-      if (o.kind === 'sysoffer' && !this._confirm) { this._confirm = o; this.rede(actor, '<h2>' + esc(o.title) + '</h2><div class="speech">„' + esc(o.text) + '“</div><div class="opts"><button data-a="y">Annehmen</button><button data-a="n">Ablehnen</button></div>', (a) => { const c = this._confirm; this._confirm = null; if (a !== 'y') return render(); const r = chooseDialogue(D, W, npc, c, ctx); if (r.spar) { this.close(); return this.g.startSpar(actor, null); } if (r.close) { this.close(); return this.notify(r.text); } render(r.text); }); this.g.dialogOpen = true; return; }
+      if (o.kind === 'sysoffer' && !this._confirm) { this._confirm = o; this.rede(actor, '<h2>' + esc(o.title) + '</h2><div class="speech">„' + esc(o.text) + '“</div><div class="opts"><button data-a="y">Annehmen</button><button data-a="n">Ablehnen</button></div>', (a) => { const c = this._confirm; this._confirm = null; if (a !== 'y') return render(); const r = chooseDialogue(D, W, npc, c, ctx); if (r.spar) { this.close(); this.g.stimme.sag(actor, r.text); return this.g.startSpar(actor, null); } if (r.close) { this.close(); return this.notify(r.text); } render(r.text); }); this.g.dialogOpen = true; return; }
       if (o.kind === 'treat') { this.g.actors.flushAll(); this.g.player.syncToWorld(); }
       const r = chooseDialogue(D, W, npc, o, ctx);
       if (r.reload) { this.g.actors.clear(); this.g.player.loadFromWorld(); }
@@ -178,13 +178,13 @@ export class UI {
       if (r.open === 'repair') return this.repair(actor);
       if (r.open === 'join') return this.career(actor);
       if (r.open === 'craft') return this.craft(actor);
-      if (r.spar) { this.close(); this.g.startSpar(actor, o.quest, { arena: !!r.arena }); return; }
+      if (r.spar) { this.close(); this.g.stimme.sag(actor, r.text); this.g.startSpar(actor, o.quest, { arena: !!r.arena }); return; }
       if (r.open === 'ritual') return this.ritual(actor);
       if (r.open === 'trade') return this.trade(actor);
       if (r.open === 'train') return this.train(actor);
       if (r.open === 'teach') return this.teach(actor);
       if (r.open === 'property') return this.property(actor);
-      if (r.close) { this.close(); if (r.text) this.notify(r.text); return; }
+      if (r.close) { this.close(); if (r.text) { this.notify(r.text); this.g.stimme.sag(actor, r.text); } return; }
       render(r.text, r.weiter);
     };
     this.dialogueKey = (n) => { if (this.opts && this.g.dialogOpen) pick(n - 1); };
@@ -518,7 +518,7 @@ export class UI {
       '<div class="row"><span>Sichtfeld Verfolger (°)</span><input type="range" min="60" max="100" step="1" value="' + s.fovThird + '" data-k="fovThird"></div>' +
       '<div class="row"><span>Grafik</span><select data-k="quality"><option value="low">niedrig</option><option value="mid">mittel</option><option value="high">hoch</option><option value="ultra">ultra (starke Grafikkarte)</option></select></div><div class="row"><span>Auflösung automatisch anpassen</span><input type="checkbox" data-k="autoRes"' + (s.autoRes === false ? '' : ' checked') + '></div>' +
       '<div class="row"><span>Lautstärke</span><input type="range" min="0" max="1" step="0.05" value="' + s.volume + '" data-k="volume"></div>' +
-      '<div class="row"><span>Umgebungsgeräusche</span><input type="range" min="0" max="1" step="0.05" value="' + (s.volAmb ?? 1) + '" data-k="volAmb"></div><div class="row"><span>Effekte</span><input type="range" min="0" max="1" step="0.05" value="' + (s.volFx ?? 1) + '" data-k="volFx"></div><div class="row"><span>Musik</span><input type="range" min="0" max="1" step="0.05" value="' + (s.volMus ?? 0.7) + '" data-k="volMus"></div>' +
+      '<div class="row"><span>Umgebungsgeräusche</span><input type="range" min="0" max="1" step="0.05" value="' + (s.volAmb ?? 1) + '" data-k="volAmb"></div><div class="row"><span>Effekte</span><input type="range" min="0" max="1" step="0.05" value="' + (s.volFx ?? 1) + '" data-k="volFx"></div><div class="row"><span>Stimmen</span><input type="range" min="0" max="1" step="0.05" value="' + (s.volStimme ?? 1) + '" data-k="volStimme"></div><div class="row"><span>Musik</span><input type="range" min="0" max="1" step="0.05" value="' + (s.volMus ?? 0.7) + '" data-k="volMus"></div>' +
       '<div class="row"><span>Schriftgröße (100–160 %)</span><input type="range" min="100" max="160" step="10" value="' + (s.fontScale || 100) + '" data-k="fontScale"></div>' +
       '<div class="row"><span>Zielmarke im Bild anzeigen</span><input type="checkbox" data-k="marke"' + (s.marke !== false ? ' checked' : '') + '></div><div class="row"><span>Vor Gegnern außerhalb des Blickfelds warnen</span><input type="checkbox" data-k="warnung"' + (s.warnung !== false ? ' checked' : '') + '></div><div class="row"><span>Bildrate anzeigen</span><input type="checkbox" data-k="fps"' + (s.fps ? ' checked' : '') + '></div><div class="row"><span>Kamerawackeln</span><input type="checkbox" data-k="shake"' + (s.shake !== false ? ' checked' : '') + '></div><div class="row"><span>Zeitlupe beim letzten Gegner</span><input type="checkbox" data-k="zeitlupe"' + (s.zeitlupe !== false ? ' checked' : '') + '></div><div class="row"><span>Sprinten und Ducken umschalten statt halten</span><input type="checkbox" data-k="toggleMove"' + (s.toggleMove ? ' checked' : '') + '></div><div class="row"><span>Farbblind-Modus (Muster und Werte an den Balken)</span><input type="checkbox" data-k="colorBlind"' + (s.colorBlind ? ' checked' : '') + '></div>' +
       '<div class="row"><span>Schwierigkeit</span><select data-k="difficulty"><option value="easy">leicht</option><option value="normal">normal</option><option value="hard">schwer</option></select></div>' +

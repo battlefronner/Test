@@ -9,7 +9,7 @@ const hash = (s) => { let h = 2166136261; for (const c of String(s)) h = Math.im
 const SKIN = [0xffffff, 0xf2dccb, 0xe0c0a8, 0xc79a7c, 0xa87c60], HAIR = [0x1c1512, 0x3a2a1c, 0x5c4028, 0x7a5a36, 0x8a8078, 0x2a2220];
 const FEM = /(frau|königin|schwester|priesterin|magierin|händlerin|heilerin|wirtin|bäuerin)/i;
 // Zivile Rollen kommen in beiden Koerperformen vor, damit Strassen nicht nur Maenner zeigen
-const GEMISCHT = /^(Bürger|Bürger des Reiches|Bauer|Landstreicher|Glückssucher|Gelehrter|Lehrling|Fahrender Händler|Dorf-(Hirte|Fischer|Vorratsmeister|Feldscher)|Schwarzmarkt-(Bote|Träger)|Miliz-(Feldscher|Quartiermeister|Bogenschütze)|Freier (Bote|Feldscher)|Kanallotse|Mechanik-Lehrling|Schuldbuchführer|Zombie.*)$/;
+const GEMISCHT = /^(Bürger|Bürger des Reiches|Bauer|Landstreicher|Glückssucher|Gelehrter|Lehrling|Fahrender Händler|Dorf-(Hirte|Fischer|Vorratsmeister|Feldscher)|Schwarzmarkt-(Bote|Träger)|Miliz-(Feldscher|Quartiermeister|Bogenschütze)|Freier (Bote|Feldscher)|Kanallotse|Zombie.*)$/;
 
 export function optionen(e, p, look) {
   const id = e.id, r = (k) => hash(id + k), role = e.role || p.name || '', armor = e.armor || p.armor_id || 'cloth', undead = /Zombie|Ghul|Skelett|mutant/i.test(role), construct = p.body_kind === 'construct', mythic = p.body_kind === 'mythic', cyc = p.body_kind === 'cyclops';

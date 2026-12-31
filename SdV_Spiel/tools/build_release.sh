@@ -24,7 +24,7 @@ Start: START_WINDOWS.bat (benoetigt Python 3) oder START_LINUX_MAC.sh, dann http
 Direktes Oeffnen von index.html per Doppelklick funktioniert nicht (Browser blockieren Module/Daten von file://).
 Laeuft ohne Internet; three.js r149 (MIT) liegt bei: src/game/lib.
 Spielstaende liegen im Browser-Speicher (localStorage) dieses Browsers. Absturzprotokoll: localStorage-Schluessel sdv17:crashlog.
-Modelle, Oberflaechen und Geraeusche stammen aus CC0-Quellen, siehe assets/QUELLEN.md; die Musik ist eigens errechnet.
+Modelle, Oberflaechen und Geraeusche stammen aus CC0-Quellen, siehe assets/QUELLEN.md; die Musik ist eigens errechnet; die Stimmen sind mit ElevenLabs maschinell erzeugt.
 B
 (cd dist/pkg && python3 -c "import shutil; shutil.make_archive('../StadtDerVerlorenen_v17_browser', 'zip', '.', 'StadtDerVerlorenen')")
 rm -rf dist/pkg

@@ -262,6 +262,9 @@ export class Actors {
         a.intent = decide(a.p, { threat: !!threat, threatVisible: !!threat, threatDist: td, hostileToPlayer: hostile, playerVisible, angst, playerDist: pd, hour: hourOf(W.time) });
         a.target = angst && a.intent === 'flee' ? { f: pf, isPlayer: true } : threat;
         if (a.intent === 'engage' && threat && threat.isPlayer) a.engagedPlayer = true;
+        { const R = this.g.stimme, w = a.intent === 'engage' && threat && threat.isPlayer ? 1 : a.intent === 'flee' && a.target && a.target.isPlayer ? 2 : 0; // Zurufe beim Wechsel der Lage und im Vorbeigehen
+          if (w && w !== a.ruft && pd < 14) R.zuruf(a, w === 1 ? 'Das wirst du bereuen!' : 'Genug! Ich gebe auf!', 6);
+          else if (!w && pd < 2.6 && !threat && !a.gegruesst && !a.e.following && a.h.group.visible && playerVisible) { a.gegruesst = true; R.zuruf(a, hourOf(W.time) >= 18 || hourOf(W.time) < 6 ? 'Nachts bleibt man besser hinter den Mauern.' : 'Pass auf, wo du hintrittst.', 45); } a.ruft = w; }
       }
       // 06: 00-06 Schlaf - Zivilisten sind im Haus (unsichtbar, nicht ansprechbar), Wachen bleiben im Dienst
       const asleep = a.intent === 'routine:sleep' && ['civilian', 'merchant', 'worker'].includes(a.p.ai_role) && !a.e.following && !a.e.mandatory && !a.haus && !a.e.passant;

@@ -28,6 +28,7 @@ import { FENSTER, FENSTER_INNEN } from './bau.js';
 import { LADEN, PROGRAMM, feinstufe } from './material.js';
 import { ZEIT } from './natur.js';
 import { Klang } from './klang.js';
+import { Stimme } from './stimme.js';
 import { Tiere } from './tiere.js';
 import { richte, NAHBREITE } from './schatten.js';
 import { FIG, loadFiguren, disposeFigure } from './figuren.js';
@@ -82,7 +83,7 @@ class Game {
     this.applySettings();
     addEventListener('resize', () => this.resize()); this.resize();
     this.bindInput();
-    this.klang = new Klang(this);
+    this.klang = new Klang(this); this.stimme = new Stimme(this);
     for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => this.klang.start());
   }
 
