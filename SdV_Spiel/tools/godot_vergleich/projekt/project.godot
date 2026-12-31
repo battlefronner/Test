@@ -1,0 +1,18 @@
+config_version=5
+[application]
+config/name="Marktplatz-Vergleich"
+run/main_scene="res://markt.tscn"
+config/features=PackedStringArray("4.8", "Forward Plus")
+[display]
+window/size/viewport_width=1280
+window/size/viewport_height=720
+[rendering]
+anti_aliasing/quality/msaa_3d=2
+anti_aliasing/quality/use_taa=true
+textures/default_filters/anisotropic_filtering_level=4
+lights_and_shadows/directional_shadow/size=4096
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=4
+global_illumination/sdfgi/probe_ray_count=2
+environment/ssao/quality=3
+[shader_globals]
+nass={"type": "float","value": 0.0}
