@@ -20,7 +20,7 @@ let fails = 0; const res = []; const ok = (c, m) => { console.log((c ? 'PASS ' :
   await p.click('[data-a="key:KeyJ"]'); await p.keyboard.press('KeyO');
   ok(await ev(() => window.__sdv.settings.keys.KeyJ === 'KeyO' && JSON.parse(localStorage.getItem('sdv17:settings')).keys.KeyJ === 'KeyO'), 'Journal auf O umbelegt und gespeichert');
   await p.screenshot({ path: out + '/m01_tasten.png' });
-  await p.click('text=Zurück'); await p.click('text=Neues Spiel'); await p.click('[data-a=ohne]'); await p.waitForTimeout(500);
+  await p.click('text=Zurück'); await p.click('text=Neues Spiel'); await p.click('[data-a=weiter]'); await p.click('[data-a=ohne]'); await p.click('#vorspann button'); await p.waitForTimeout(500);
   await ev(() => { const g = window.__sdv; g.setPaused(false); window.F = (n) => { const r = g.renderer.render; g.renderer.render = () => {}; for (let i = 0; i < n; i++) g.frame(0.05); g.renderer.render = r; }; });
   await p.keyboard.press('KeyO'); await ev(() => F(1));
   ok(await ev(() => window.__sdv.ui.kind === 'journal' && !!window.__sdv.ui.panel), 'umbelegte Taste oeffnet Journal');

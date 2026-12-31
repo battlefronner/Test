@@ -36,7 +36,7 @@ export function wegrand(W, D, wild) {
       }
     }
   });
-  // Abseits der Wege: verfallene Hoefe, vergessene Graeber, Lager und Holzplaetze; so liegt in jeder Richtung etwas am Horizont (D-232)
+  // Abseits der Wege: verfallene Hoefe, vergessene Graeber, Lager und Holzplaetze; so liegt in jeder Richtung etwas am Horizont (D-233)
   const FERN = ['hof', 'friedhof', 'holzplatz', 'ruine', 'lager', 'mal', 'hof', 'graeber'];
   for (let i = 0, n = 0; i < 6000 && n < 230; i++) {
     const x = 200 + R() * 7600, y = 200 + R() * 7600, name = FERN[n % FERN.length], teile = HALT[name], breit = Math.max(...teile.map((t) => Math.max(Math.abs(t[1]), Math.abs(t[2])))) + 1.8; if (!W.T.inside(x, y)) continue;

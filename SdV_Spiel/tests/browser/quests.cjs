@@ -8,7 +8,7 @@ const [url, teil = 'haupt'] = process.argv.slice(2);
   await p.goto(url); await p.waitForFunction(() => window.__sdv);
   const r = await p.evaluate(async (teil) => {
     const g = __sdv, D = g.D; g.zeichne = () => {}; const echt = g.frame.bind(g); g.frame = () => {}; // der Test taktet selbst
-    [...document.querySelectorAll('button')].find((x) => x.textContent.includes('Neues Spiel')).click(); document.querySelector('[data-a=ohne]').click(); while (!g.bereit) await new Promise((r) => setTimeout(r, 50));
+    [...document.querySelectorAll('button')].find((x) => x.textContent.includes('Neues Spiel')).click(); document.querySelector('[data-a=weiter]').click(); document.querySelector('[data-a=ohne]').click(); document.querySelector('#vorspann button').click(); while (!g.bereit) await new Promise((r) => setTimeout(r, 50));
     const W = g.W, Z = { reisen: 0, spruenge: 0, ueberfaelle: 0, kaempfe: 0, niederlagen: 0 }, F = (n = 1) => { for (let i = 0; i < n; i++) echt(0.05); };
     const taste = (code, n = 1) => { dispatchEvent(new KeyboardEvent('keydown', { code })); F(n); dispatchEvent(new KeyboardEvent('keyup', { code })); F(1); };
     const klick = (t) => { const x = [...document.querySelectorAll('.panel button')].find((q) => q.textContent.includes(t) && !q.querySelector('.dim')); if (!x) return false; x.click(); return true; };

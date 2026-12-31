@@ -203,3 +203,11 @@ Technische Detailentscheidungen, die die Spezifikation v17 offenlässt (CLAUDE.m
 | D-225 | Personen umgehen Hindernisse und geben unerreichbare Ziele auf | Rückmeldung: Leute laufen gegen die Mauer |
 | D-226 | Wer vom Spieler unter 35 % Leben geschlagen wird, verliert für einen Spieltag den Mut und flieht (Kampfstufe unter 7, keine Untoten, Tiere, Maschinen); steht im Spielstand. Laden beendet alte Übungskämpfe, das Gefangenschaftsmenü öffnet sich auch nach dem Laden | Rückmeldung: Geschlagene bleiben mutig, nach dem Laden kein Zuschlagen |
 | D-227 | Gegner unter Kampfstufe 6 drehen im Ausholen nur noch mit 2,4 statt 5 rad/s nach, Danebentreten bleibt trotz schnellerer Bewegung lohnend | gemessen: Treffer bei Seitschritt 1/12 → 7/12 nach D-219 |
+| D-228 | Sprachausgabe: Texte wörtlich aus den Spieldaten, gesprochen mit ElevenLabs-Stimmen; kurze Rufe im Kampf und im Vorbeigehen sind technische Ergänzungen ohne Aussage zur Welt | Rückmeldung: nicht vertont |
+| D-229 | Zyklopen mit eigenem breitem, muskulösem Körper, Schmiedeschurz und Plattenteilen; nur Darstellung, Kampfstufe, Leben und Schaden unverändert | Rückmeldung: Zyklopen sehen wie größere Menschen aus |
+| D-230 | Gang und Lauf mit fünf gemischten Zwischenstufen, Schrittfolge an die gemessene Bodengeschwindigkeit gebunden | Rückmeldung: unnatürliche Bewegungen, Tempo passt nicht |
+| D-231 | Aussehen der eigenen Figur wählbar (Gestalt, Haut, Haar, Frisur, Bart, Narbe, Kleidung, Maße), auch nachträglich im Inventar; ohne Einfluss auf Werte | Wunsch |
+| D-232 | Vorspann in Spielgrafik (40 s, überspringbar) mit Erzähler; nennt nur Bekanntes aus den Vorgaben, keine neuen Namen oder Ereignisse | Wunsch |
+| D-233 | Rund 230 anonyme Stätten abseits der Wege (Höfe, Gräber, Lager, Holzplätze) mit Bewuchs, doppelt so viele Halte an den Straßen, mehr Reisende; ohne Spielfunktion und ohne Aussage zur Geschichte | Rückmeldung: Welt leer |
+| D-234 | Vereinfachte Figurennetze je Stoffschicht neu erzeugt (Beine fielen ein); in „mittel“ und „niedrig“ ab 13 m statt 26 m | Fund bei der Durchsicht, Zeichenlast |
+| D-235 | Kampfhaltung zur Hälfte mit dem normalen Stand gemischt (Arme 85 %): aufrechter statt breitbeinig gehockt; Trefferzeiten und Reichweiten unverändert | Rückmeldung: Kampf wirkt klobig |
