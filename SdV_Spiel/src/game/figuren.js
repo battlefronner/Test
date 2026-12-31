@@ -37,6 +37,7 @@ export async function loadFiguren(onStep = () => {}) {
   for (const [n, c] of Object.entries(meta.clips)) FIG.clips[n] = { ...c, q: new Int16Array(bin, c.q[0], c.q[1]), p: new Float32Array(bin, c.p[0], c.p[1]) };
   for (const [n, c] of Object.entries(clips2)) { const C = FIG.clips[n] = { ...c, q: new Int16Array(bin2, c.q[0], c.q[1]), p: new Float32Array(bin2, c.p[0], c.p[1]) }; if (/anlehnen|rufen/.test(n)) for (let i = 1; i < C.p.length; i += 3) C.p[i] -= 0.38; } // Vorlage steht einen halben Meter hinter ihrem Ursprung
   for (const n of ['tod', 'treffer', 'treffer2', 'umgeworfen', 'stehen', 'arme', 'reden']) FIG.clips[n + '_s'] = spiegeln(FIG.clips[n]);
+  for (const [n, a, b, w] of ZWISCHEN) FIG.clips[n] = mische(a, b, w);
   FIG.pelvis = meta.animPelvis;
   onStep(); await loadGear();
   for (const k of ['m_bauer', 'm_jaeger', 'f_bauer', 'f_jaeger', 'm_schulter', 'f_schulter', 'm_kapuze', 'f_kapuze', ...ZIVIL, 'f_lang', 'f_knoten', 'f_kurz', 'm_kurz', 'm_scheitel']) { if (GEWAND.test(k)) teil(FIG, k); else if (istHaar(k)) { const L = [k[0] + '_bauer', k[0] + '_kopf', k]; geometry(L); geometry(L, false, true); } else geometry([k]); await new Promise((r) => setTimeout(r)); } // Rundung beim Laden rechnen, sonst ruckelt es, wenn jemand ins Bild kommt
@@ -424,7 +425,15 @@ export function tragePlatz(h, alles = false) {
 export function ziehe(h, an) { if (!h.platz || h.gezogen === an) return; h.gezogen = an; const w = h.weapon; if (an) { h.hand[0].add(w); w.position.copy(h.hand[1]); w.quaternion.copy(h.hand[2]); } else { h.platz.add(w); w.position.set(0, 0, 0); w.quaternion.identity(); } }
 
 // Zeitpunkt des linken Fersenaufsatzes je Gangart (Anteil am Zyklus), an den Fussbahnen der Ablaeufe gemessen
-export const GANG = { gehen: 0.05, schreiten: 0.05, laufen: 0.03, rennen: 0.03, schleichen: 0, ztgehen: 0.05 };
+/** Zwischengaenge: Gehen, Laufen und Rennen im gleichen Schritt gemischt, damit Schrittlaenge und Takt zum Tempo passen */
+const ZWISCHEN = [['gang1', 'gehen', 'laufen', 0.2], ['gang2', 'gehen', 'laufen', 0.4], ['gang3', 'gehen', 'laufen', 0.6], ['gang4', 'gehen', 'laufen', 0.8], ['gang6', 'laufen', 'rennen', 0.5]];
+function mische(na, nb, w) {
+  const a = FIG.clips[na], b = FIG.clips[nb], n = 28, B = FIG.names.length, o = { dauer: a.dauer + (b.dauer - a.dauer) * w, bilder: n, q: new Int16Array(n * B * 4), p: new Float32Array(n * 3) }, x = new THREE.Quaternion(), y = new THREE.Quaternion(), z = new THREE.Quaternion();
+  const ort = (c, f) => { f -= Math.floor(f); const t = f * (c.bilder - 1), i = Math.min(c.bilder - 2, Math.floor(t)); return [i, t - i]; }, dreh = (c, [i, t], k, q) => { const u = (i * B + k) * 4, v = u + B * 4; q.set(c.q[u], c.q[u + 1], c.q[u + 2], c.q[u + 3]).normalize(); z.set(c.q[v], c.q[v + 1], c.q[v + 2], c.q[v + 3]).normalize(); return q.slerp(z, t); };
+  for (let f = 0; f < n; f++) { const ph = f / (n - 1), A = ort(a, ph + GANG[na]), C = ort(b, ph + GANG[nb]); for (let k = 0; k < B; k++) { dreh(a, A, k, x).slerp(dreh(b, C, k, y), w); o.q.set([x.x, x.y, x.z, x.w].map((v) => Math.round(v * 32767)), (f * B + k) * 4); } for (let k = 0; k < 3; k++) { const g = (c, [i, t]) => c.p[i * 3 + k] + (c.p[i * 3 + 3 + k] - c.p[i * 3 + k]) * t; o.p[f * 3 + k] = g(a, A) * (1 - w) + g(b, C) * w; } }
+  return o;
+}
+export const GANG = { gang1: 0, gang2: 0, gang3: 0, gang4: 0, gang6: 0, gehen: 0.05, schreiten: 0.05, laufen: 0.03, rennen: 0.03, schleichen: 0, ztgehen: 0.05 };
 /** Spielt einen Ablauf; lage 'u' Beine, 'o' Oberkoerper, ohne Angabe beides. dauer streckt den Ablauf auf diese Zeit. */
 export function play(h, name, { fade = 0.18, once = false, dauer = 0, t = 0, neu = false, rate = 1, lage = null } = {}) {
   if (!lage) { play(h, name, { fade, once, dauer, t, neu, rate, lage: 'u' }); return play(h, name, { fade, once, dauer, t, neu, rate, lage: 'o' }); }

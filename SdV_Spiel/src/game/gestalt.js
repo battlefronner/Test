@@ -74,6 +74,12 @@ export function geste(h, name, dauer = 0) { if (h && h.lay && FIG.clips[name]) h
 const WUERDE = /Graf|Gräfin|Präfekt|Kommandant|Ritter|König|Hof|Adel|Adlig|Richter|Kanzler|Meister|Magier|Priester|Mönch|Prälat|Garde/, AUS = { hieb: 'hieb_aus', hieb2: 'hieb2_aus', haken: 'haken_aus' };
 /** s: {v: Tempo m/s, crouch, sprint, luft, mounted, kampf, routine} */
 const schlaegt0 = (st) => st === 'windup' || st === 'active' || st === 'recovery';
+// Gangstufen: [Ablauf, Bodentempo bei Takt 1 (an den Fuessen gemessen), bis zu diesem Tempo]. So bleiben es rund 55 bis 85 Doppelschritte je Minute statt Zeitlupe oder Trippeln
+const STUFEN = [['gehen', 1.05, 1.65], ['gang1', 1.75, 2.8], ['gang2', 2.7, 4.5], ['gang3', 3.8, 5.5], ['gang4', 5.0, 6.3], ['gang6', 7.1, 7.0], ['rennen', 8.1, 99]];
+function stufe(h, v, vz, kampf) {
+  let i = h.stufe || 0; while (v > STUFEN[i][2] + 0.12) i++; while (i && v < STUFEN[i - 1][2] - 0.12) i--; h.stufe = i; const S = STUFEN[i], b = h.beinP || (h.beinP = ['', 1]);
+  b[0] = !i && h.wuerde && !kampf ? 'schreiten' : S[0]; b[1] = v / S[1] * vz; return b;
+}
 export function bewege(h, f, s, dt, dist) {
   if (h.maschine) { h.uhr = (h.uhr || 0) + dt; if (f.state !== 'downed') h.bewegeM(dt, s.v, f.state === 'active', h.uhr); h.root.rotation.z = f.state === 'downed' ? Math.min(1.2, (h.root.rotation.z || 0) + dt * 2) : 0; return; }
   if (h.fluegel) { h.uhr = (h.uhr || 0) + dt; const a = Math.sin(h.uhr * 1.6) * 0.07 + (s.kampf || s.luft ? 0.12 : -0.28); for (const q of h.fluegel) q.rotation.y = q.userData.k * a; }
@@ -104,7 +110,7 @@ export function bewege(h, f, s, dt, dist) {
   else if (s.crouch) bein = geht ? ['schleichen', Math.min(2.2, v / (0.78 * k)) * vz] : ['ducken', 1];
   else if (!geht && Math.abs(s.kurve || 0) > 1.1 && !schlaegt0(st)) { bein = ['gehen', Math.min(1.5, 0.55 + Math.abs(s.kurve) * 0.2)]; h.dreht = 0.25; } /* auf der Stelle drehen: Schritte statt Rutschen */
   else if (!geht && (h.dreht = (h.dreht || 0) - dt) > 0) bein = ['gehen', 0.7];
-  else bein = !geht ? [s.kampf ? 'kampf' : ruhe, 1] : g === 1 ? [h.wuerde && !s.kampf ? 'schreiten' : 'gehen', v / (1.06 * k) * vz] : g === 2 ? ['laufen', v / (4.9 * k) * vz] : ['rennen', v / (7.6 * k) * vz];
+  else bein = !geht ? [s.kampf ? 'kampf' : ruhe, 1] : stufe(h, v / k, vz, s.kampf);
   const G = h.gst; if (G && !geht) bein = [G.n, 0, G.d];
   const ober = (n, o) => play(h, n, { lage: 'o', ...o }), einmal = { once: true, neu: !!(G && G.neu), dauer: bein[2] || (G ? G.d : 0), fade: s.luft ? 0.08 : 0.2, t: bein[0] === 'absprung' ? 0.16 : 0 };
   const schlaegt = (st === 'windup' || st === 'active' || st === 'recovery') && !geht && h.st0 !== undefined && !(neu && st === 'windup'); // im Stand fuehrt der Hieb auch die Beine
