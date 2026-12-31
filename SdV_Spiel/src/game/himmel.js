@@ -4,17 +4,17 @@ const THREE = window.THREE;
 
 export function makeHimmel(scene) {
   const t = (n) => { const x = tex('sky/' + n + '.jpg', true); x.wrapT = THREE.ClampToEdgeWrapping; x.generateMipmaps = false; x.minFilter = THREE.LinearFilter; return x; };
-  const u = { tA: { value: t('tag') }, tB: { value: t('regen') }, mixB: { value: 0 }, hell: { value: 1 }, farbe: { value: new THREE.Color(1, 1, 1) }, horizont: { value: new THREE.Color(0.4, 0.4, 0.4) }, nacht: { value: 0 }, sonne: { value: new THREE.Vector3(0, 1, 0) }, sonneK: { value: 1 }, dreh: { value: 0 }, boden: { value: 0 } };
+  const u = { tA: { value: t('tag') }, tB: { value: t('regen') }, mixB: { value: 0 }, hell: { value: 1 }, farbe: { value: new THREE.Color(1, 1, 1) }, horizont: { value: new THREE.Color(0.4, 0.4, 0.4) }, nacht: { value: 0 }, sonne: { value: new THREE.Vector3(0, 1, 0) }, sonneK: { value: 1 }, dreh: { value: 0 }, boden: { value: 0 }, dunst: { value: 0 } };
   const mat = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: u,
     vertexShader: 'varying vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-    fragmentShader: `uniform sampler2D tA,tB; uniform float mixB,hell,nacht,sonneK,dreh,boden; uniform vec3 farbe,horizont,sonne; varying vec3 vP;
+    fragmentShader: `uniform sampler2D tA,tB; uniform float mixB,hell,nacht,sonneK,dreh,boden,dunst; uniform vec3 farbe,horizont,sonne; varying vec3 vP;
       float h(vec3 p){ return fract(sin(dot(p,vec3(12.9898,78.233,37.719)))*43758.5453); }
       void main(){ vec3 d=normalize(vP); float el=asin(clamp(d.y,-1.0,1.0))/1.5708; vec2 uv=vec2(fract(atan(d.z,d.x)/6.28318+0.5+dreh), clamp(0.0588+el*0.9412,0.004,0.996));
         vec4 a=texture2DLodEXT0(tA,uv), b=texture2DLodEXT0(tB,uv); vec3 c=mix(a.rgb,b.rgb,mixB); c=pow(c,vec3(1.12))*1.12*farbe*hell; // Wolken behalten Zeichnung
        
         vec3 q=floor(d*380.0); c += vec3(0.8,0.85,1.0)*step(0.9982,h(q))*nacht*smoothstep(0.05,0.35,d.y)*0.6*(1.0-smoothstep(0.02,0.2,dot(c,vec3(0.33))));
         float s=max(0.0,dot(d,normalize(sonne))); c += farbe*sonneK*(pow(s,3500.0)*9.0 + pow(s,60.0)*0.16 + pow(s,6.0)*0.10);
-        c = mix(horizont*(1.0+farbe*sonneK*pow(s,8.0)*0.9), c, smoothstep(-0.02,0.24,d.y)); if (d.y<0.0) c = mix(horizont, horizont*0.32, boden*smoothstep(0.0,-0.25,d.y));
+        c = mix(horizont*(1.0+farbe*sonneK*pow(s,8.0)*0.9), c, smoothstep(-0.02+0.10*dunst,0.24+0.66*dunst,d.y)); /* im Dunst reicht die Horizontfarbe ueber die Berge, sonst stehen sie heller als der Himmel */ if (d.y<0.0) c = mix(horizont, horizont*0.32, boden*smoothstep(0.0,-0.25,d.y));
         gl_FragColor=vec4(c,1.0);
         #include <tonemapping_fragment>
         #include <encodings_fragment>

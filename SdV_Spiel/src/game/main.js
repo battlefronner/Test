@@ -826,7 +826,7 @@ class Game {
     const hell = 0.085 + 0.9 * tag * (1 - truebe * 0.35) + abend * 0.22; u.hell.value = hell; u.nacht.value = nacht * (1 - truebe); u.dreh.value = 0.1;
     const F = this._f || (this._f = { s: new THREE.Color(), w: new THREE.Color(1, 0.83, 0.60), a: new THREE.Color(1, 0.52, 0.24), n: new THREE.Color(0.5, 0.62, 0.95), h: new THREE.Color(), g: new THREE.Color(), v: new THREE.Vector3(), x: new THREE.Vector3(), y: new THREE.Vector3() });
     u.farbe.value.setRGB(1, 0.97, 0.93).lerp(F.g.setRGB(1.05, 0.8, 0.66), abend * 0.7).lerp(F.g.setRGB(0.5, 0.62, 0.95), nacht);
-    F.h.setRGB(0.40, 0.45, 0.52).lerp(F.g.setRGB(0.62, 0.40, 0.27), abend * (1 - truebe * 0.7) * 0.85).lerp(F.g.setRGB(0.36, 0.46, 0.68), nacht).multiplyScalar(ug ? 0.02 : hell * 0.82); u.horizont.value.copy(F.h); S.fog.color.copy(F.h);
+    F.h.setRGB(0.40, 0.45, 0.52).lerp(F.g.setRGB(0.62, 0.40, 0.27), abend * (1 - truebe * 0.7) * 0.85).lerp(F.g.setRGB(0.36, 0.46, 0.68), nacht).multiplyScalar(ug ? 0.02 : hell * 0.82); u.horizont.value.copy(F.h); S.fog.color.copy(F.h); u.dunst.value = { cloud: 0.1, rain: 0.7, fog: 1 }[wetter] ?? 0;
     S.fog.density = ug ? 0.05 : { clear: 0.0011, cloud: 0.0015, rain: 0.0036, fog: 0.0115 }[wetter] ?? 0.0015; if (this.settings.quality === 'low') S.fog.density = Math.max(S.fog.density, 0.0026);
     // Sonne bzw. Mond
     const mond = el < -0.03, a = (h - 6) / 12 * Math.PI, dir = F.v; if (mond) dir.set(-0.45, 0.8, 0.4); else dir.set(Math.cos(a), Math.max(0.16, Math.sin(a) * 0.62), 0.5); /* tief stehende Herbstsonne: lange Schatten */ dir.normalize(); u.sonne.value.copy(dir); u.sonneK.value = mond ? 0.02 : gl(-0.05, 0.1, el) * (1 - truebe) * 0.8;
