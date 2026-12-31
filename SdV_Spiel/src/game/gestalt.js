@@ -25,8 +25,9 @@ export function optionen(e, p, look) {
     const kap = !helm && (caster || p.faction_id === 9 || p.faction_id === 15 || /Assassin|Schatten|Bogen|jäger|Kundschafter|Späher|Bote|Hehler|Schwarz/i.test(role));
     teile.push(T('kopf')); if (mittel) teile.push(T('brust'), T('schulter')); if (schwer) teile.push(T('platte'));
     const hut = !helm && armor === 'cloth' && !undead && !cyc && !mythic ? gewand(role, form, caster, r, teile, T) : null;
+    if (cyc) { teile.splice(0, teile.length, 'm_riesenhose', 'm_kopf', 'm_riese', 'm_riesenschurz', ...(schwer || mittel ? ['m_riesenpanzer'] : [])); } /* Schmiede: Schurz ueber blosser Brust, geruestet mit geschmiedeter Platte */
     if (kap) teile.push(T('kapuze')); else if (hut) teile.push(T('kurz'), T(hut)); else if (!helm && !undead) { const h = r('haar'); teile.push(T(form === 'f' ? (h < 0.45 ? 'lang' : h < 0.8 ? 'knoten' : 'kurz') : h < 0.45 ? 'kurz' : h < 0.9 ? 'scheitel' : 'kurz')); }
-    if (form === 'm' && !undead && r('bart') < (p.faction_id === 10 || cyc ? 0.95 : 0.45) && helm !== 'topf') teile.push('m_bart');
+    if (form === 'm' && !undead && r('bart') < (p.faction_id === 10 || cyc ? 1 : 0.45) && helm !== 'topf') teile.push('m_bart');
     var kopfhelm = helm;
   }
   const vary = (c, k) => { const q = new THREE.Color(c), hsl = {}; q.getHSL(hsl); q.setHSL(hsl.h + (r(k) - 0.5) * 0.03, hsl.s * (0.75 + r(k + 's') * 0.4), Math.max(0.05, Math.min(0.82, hsl.l * (0.8 + r(k + 'l') * 0.45)))); return q.getHex(); };
