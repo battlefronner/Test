@@ -388,7 +388,7 @@ export class Player {
     { const eng = 1 - Math.min(1, this.arm / (voll * 0.55)); tp.copy(eye).addScaledVector(dir, -this.arm).addScaledVector(right, (0.55 * Math.min(1, this.arm / 1.6) + eng * 0.12) * SH); tp.y += 0.25 * Math.min(1, this.arm / 2) + eng * 0.22; }
     const ground = this.groundAt(tp.x, -tp.z) + 0.3;
     if (tp.y < ground) tp.y = ground;
-    cam.position.lerpVectors(tp, eye, this.camBlend);
+    cam.position.lerpVectors(tp, eye, this.camBlend); cam.position.x += 0.004; cam.position.z += 0.003; /* nie genau ueber einem Gelaendeeckpunkt: dort ueberdeckte das Bodendreieck das Bild */
     cam.lookAt(SICHT.copy(eye).addScaledVector(dir, 10).addScaledVector(right, 0.55 * SH * (1 - this.camBlend)));
     // Schrittgewicht: Kopf senkt sich mit jedem Schritt, wiegt leicht zur Standbeinseite; abschaltbar mit dem Kamerawackeln
     { const v = this.luft || this.mounted ? 0 : this.v || 0, k = this.schwK = (this.schwK || 0) + ((s.shake === false ? 0 : Math.min(1, v / 5)) - (this.schwK || 0)) * Math.min(1, dt * 6); this.schw = (this.schw || 0) + dt * (4.2 + v * 0.95) * (v > 0.3 ? 1 : 0); if (k > 0.01) { const m = k * (0.25 + 0.75 * this.camBlend); cam.position.y -= Math.abs(Math.sin(this.schw)) * 0.045 * m; cam.position.addScaledVector(right, Math.sin(this.schw) * 0.022 * m); cam.rotateZ(Math.sin(this.schw) * 0.0045 * m); } }
