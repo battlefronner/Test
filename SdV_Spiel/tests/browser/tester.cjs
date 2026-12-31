@@ -7,7 +7,7 @@ const { chromium } = require('playwright');
   await ev(() => { const g = __sdv, e = g.frame.bind(g), z = g.zeichne.bind(g); window.Z = () => { z(); z(); }; g.zeichne = () => {}; g.frame = () => {}; window.F = (n) => { for (let i = 0; i < n; i++) e(1 / 30); }; window.T = (c) => dispatchEvent(new KeyboardEvent('keydown', { code: c })); });
   const grad = (v) => ev((v) => { const e = document.querySelector('#grad'); e.value = v; e.dispatchEvent(new Event('input')); }, v); await grad('hard'); if (aus) { await ev(() => { __sdv.started || F(2); }); await bild('menue'); }
   ok(await ev(() => __sdv.settings.difficulty === 'hard' && /15 % mehr/.test(document.querySelector('#gradtext').textContent)), 'Schwierigkeit im Hauptmenü wählbar und erklärt'); await grad('normal');
-  await ev(() => { document.querySelector('[data-a=new]').click(); document.querySelector('[data-a=ohne]').click(); }); await p.waitForFunction(() => __sdv.bereit, null, { timeout: 90000 });
+  await ev(() => { document.querySelector('[data-a=new]').click(); document.querySelector('[data-a=weiter]').click(); document.querySelector('[data-a=ohne]').click(); document.querySelector('#vorspann button').click(); }); await p.waitForFunction(() => __sdv.bereit, null, { timeout: 90000 });
 
   // ---- Orte: von ausserhalb zu Fuss bis in den Innenhof und an jeden Auftragsgegenstand
   const wege = await ev(() => { const g = __sdv, W = g.world, D = g.D, S = 0.4, aus = [];

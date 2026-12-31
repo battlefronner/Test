@@ -14,7 +14,7 @@ import { resolveDowned, remember } from '../core/social.js';
 const THREE = window.THREE;
 
 // Fraktionsoptik als Implementierungsdefault (10_ART): Farben/Silhouetten, keine Logos
-const LOOK = {
+export const LOOK = {
   1: { cloth: 0x621812, accent: 0xc9a040 }, 2: { cloth: 0xc8c0b0, accent: 0x8a8a90 }, 3: { cloth: 0x4a2a1e, accent: 0x6a1a14 },
   4: { cloth: 0x707070, accent: 0x505050 }, 5: { cloth: 0xc8ccd2, accent: 0xe8eaee, helmet: true }, 6: { cloth: 0x5a5a60, accent: 0x8a6a3a },
   7: { cloth: 0x3a3a6a, accent: 0x8a8ac0 }, 8: { cloth: 0x8a8070, accent: 0x6a8aa0 }, 9: { cloth: 0x2a1a1e, accent: 0x4a0a0c },

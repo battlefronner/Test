@@ -32,6 +32,7 @@ import { Stimme } from './stimme.js';
 import { Tiere } from './tiere.js';
 import { richte, NAHBREITE } from './schatten.js';
 import { FIG, loadFiguren, disposeFigure } from './figuren.js';
+import { Vorspann } from './vorspann.js';
 import { Player } from './player.js';
 import { Actors } from './actors.js';
 import { buendel } from './platz.js';
@@ -88,6 +89,7 @@ class Game {
   }
 
   // ------------------------------------------------------------ Spielstart / Laden
+  vorspann(wahl) { $('#hud').hidden = true; if (!FIG.ready) return this.newGame(wahl); this.film = new Vorspann(this, wahl, () => this.newGame(wahl)); }
   newGame(wahl) {
     this.W = coreNewGame(this.D, this.D.raw.initial_world.seed, wahl);
     this.W.player.difficulty = this.settings.difficulty;
@@ -667,6 +669,7 @@ class Game {
   frame(dt) {
     const D = this.D, W = this.W;
     this.now += dt; this._dt = dt;
+    if (this.film) { this.film.tick(dt); this.zeichne(); return; }
     if (!this.started) { this.pollGamepad(dt); this.menuBild(); this.zeichne(); return; }
     this.pollGamepad(dt);
     if (!this.dialogWith) this.lampen.zurueck();

@@ -18,7 +18,9 @@ import { trainingCost } from '../core/rules.js';
 import { ACTIONS, taste } from './keys.js';
 import { dingName } from './namen.js';
 import { Karte, symbol, figurBild } from './menue.js';
-import { geste } from './gestalt.js';
+import { geste, makeSpieler } from './gestalt.js';
+import { play, tick, disposeFigure } from './figuren.js';
+import { sauber, gewuerfelt, HAUT, HAARFARBE, KLEIDUNG, FRISUR, REGLER, NARBE } from '../core/aussehen.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -470,8 +472,8 @@ export class UI {
       '<div class="row"><span>Geld</span><span>' + money(P.cash) + '</span></div><div class="row"><span>Last</span><span class="' + (load > 1 ? 'bad' : '') + '">' + (load * kap).toFixed(1).replace('.', ',') + ' / ' + kap + ' kg</span></div><div class="last"><i style="width:' + Math.min(100, load * 100) + '%"' + (load > 1 ? ' class="voll"' : '') + '></i></div></div>' +
       '<div><div class="tabs">' + Object.entries(TAB).map(([q, n]) => '<button data-a="tab:' + q + '"' + (q === tab ? ' class="on"' : '') + '>' + n + '</button>').join('') + '</div><div class="gitter">' + zeig.map(([q, n]) => '<button class="ding' + (q === k ? ' on' : '') + (an(q) ? ' an' : '') + '" data-a="sel:' + q + '" title="' + esc(D.itemName(q)) + '" aria-label="' + esc(D.itemName(q)) + ', ' + n + ' Stück">' + symbol(q) + '<span class="zahl">' + (n > 1 ? n : '') + '</span></button>').join('') + '<span class="ding"></span>'.repeat(Math.max(0, 12 - zeig.length)) + '</div><div class="detail">' + det + '</div>' +
       (Object.keys(P.outfits || {}).length ? '<h3>Verkleidung</h3>' + Object.keys(P.outfits).map((q) => '<div class="row"><span>Kleidung: ' + esc((D.factionById.get(Number(q)) || {}).name || 'ohne Zeichen') + '</span><button data-a="dis:' + q + '">' + (P.disguise === Number(q) ? 'Ablegen' : 'Anlegen') + '</button></div>').join('') : '') + (qi.length ? '<h3>Questgegenstände</h3>' + qi.map((q) => '<div class="row"><span>' + esc(((W.systemic || {}).list || []).find((x) => x.id === q)?.title || dingName(q)) + '</span></div>').join('') : '') + '</div></div>' +
-      '<div class="opts"><button data-a="close">Schließen (' + this.t('KeyI') + ')</button></div>', (a) => {
-        if (a === 'close') return this.close();
+      '<div class="opts"><button data-a="optik">Aussehen ändern</button><button data-a="close">Schließen (' + this.t('KeyI') + ')</button></div>', (a) => {
+        if (a === 'close') return this.close(); if (a === 'optik') return this.aussehenWahl(true);
         const [c, q] = a.split(':');
         if (c === 'tab') this.invTab = q;
         if (c === 'sel') this.invWahl = q;
@@ -577,14 +579,34 @@ export class UI {
       : '<div class="blatt"><label class="wert"><span>Name</span><input id="heldname" type="text" maxlength="24" autocomplete="off" placeholder="Reisender" value="' + esc(name) + '"></label>' + E.wahlen.slice(0, 5).map((x, k) => '<h3>' + esc(ETAPPEN[k].name) + ': ' + esc(x.name) + '</h3><p>' + esc(x.text) + '</p>').join('') + '</div>';
     this.open('<h2>' + (S ? esc(S.frage) : 'Das bist du') + '</h2>' + leiste + '<div class="herkunft">' + links + '<div class="blatt" id="blatt">' + blatt + '</div></div><div class="row"><button data-a="zurueck">Zurück</button>' + (i === 0 ? '<button data-a="ohne">Ohne Vorgeschichte beginnen</button>' : '') + (S ? '<button data-a="zufall">Auswürfeln</button><button data-a="weiter" class="on"' + (w ? '' : ' disabled') + '>Weiter</button>' : '<button data-a="los" class="on">Beginnen</button>') + '</div>', (a) => {
       const feld = this.panel.querySelector('#heldname'), n = feld ? feld.value : name;
-      if (a === 'zurueck') return i ? this.herkunftWahl(weg, i - 1, n) : this.mainMenu();
-      if (a === 'ohne') { this.close(); return this.g.newGame({ name: '' }); }
+      if (a === 'zurueck') return i ? this.herkunftWahl(weg, i - 1, n) : this.aussehenWahl();
+      if (a === 'ohne') { this.close(); return this.g.vorspann({ name: '', aussehen: this.gesicht }); }
       if (a === 'zufall') return this.herkunftWahl(ETAPPEN.map((e, k) => (k < i ? weg[k] : e.wahl[Math.floor(Math.random() * e.wahl.length)].id)), ETAPPEN.length, n);
       if (a === 'weiter') return this.herkunftWahl(weg, i + 1, n);
-      if (a === 'los') { this.close(); return this.g.newGame({ weg, name: n }); }
+      if (a === 'los') { this.close(); return this.g.vorspann({ weg, name: n, aussehen: this.gesicht }); }
       const liste = this.panel.querySelector('.opts'), oben = liste.scrollTop, w2 = weg.slice(); w2[i] = a.slice(2); this.herkunftWahl(w2, i, n); this.panel.querySelector('.opts').scrollTop = oben; const b = this.panel.querySelector('[aria-pressed=true]'); if (b) b.focus({ preventScroll: true });
     });
     this.panel.querySelector('.panel').classList.add('breit'); this.kind = 'herkunft';
+  }
+
+  /** Aussehen der eigenen Figur mit Vorschau. imSpiel: aus dem Inventar heraus aendern, sonst erster Schritt eines neuen Spiels */
+  aussehenWahl(imSpiel = false) {
+    const P = imSpiel ? this.W.player : null, A = sauber(imSpiel ? P.aussehen : this.gesicht); let dreh = 0.35, nah = true, fig = null, raf = 0;
+    const hex = (c) => '#' + c.toString(16).padStart(6, '0'), farben = (k, n, L, t) => '<div class="wert"><span>' + n + '</span><div class="proben" role="group" aria-label="' + n + '">' + L.map((c, i) => '<button data-a="' + k + ':' + i + '" style="background:' + (c ? hex(c) : 'transparent') + '" aria-label="' + n + ' ' + (i + 1) + '">' + (c ? '' : t) + '</button>').join('') + '</div></div>';
+    const wahl = (k, n, L) => '<div class="wert"><span>' + n + '</span><div class="proben wort" role="group" aria-label="' + n + '">' + L.map(([v, t]) => '<button data-a="' + k + ':' + v + '">' + t + '</button>').join('') + '</div></div>', regler = (k, n, u, o, v) => '<label class="wert"><span>' + n + '</span><input type="range" data-r="' + k + '" min="' + u + '" max="' + o + '" step="0.05" value="' + v + '"></label>';
+    const baue = () => '<div class="blatt">' + wahl('form', 'Körper', [['m', 'Mann'], ['f', 'Frau']]) + farben('haut', 'Haut', HAUT.map((c, i) => [0xe8c4a4, 0xd8ae8c, 0xbf9270, 0x9a6c4c, 0x7a5238, 0x54382a][i])) + wahl('frisur', 'Haare', FRISUR[A.form]) + farben('haar', 'Haarfarbe', HAARFARBE) + (A.form === 'm' ? wahl('bart', 'Bart', [['1', 'Bart'], ['', 'Rasiert']]) : '') + wahl('narbe', 'Narbe', NARBE.map((t, i) => [i, t])) + regler('alter', 'Alter', 0, 1, A.alter) + REGLER.map(([k, n, i, u, o]) => regler(k, n, u, o, A.kopf[i])).join('') + farben('stoff', 'Kleidung', KLEIDUNG, '–') + '</div>';
+    const marke = (o) => { const z = { form: A.form, haut: A.haut, haar: A.haar, frisur: A.frisur, bart: A.bart ? '1' : '', narbe: A.kopf[7], stoff: A.stoff }; for (const b of o.querySelectorAll('.proben button')) { const [k, v] = b.dataset.a.split(':'); b.setAttribute('aria-pressed', String(z[k]) === v); } };
+    const weg = () => { if (fig) { disposeFigure(fig); fig = null; } }, zeig = (neu) => { if (neu) { weg(); fig = makeSpieler({ armor: P ? P.armor : 'cloth', farbe: 0, aussehen: A, helm: false }); play(fig, 'stehen', { fade: 0 }); fig.hunch = false; tick(fig, 0.3); } try { figurBild(this.g.renderer, fig, o.querySelector('#figur'), { dreh, nah }); } catch (e) { console.warn('Figurbild', e); } }, bald = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (this.panel === o) zeig(true); }); };
+    const o = this.open('<h2>Wie siehst du aus?</h2><div class="optik"><div><canvas id="figur" width="300" height="460" role="img" aria-label="Vorschau deiner Figur"></canvas><label class="wert"><span>Drehen</span><input type="range" data-r="dreh" min="-3.14" max="3.14" step="0.05" value="0.35"></label><div class="row"><button data-a="nah">Ganze Figur</button><button data-a="wurf">Auswürfeln</button></div></div><div id="regler">' + baue() + '</div></div><div class="dim">Das Aussehen ändert keine Werte.</div><div class="row"><button data-a="zurueck">Zurück</button><button data-a="weiter" class="on">' + (imSpiel ? 'Übernehmen' : 'Weiter') + '</button></div>', (a, b) => {
+      if (a === 'zurueck') { weg(); return imSpiel ? this.inventory() : this.mainMenu(); }
+      if (a === 'weiter') { weg(); if (!imSpiel) { this.gesicht = A; return this.herkunftWahl(); } P.aussehen = A; this.g.player.setWeapon(this.g.player.f.weaponId); return this.inventory(); }
+      if (a === 'nah') { nah = !nah; b.textContent = nah ? 'Ganze Figur' : 'Gesicht'; return zeig(false); }
+      const [k, v] = a.split(':'), alt = A.form;
+      if (a === 'wurf') Object.assign(A, gewuerfelt()); else if (k === 'form' || k === 'frisur') A[k] = v; else if (k === 'bart') A.bart = !!v; else if (k === 'narbe') A.kopf[7] = Number(v); else A[k] = Number(v);
+      Object.assign(A, sauber(A)); if (a === 'wurf' || A.form !== alt) { o.querySelector('#regler').innerHTML = baue(); const f = o.querySelector('[data-a="' + a + '"]'); if (f) f.focus({ preventScroll: true }); } marke(o); bald();
+    });
+    o.addEventListener('input', (e) => { const k = e.target.dataset.r; if (!k) return; const v = Number(e.target.value); if (k === 'dreh') { dreh = v; return zeig(false); } if (k === 'alter') A.alter = v; else A.kopf[REGLER.find((x) => x[0] === k)[2]] = v; bald(); });
+    o.querySelector('.panel').classList.add('breit'); this.kind = 'aussehen'; marke(o); zeig(true);
   }
 
   mainMenu() {
@@ -594,7 +616,7 @@ export class UI {
       '<button data-a="new">Neues Spiel</button><button data-a="load"' + (has ? '' : ' disabled') + '>Laden</button><button data-a="settings">Einstellungen</button><div class="row"><span>Schwierigkeit für ein neues Spiel</span><select id="grad" aria-label="Schwierigkeit">' + [['easy', 'leicht'], ['normal', 'normal'], ['hard', 'schwer']].map(([k, n]) => '<option value="' + k + '"' + (this.g.settings.difficulty === k ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></div><div class="dim" id="gradtext"></div>' + (location.protocol === 'spiel:' ? '<button data-a="ende">Spiel beenden</button>' : '') + '</div>' +
       '<div class="dim" style="margin-top:14px">Du bist ein Reisender vor den Toren der Metropole. Die Plage frisst die Straßen, neunzehn Mächte ringen um die Stadt. Niemand wird dich retten.</div>' +
       '', (a) => {
-        if (a === 'new') this.herkunftWahl();
+        if (a === 'new') this.aussehenWahl();
         if (a === 'continue') { this.close(); this.g.loadLatest(); }
         if (a === 'ende') window.close();
         if (a === 'load') this.saveLoad('load');

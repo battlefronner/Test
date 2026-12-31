@@ -104,12 +104,12 @@ export const symbol = (id) => '<svg class="sym" viewBox="0 0 48 48" aria-hidden=
 export const hatBild = (id) => id in BILD;
 
 /** Die eigene Figur als Standbild: kurz in eine leere Szene gehaengt, gezeichnet, zurueckgehaengt */
-export function figurBild(renderer, fig, canvas) {
+export function figurBild(renderer, fig, canvas, { dreh = 0.35, nah = false } = {}) {
   const gruppe = fig.group, ich = fig.ich; if (fig.real) ichAnsicht(fig, false); // in der Ich-Ansicht fehlt sonst der Kopf
   const w = 300, h = 460, eltern = gruppe.parent, pos = gruppe.position.clone(), rot = gruppe.rotation.clone(), sicht = gruppe.visible, S = new THREE.Scene(), cam = new THREE.PerspectiveCamera(26, w / h, 0.1, 20), rt = new THREE.WebGLRenderTarget(w, h, { samples: 4 }), schatten = renderer.shadowMap.needsUpdate, autoS = renderer.shadowMap.autoUpdate, ton = renderer.toneMapping, ziel = renderer.getRenderTarget(), fa = renderer.getClearColor(new THREE.Color()), al = renderer.getClearAlpha();
   try {
     S.add(new THREE.HemisphereLight(0xfff0dc, 0x4a3c30, 1.5)); const l = new THREE.DirectionalLight(0xffe2bc, 2.6); l.position.set(2, 3, 3); S.add(l); const r = new THREE.DirectionalLight(0x9ab0d0, 1.6); r.position.set(-3, 2, -2); S.add(r);
-    S.add(gruppe); gruppe.position.set(0, 0, 0); gruppe.rotation.set(0, 0.35, 0); gruppe.visible = true; gruppe.updateMatrixWorld(true); cam.position.set(0, 1.05, 4.7); cam.lookAt(0, 0.93, 0);
+    S.add(gruppe); gruppe.position.set(0, 0, 0); gruppe.rotation.set(0, dreh, 0); gruppe.visible = true; gruppe.updateMatrixWorld(true); if (nah) { cam.position.set(0, 1.70, 1.2); cam.lookAt(0, 1.65, 0); } else { cam.position.set(0, 1.05, 4.7); cam.lookAt(0, 0.93, 0); }
     renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = false; renderer.toneMapping = THREE.NoToneMapping; renderer.setClearColor(0, 0); renderer.info.reset(); /* zaehlt das Bild weiter: sonst bleibt das Skelett auf dem Stand der Weltansicht und die Figur steht ausserhalb des Bildes */ renderer.setRenderTarget(rt); renderer.clear(); renderer.render(S, cam);
     const b = new Uint8Array(w * h * 4); renderer.readRenderTargetPixels(rt, 0, 0, w, h, b); canvas.width = w; canvas.height = h; const g = canvas.getContext('2d'), im = g.createImageData(w, h), K = new Uint8Array(256); for (let i = 0; i < 256; i++) K[i] = Math.pow(i / 255, 1 / 2.2) * 255;
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const a = ((h - 1 - y) * w + x) * 4, z = (y * w + x) * 4; im.data[z] = K[b[a]]; im.data[z + 1] = K[b[a + 1]]; im.data[z + 2] = K[b[a + 2]]; im.data[z + 3] = b[a + 3]; } g.putImageData(im, 0, 0);

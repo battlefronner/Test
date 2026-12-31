@@ -1,5 +1,6 @@
 // Uebersetzt Profile (Fraktion, Rolle, Ruestung, Waffe, Koerperart) in Figuren und Kampfzustaende in Bewegungen.
 // Farben/Silhouetten sind Umsetzungsentscheidungen (10_ART), keine Canon-Aussagen; keine Wappen, keine neuen Wesen.
+import { sauber, HAUT, HAARFARBE, KLEIDUNG } from '../core/aussehen.js';
 import { starr, kriegsmaschine } from './gebein.js';
 import { kleide, wehe } from './tracht.js';
 import { GEWAND } from './gewand.js';
@@ -165,13 +166,13 @@ const Q = new THREE.Quaternion(), Z = new THREE.Vector3(0, 0, 1);
 export const fertig = () => FIG.ready;
 
 // Spielerfigur: Teile nach getragener Ruestung; ohneKopf fuer die Ich-Ansicht
-export function spielerTeile(armor, ohneKopf) {
-  const t = [armor === 'cloth' ? 'm_bauer' : 'm_jaeger']; if (!ohneKopf) t.push('m_kopf', 'm_scheitel', 'm_bart');
-  if (['light', 'medium', 'heavy', 'elite', 'shieldheavy', 'berserker_form'].includes(armor)) t.push('m_schulter'); if (['medium', 'heavy', 'elite', 'shieldheavy'].includes(armor)) t.push('m_brust'); if (['heavy', 'elite', 'shieldheavy'].includes(armor)) t.push('m_platte'); return t;
+export function spielerTeile(armor, ohneKopf, A = sauber(null)) {
+  const T = (n) => A.form + '_' + n, t = [T(armor === 'cloth' ? 'bauer' : 'jaeger')]; if (!ohneKopf) { t.push(T('kopf')); if (A.frisur) t.push(T(A.frisur)); if (A.bart) t.push('m_bart'); }
+  if (['light', 'medium', 'heavy', 'elite', 'shieldheavy', 'berserker_form'].includes(armor)) t.push(T('schulter')); if (['medium', 'heavy', 'elite', 'shieldheavy'].includes(armor)) t.push(T('brust')); if (['heavy', 'elite', 'shieldheavy'].includes(armor)) t.push(T('platte')); return t;
 }
-export function makeSpieler({ armor = 'cloth', weapon, shield, berserk, steckt, farbe }) {
-  const h = makeFigure({ form: 'm', teile: spielerTeile(armor), stoff: berserk ? 0x3a0a0a : farbe || 0x5a5048, zweit: berserk ? 0x6a0a0a : 0x6a4a34, haut: berserk ? 0xc08a78 : 0xf2dccb, haar: 0x2a1e16, weapon, shield, scale: berserk ? 1.3 : 1, dreck: 0.55, helm: berserk ? null : ['heavy', 'elite', 'shieldheavy'].includes(armor) ? 'huthelm' : null, glut: berserk ? 0xff3a20 : null });
-  h.ohneKopf = geometry(spielerTeile(armor, true), false); h.grundblut = berserk ? 0.5 : 0; if (steckt && tragePlatz(h, true)) { h.steckt = true; h.weaponId = 'fists'; ziehe(h, false); } return h;
+export function makeSpieler({ armor = 'cloth', weapon, shield, berserk, steckt, farbe, aussehen, helm = true }) {
+  const A = sauber(aussehen), h = makeFigure({ form: A.form, teile: spielerTeile(armor, false, A), kopf: aussehen ? A.kopf : null, alter: A.alter, saat: 0.37, stoff: berserk ? 0x3a0a0a : KLEIDUNG[A.stoff] || farbe || 0x5a5048, zweit: berserk ? 0x6a0a0a : 0x6a4a34, haut: berserk ? 0xc08a78 : HAUT[A.haut], haar: HAARFARBE[A.haar], weapon, shield, scale: berserk ? 1.3 : 1, dreck: 0.55, helm: berserk || !helm ? null : ['heavy', 'elite', 'shieldheavy'].includes(armor) ? 'huthelm' : null, glut: berserk ? 0xff3a20 : null });
+  h.ohneKopf = geometry(spielerTeile(armor, true, A), false); h.grundblut = berserk ? 0.5 : 0; if (steckt && tragePlatz(h, true)) { h.steckt = true; h.weaponId = 'fists'; ziehe(h, false); } return h;
 }
 /** Ich-Ansicht: eigener Koerper bleibt sichtbar, nur Kopf und Helm entfallen */
 export function ichAnsicht(h, an) {
