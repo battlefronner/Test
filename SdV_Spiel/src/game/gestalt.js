@@ -2,6 +2,7 @@
 // Farben/Silhouetten sind Umsetzungsentscheidungen (10_ART), keine Canon-Aussagen; keine Wappen, keine neuen Wesen.
 import { starr, kriegsmaschine } from './gebein.js';
 import { kleide, wehe } from './tracht.js';
+import { GEWAND } from './gewand.js';
 import { FIG, makeFigure, geometry, play, setBlut, setNaehe, tick, tragePlatz, ziehe, SCHAFT } from './figuren.js';
 const THREE = window.THREE;
 const hash = (s) => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0) / 4294967296; };
@@ -34,7 +35,8 @@ export function optionen(e, p, look) {
   // Kopfform und Bauch je Person fest aus der Kennung; Untote hohlwangig, Kaempfer selten beleibt
   const w = (k) => r(k) * 2 - 1, kopf = construct ? null : [w('kb') * (kopfhelm ? 0.3 : 1), w('kk'), w('kn'), undead ? -1.6 : w('kw'), w('kr') * 0.5 + 0.5, w('ki'), undead ? -0.5 : Math.max(-0.4, r('kd') * (zivil ? 1.5 : 0.7) - 0.45), r('ns') < (zivil ? 0.08 : 0.28) ? (r('nl') < 0.5 ? 1 : 2) : 0];
   const haar = HAIR[Math.floor(r('hf') * HAIR.length)], q = new THREE.Color(haar), grau = Math.max(q.r, q.g, q.b) - Math.min(q.r, q.g, q.b) < 0.12 && q.r > 0.3, alter = (undead ? 1 : grau ? 0.85 : r('alt') * 0.55) * (form === 'f' ? 0.6 : 1);
-  return { form, kopf, alter, saat: r('saat'), teile, stoff: S, zweit: zivil ? vary([look.accent, 0x5a3a2a, 0x465040, 0x3c4854, 0x6e5c40][Math.floor(r('zweit') * 5)], 'z') : look.accent, haut: undead ? [0x8e9a74, 0x9a9a8a, 0x7c8a70][Math.floor(r('u') * 3)] : SKIN[Math.floor(r('haut') * SKIN.length)], haar, helm: kopfhelm || null, helmFarbe: look.helmet ? look.accent : null,
+  const robe = teile.some((k) => /_robe$/.test(k)), buerger = !!(zivil || robe) && !/[Kk]önig$/.test(role) && teile.some((k) => GEWAND.test(k)), a = r('oben'), oben = !buerger ? null : [robe || form === 'f' ? 0 : a < 0.32 ? 1 : a < 0.55 ? 2 : 0, form === 'f' ? 0 : robe ? 2 : r('arm') < 0.55 ? 1 : 0, form === 'f' && r('kleid') < 0.55 ? 1 : 0];
+  return { form, oben, kopf, alter, saat: r('saat'), teile, stoff: S, zweit: zivil ? vary([look.accent, 0x5a3a2a, 0x465040, 0x3c4854, 0x6e5c40][Math.floor(r('zweit') * 5)], 'z') : look.accent, haut: undead ? [0x8e9a74, 0x9a9a8a, 0x7c8a70][Math.floor(r('u') * 3)] : SKIN[Math.floor(r('haut') * SKIN.length)], haar, helm: kopfhelm || null, helmFarbe: look.helmet ? look.accent : null,
     stahl: p.faction_id === 9 ? 0x2c2426 : p.faction_id === 5 ? 0x8e939c : p.faction_id === 14 ? 0x8a7040 : p.faction_id === 4 ? 0x4e5156 : null, weapon: e.weapon || p.weapon_id, shield: e.shield || p.shield_id, scale: (p.height_m || 1.8) / 1.8 * (0.96 + r('gr') * 0.07), eisen: construct, dreck: undead ? 1 : zivil ? 0.7 : 0.45,
     hunch: /Zombie|Ghul|mutant/i.test(role), glut: construct ? (p.faction_id === 7 ? 0x6aa0ff : 0xff8a30) : /Skelett/.test(role) ? 0x9ad0a0 : null, auge: cyc, fluegel: role === 'Engel', blut: undead ? 0.35 + r('bl') * 0.4 : 0 };
 }
