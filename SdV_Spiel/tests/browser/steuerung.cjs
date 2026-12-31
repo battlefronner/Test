@@ -22,7 +22,7 @@ const [url] = process.argv.slice(2);
   r = await ev(() => { const g = __sdv, q = g.player; neu(); const t0 = g.now; let an = 0, treff = 0; q.lmb(true, g.now); for (let i = 1; i < 90 && !treff; i++) { if (i === 7) q.lmb(false, g.now); if (!an && q.f.state === 'windup') an = i; F(1); if (q.f.state === 'active') treff = i; } return { beginn_ms: Math.round((an - 1) * 1000 / 60), treffer_ms: Math.round(treff * 1000 / 60) }; });
   ok(r.beginn_ms === 0, 'Leichter Hieb beginnt mit dem Druecken', r);
   r = await ev(() => { const g = __sdv, q = g.player; neu(); const s0 = q.f.stamina; q.lmb(true, g.now); let n = 0; while (q.f.state !== 'active' && n < 200) { F(1); n++; } const w = g.D.weaponById.get('sword'), h = q.f.attack.heavy, k = s0 - q.f.stamina; q.lmb(false, g.now); return { h, ms: Math.round(n * 1000 / 60), soll: Math.round((0.36 + w.windup_s * w.heavy_windup_multiplier) * 1000), kosten: +k.toFixed(1), sollK: +(w.stamina * w.heavy_stamina_multiplier).toFixed(1) }; });
-  ok(r.h && Math.abs(r.ms - r.soll) < 70 && Math.abs(r.kosten - r.sollK) < 0.3, 'Gehalten wird es ein schwerer Hieb, Dauer und Kosten wie in den Daten', r);
+  ok(r.h && r.ms <= r.soll + 40 && r.ms > r.soll * 0.8 /* D-224: Ausholen des Spielers 0,85 */ && Math.abs(r.kosten - r.sollK) < 0.3, 'Gehalten wird es ein schwerer Hieb, Dauer und Kosten wie in den Daten', r);
   // ---- Eingabepuffer
   r = await ev(() => { const g = __sdv, q = g.player, f = q.f; neu(); q.attack(false, g.now); while (f.state !== 'recovery') F(1); while (f.attack.recovery * 0.6 - f.t > 0.12) F(1); q.dodge(g.now); const sofort = f.state; let n = 0; while (f.state !== 'dodge' && n < 40) { F(1); n++; } return { sofort, n, s: f.state }; });
   ok(r.s === 'dodge' && r.n <= 14, 'Zu frueh gedruecktes Ausweichen wird nachgeholt', r);
@@ -32,7 +32,7 @@ const [url] = process.argv.slice(2);
   r = await ev(() => { const g = __sdv, q = g.player, o = {}; for (const [n, k] of [['vor', ['KeyW']], ['schraeg', ['KeyW', 'KeyD']], ['seite', ['KeyD']], ['zurueck', ['KeyS']]]) { neu(); g.input.ShiftLeft = true; for (const c of k) g.input[c] = true; F(50); o[n] = +Math.hypot(q.gx, q.gy).toFixed(1); } return o; });
   ok(Object.values(r).every((v) => v > 6), 'Sprint in jede Richtung (Verfolgerkamera)', r);
   r = await ev(() => { const g = __sdv, q = g.player; neu(); g.input.KeyW = true; let n = 0; while (Math.hypot(q.gx, q.gy) < 3.8 && n < 60) { F(1); n++; } g.input.KeyW = false; let m = 0; while (Math.hypot(q.gx, q.gy) > 0.4 && m < 60) { F(1); m++; } return { an_ms: Math.round(n * 16.7), aus_ms: Math.round(m * 16.7) }; });
-  ok(r.an_ms > 250 && r.an_ms < 420 && r.aus_ms < 320, 'Anlaufen und Anhalten: traeger, aber nicht zaeh (D-195)', r);
+  ok(r.an_ms > 120 && r.an_ms < 300 && r.aus_ms < 260, 'Anlaufen und Anhalten: zuegig, aber nicht ruckartig (D-219)', r);
   // ---- Zielfixierung, Hiebrichtung
   r = await ev(() => { const g = __sdv, q = g.player; neu(); const a = feind(0, 0, 5), c = feind(1, 4, 4), d = feind(2, -4, 4); F(2); q.toggleLock(); const o = [q.lock === a]; q.onMouse(200, 0); F(2); o.push(q.lock === c); F(40); q.onMouse(-200, 0); F(2); o.push(q.lock === a); F(40); q.onMouse(-200, 0); F(2); o.push(q.lock === d); return o; });
   ok(r.every(Boolean), 'Mauswisch wechselt das fixierte Ziel', r);

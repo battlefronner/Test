@@ -7,7 +7,7 @@ const STICH = new Set(['spear', 'pike', 'rapier', 'bayonet']);
 export function drehrate(f, fern, traege, stufe = 1) {
   const k = traege ? 0.5 : 1;
   if (f.state === 'stagger' || f.state === 'downed') return 0;
-  if (f.state === 'windup' && f.attack) return fern ? 6 : (f.t < f.attack.windup * (stufe >= 6 ? 0.6 : 0.35) ? 5 : 0.4) * k;
+  if (f.state === 'windup' && f.attack) return fern ? 6 : (f.t < f.attack.windup * (stufe >= 6 ? 0.6 : 0.35) ? (stufe >= 6 ? 5 : 2.4) : 0.4) * k;
   if (f.state === 'active') return fern ? 2 : 0.2 * k;
   if (f.state === 'recovery') return 2 * k;
   return 9 * k;

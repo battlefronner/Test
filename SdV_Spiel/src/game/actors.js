@@ -100,7 +100,7 @@ export class Actors {
     if (this.pX !== undefined && Math.hypot(P.pos.x - this.pX, P.pos.y - this.pY) > 45) this.kalt = true; this.pX = P.pos.x; this.pY = P.pos.y; this.warte = this.warte.filter((q) => q.h);
     this.anwohner(now);
     for (const e of Object.values(W.entities)) {
-      if (e.haus || e.passant) { if (!this.live.has(e.id)) heimkehr(D, W, e); continue; }
+      if (e.haus || e.passant) { if (!this.live.has(e.id) && !this.warte.some((q) => q.e === e)) heimkehr(D, W, e); continue; } // wer noch auf sein Erscheinen wartet, bleibt
       if (!e.alive || e.status === 'captured' || e.status === 'inactive') continue;
       if (e.requiresFlag && !W.flags[e.requiresFlag]) continue;
       const d = Math.hypot(e.pos.x - P.pos.x, e.pos.y - P.pos.y);
@@ -123,7 +123,7 @@ export class Actors {
   /** Eine wartende Person in die Welt holen; false, wenn sie noch warten muss */
   hole(q, sofort) {
     const e = q.e, B = this.D.sim.lod.near_actor_budget; if (this.live.has(e.id) || e.hp <= 0 || !e.alive) return true;
-    if (q.h) { const A = this.g.world.stadt.wohnungen.aktiv.get(q.h); if (!A) return true; const w = this.g.world.raum; if (!sofort && w && w.haus === q.h && this.imBlick(e.pos.x, e.pos.y, 20)) return false; }
+    if (q.h) { const A = this.g.world.stadt.wohnungen.aktiv.get(q.h); if (!A) return true; const w = this.g.world.raum; if (!sofort && w && w.haus === q.h && this.imBlick(e.pos.x, e.pos.y, 20)) { const seit = this.seit.get(e) || (this.seit.set(e, this.g.now), this.g.now); if (this.g.now - seit < 0.3) return false; } } // wer hineinstuermt, soll kein leeres Haus finden
     else {
       if (!sofort && this.imBlick(e.pos.x, e.pos.y, 60)) { const seit = this.seit.get(e) || (this.seit.set(e, this.g.now), this.g.now); if (!(e.battle || e.hunting) || this.g.now - seit < 3) return false; }
       if (this.live.size >= B && !e.battle) { let f = null, fd = Math.max(q.d + 30, 70); for (const a of this.live.values()) { if (a.e.battle || a.haus || a.f.state !== 'idle') continue; const d = Math.hypot(a.f.x - this.pX, a.f.y - this.pY); if (d > fd) { fd = d; f = a; } } if (!f) return true; this.despawn(f); }
@@ -132,7 +132,7 @@ export class Actors {
     this.seit.delete(e); const a = this.spawn(e); if (q.h) { a.haus = q.h; a.nr = q.i; a.f.hz = q.s.z; a.platz = q.s; a.wechsel = this.g.now + 15 + Math.random() * 30; this.setzen(a); this.place(a); } return true;
   }
   /** Je Bild hoechstens eine Person, damit nichts ruckelt */
-  nachschub() { for (let i = 0; i < Math.min(this.warte.length, 6); i++) { const q = this.warte[i], n = this.live.size, t = performance.now(); if (this.hole(q, false)) { this.warte.splice(i, 1); i--; } if (this.live.size !== n || performance.now() - t > 1.5) return; } }
+  nachschub() { for (let i = 0; i < this.warte.length; i++) { const q = this.warte[i], n = this.live.size, t = performance.now(); if (this.hole(q, false)) { this.warte.splice(i, 1); i--; } if (this.live.size !== n || performance.now() - t > 1.5) return; } }
 
   /** Bewohner der ausgebauten Haeuser und Passanten auf den Strassen anlegen und wieder aufloesen */
   anwohner(now) {

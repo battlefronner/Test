@@ -31,7 +31,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   ok(await ev(() => pick('Ausrauben') && V.e.alive && V.e.rel < 0 && V.f.state === 'idle'), 'Ausrauben: Person lebt, Beziehung sinkt');
   ok(await ev(() => { M.soc.remember(__sdv.W, V.e.id, { rel: -30, what: 'Test' }); return V.e.rival === true; }), 'wird zum Rivalen');
   // Reiten
-  ok(await ev(() => { const g = __sdv; M.s.rentMount(g.W); go('west_farm', -40, -30); g.W.player.protectedUntil = 1e12; const run = () => { const x = g.player.f.x, y = g.player.f.y; g.input.KeyW = true; F(10); g.input.KeyW = false; return Math.hypot(g.player.f.x - x, g.player.f.y - y); }; const a = run(); g.player.toggleMount(); const c = run(); window.MT = g.player.mounted; return MT && c > a * 1.6; }), 'Reiten ist deutlich schneller');
+  ok(await ev(() => { const g = __sdv; M.s.rentMount(g.W); go('west_farm', -40, -30); g.W.player.protectedUntil = 1e12; const run = () => { const x = g.player.f.x, y = g.player.f.y; g.input.KeyW = true; F(45); g.input.KeyW = false; return Math.hypot(g.player.f.x - x, g.player.f.y - y); }; const a = run(); g.player.toggleMount(); const c = run(); window.MT = g.player.mounted; return MT && c > a * 1.6; }), 'Reiten ist deutlich schneller');
   await ev(() => { __sdv.frame(0.05); }); await shot('s3_reiten'); await ev(() => __sdv.player.toggleMount());
   // Waffensatz, Fixierung
   ok(await ev(() => { const g = __sdv, P = g.W.player; P.inventory.sword = 1; P.inventory.bow = 1; P.weapon = 'sword'; P.drawn = true; P.weaponSet2 = { weapon: 'bow', shield: 'none' }; g.player.f.state = 'idle'; g.player.setWeapon('sword'); g.player.swapWeapons(); return P.weapon === 'bow' && g.player.f.weaponId === 'bow'; }), 'Waffensatz gewechselt');

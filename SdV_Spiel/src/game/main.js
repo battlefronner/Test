@@ -265,7 +265,7 @@ class Game {
     const under = this.player.underground, tier = under ? null : this.tiere.naechstes(f.x, f.y); if (tier) out.push({ kind: 'tier', tier, label: 'Ausnehmen: ' + tier.S.name, d: 0.15 });
     for (const fx of activeFixtures(D, W)) {
       if ((fx.location === 'schinder') !== under) continue;
-      if (near(fx.x, fx.y, 2.6)) out.push({ kind: 'fixture', fx, label: (fx.event === 'pickup' ? 'Lieferung aufnehmen' : fx.event === 'interact' ? 'Bedienen (halten)' : fx.event === 'retrieve' ? 'Aufnehmen' : 'Untersuchen') + ': ' + dingName(fx.id), d: wert(fx.x, fx.y) - 0.5, hold: fx.duration });
+      if (near(fx.x, fx.y, 2.6)) out.push({ kind: 'fixture', fx, label: (fx.event === 'pickup' ? 'Lieferung aufnehmen' : fx.event === 'interact' ? 'Bedienen (halten)' : fx.event === 'retrieve' ? 'Aufnehmen' : 'Untersuchen') + ': ' + dingName(fx.id), d: wert(fx.x, fx.y) - 1.7 /* Auftragsdinge gehen vor Umstehenden */, hold: fx.duration });
     }
     for (const b of W.boden || []) if (!!b.unten === !!under && near(b.x, b.y, 2.2)) out.push({ kind: 'boden', b, label: 'Aufheben: ' + D.itemName(b.id) + (b.n > 1 ? ' (' + b.n + ')' : ''), d: wert(b.x, b.y) });
     for (const it of this.world.interactables) {

@@ -6,7 +6,7 @@ import { startDodge, startAttack, update, makeFighter, meleeHit, receiveHit } fr
 const C = JSON.parse(readFileSync(new URL('../data/combat_rules.json', import.meta.url)));
 let n = 0; const t = (name, f) => { f(); n++; console.log('PASS ' + name); };
 t('Drehung nimmt den kurzen Weg und haelt die Rate', () => { assert.ok(Math.abs(winkel(drehe(3.1, -3.1, 1) + 3.1)) < 1e-9); assert.equal(drehe(0, 1, 0.2), 0.2); });
-t('Im Ausholen legt sich der Hieb fest, bei Veteranen spaeter', () => { const f = { state: 'windup', t: 0.1, attack: { windup: 0.4 } }; const a = drehrate(f); f.t = 0.2; assert.ok(a > 4 && drehrate(f) < 0.5 && drehrate(f, false, false, 7) > 4); assert.equal(drehrate({ state: 'stagger' }), 0); });
+t('Im Ausholen legt sich der Hieb fest, bei Veteranen spaeter', () => { const f = { state: 'windup', t: 0.1, attack: { windup: 0.4 } }; const a = drehrate(f); f.t = 0.2; assert.ok(a > 2 && drehrate(f) < 0.5 && drehrate(f, false, false, 7) > 4); assert.equal(drehrate({ state: 'stagger' }), 0); });
 t('Treffer nur im Bogen, Stich schmaler als Hieb', () => { const a = { x: 0, y: 0, yaw: 0, attack: { heavy: false } }; assert.ok(imHieb(a, 'sword', 0.5, 1.2)); assert.ok(!imHieb(a, 'spear', 0.6, 1.2)); assert.ok(!imHieb(a, 'sword', 0, -1.2)); assert.ok(imHieb(a, 'sword', 0, -0.4)); });
 t('Abwehr waechst mit der Stufe', () => { assert.equal(abwehr(1, 0), null); const q = (s) => { let k = 0; for (let i = 0; i < 100; i++) if (abwehr(s, i / 100)) k++; return k; }; assert.ok(q(3) < q(6) && q(6) < q(9) && q(10) <= 70); });
 t('Hoechstens zwei schlagen, nie im selben Augenblick', () => { assert.ok(darfSchlagen(1, 1)); assert.ok(!darfSchlagen(2, 1)); assert.ok(!darfSchlagen(0, 0.1)); });
