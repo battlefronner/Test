@@ -40,7 +40,7 @@ Poly Haven, CC0, über die Spiegel `github.com/zuujis-cc0/polyhaven-models-*`. V
 | w_hammer.glb | ornate_war_hammer |
 | w_dolch.glb | ornate_medieval_dagger |
 | w_saebel.glb | wooden_handle_saber |
-| tex/tanne.webp | fir_sapling_medium (gerendert, `tools/assets/tanne.py`); Zweig unten rechts Eigenbau, `tools/assets/zweig.py` |
+| tex/nadelzweig.webp, tex/nadelbaum.webp | fir_tree_01, fir_sapling_medium (fotografiert mit `tools/assets/laubkarten.cjs`, zusammengesetzt mit `laubatlas.py`) |
 | tex/laubkarten.webp, tex/laubbaum.webp | island_tree_01, island_tree_02, jacaranda_tree (fotografiert mit `tools/assets/laubkarten.cjs`, zusammengesetzt mit `laubatlas.py`) |
 | tex/kraut.webp | grass_medium_01 (Halme), searsia_lucida, nettle_plant, flower_heliophila, celandine_01 (gleicher Weg); Farn und Gras Eigenbau |
 

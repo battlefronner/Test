@@ -35,3 +35,20 @@ o.paste(feld([(f'u6_{[2,3,4,1,6][i%5]}',0.24+0.52*((i*4)%9)/8,0.42,0.42+0.56*ran
 o.paste(feld([('u7_1',0.3,0.62,0.8,0,0.7),('u7_0',0.68,0.62,0.95,1,0.85),('u7_2',0.48,0.7,0.9,0,1)],512,512,84,0.62),(0,1024))
 o.paste(Image.open(f'{q}/farn_gemalt.png').convert('RGBA'),(512,1024)) # Farn: eigene Zeichnung
 o.save(f'{z}/tex/kraut.webp',quality=88,method=6)
+# Tannen: tex/nadelzweig.webp (2x2 Aeste von oben, Ansatz unten Mitte) und tex/nadelbaum.webp (drei Baeume nebeneinander, je zwei Ansichten untereinander, Stamm in der Feldmitte)
+from PIL import ImageFilter
+RAU=np.asarray(Image.effect_noise((700,700),90).filter(ImageFilter.GaussianBlur(3))).astype(float); RAU=(RAU-RAU.min())/(RAU.max()-RAU.min())
+def ast(n,sp=False): # gerade Schnittkanten des Ausschnitts fein ausfransen
+    a=np.asarray(L(n)).copy(); h,w=a.shape[:2]; y,x=np.mgrid[0:h,0:w]
+    if n[0]=='f': a[np.maximum((np.abs(np.arctan2(x-w/2,h-y))-0.46)/0.24,(np.hypot(x-w/2,h-y)/h-0.82)/0.17)>RAU]=0
+    im=Image.fromarray(a); return ImageOps.mirror(im) if sp else im
+def lagen(*T): b=dunkel(T[0],0.55); [b.alpha_composite(dunkel(t,0.55+0.45*(i+1)/(len(T)-1))) for i,t in enumerate(T[1:])]; return b
+Z=[lagen(ast('fa_ast_16'),ast('fa_ast_13'),ast('sa_ast_8'),ast('sa_ast_4')),lagen(ast('fa_ast_17',1),ast('fa_ast_5'),ast('sa_ast_9',1),ast('sa_ast_19')),lagen(ast('fa_ast_18'),ast('sa_ast_8',1),ast('sa_ast_1'),ast('sa_ast_4',1)),lagen(ast('fa_ast_13',1),ast('fa_ast_6'),ast('sa_ast_19',1),ast('sa_ast_7'))]
+o=Image.new('RGBA',(1536,1536))
+for i,k in enumerate(Z): o.paste(ton(k,92,0.62).resize((752,752),Image.LANCZOS),(i%2*768+8,i//2*768+8))
+o.save(f'{z}/tex/nadelzweig.webp',quality=86,method=6)
+o=Image.new('RGBA',(1536,2048))
+for i,n in enumerate(['sa','fa','fb']):
+    for j in (0,1):
+        im=ton(L(f'{n}_{j}'),92,0.62); a=np.asarray(im)[...,3]>128; ys=np.where(a.any(1))[0]; o0,u0=ys[0],ys[-1]; k=np.where(a[int(u0-(u0-o0)*0.06)])[0].mean(); hb=(u0-o0)*(0.30 if n=='sa' else 0.248); o.paste(im.crop((int(k-hb),o0,int(k+hb),u0)).resize((496,1008),Image.LANCZOS),(i*512+8,j*1024+8))
+o.save(f'{z}/tex/nadelbaum.webp',quality=88,method=6)

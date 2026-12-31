@@ -185,3 +185,5 @@ Technische Detailentscheidungen, die die Spezifikation v17 offenlässt (CLAUDE.m
 | D-207 | Blattkarten verschwinden, wenn man sie fast von der Kante sieht | Ihr Bild zog sich zu Streifen |
 | D-208 | Das eigenständige Programm ist die Hauptfassung und hat die Stufe „ultra“: Oberflächen mit 2048 Punkten, Schatten 4096, Sicht 2600 m, mehr Gras, Bäume länger in voller Form | Vorgabe des Nutzers: Qualität vor Browser-Fähigkeit |
 | D-209 | Beim ersten Start wählt das Programm „ultra“, bei Intel- oder Softwaregrafik „hoch“; reicht das Tempo nicht, fällt die Grafik stufenweise | Unbekannte Geräte; bisher ging es sofort auf „niedrig“ |
+| D-210 | Tannen aus drei Baumscans (CC0): fern je zwei Ansichten des ganzen Baums, nah vier Äste von oben; zwei der drei Formen haben einen freien Stamm; Standorte und Hindernisse unverändert | Alle Tannen waren derselbe glatte Kegel mit blattartigen Zweigen; nur Darstellung |
+| D-211 | Haar ohne die gemalten Flecken der Körpertextur, feinere und mehr Strähnen, Glanz entlang der Strähne, weiche Normalen, gewickelter Knoten, Pony fällt nach unten, Ohren und Stirn frei | Frisuren wirkten wie bemaltes Holz |
